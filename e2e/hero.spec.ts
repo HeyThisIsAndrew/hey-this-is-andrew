@@ -48,4 +48,86 @@ test.describe('Hero carousel', () => {
     expect(meta.top - slide.top).toBeLessThan(80);
     await expect(page.locator('.hs-carousel [data-spotlight-meta]')).toContainText(' · ');
   });
+
+  test('overlay controls stay clear of hero CTA in current viewport and under safe-area inset', async ({ page }) => {
+    await page.goto('./');
+    const carousel = page.locator('.hs-carousel');
+    const cta = page.locator('.hs-cta');
+    const controls = page.locator('.hs-carousel .ui-spotlight-controls');
+
+    const checkClearance = async () => {
+      const [ctaBox, ctrlBox] = await Promise.all([
+        cta.evaluate((el) => el.getBoundingClientRect().toJSON()),
+        controls.evaluate((el) => el.getBoundingClientRect().toJSON()),
+      ]);
+      expect(ctrlBox.top - ctaBox.bottom).toBeGreaterThanOrEqual(16);
+    };
+
+    await checkClearance();
+
+    const safeBottom = page.viewportSize()!.width <= 599 ? '34px' : '20px';
+    await carousel.evaluate((el, v) => el.style.setProperty('--spotlight-safe-bottom', v), safeBottom);
+    await checkClearance();
+  });
+
+  test('13-inch iPad Pro viewports and zoom states keep controls clear of hero CTA and post slide content', async ({ browser }, testInfo) => {
+    const baseURL = testInfo.project.use.baseURL;
+    const iPadViewports = [
+      { label: '13" iPad Pro 100% landscape', width: 1376, height: 920 },
+      { label: '13" iPad Pro More Space / zoomed out', width: 1668, height: 1143 },
+      { label: '13" iPad Pro ~115% zoom', width: 1196, height: 800 },
+      { label: '13" iPad Pro ~125% zoom', width: 1100, height: 736 },
+      { label: '13" iPad Pro 100% portrait', width: 1032, height: 1260 },
+    ];
+
+    for (const vp of iPadViewports) {
+      const ctx = await browser.newContext({
+        baseURL,
+        viewport: { width: vp.width, height: vp.height },
+        hasTouch: true,
+        isMobile: true,
+      });
+      const page = await ctx.newPage();
+      await page.goto('./');
+
+      const carousel = page.locator('.hs-carousel');
+      const controls = carousel.locator('.ui-spotlight-controls');
+      const cta = carousel.locator('.hs-cta');
+
+      for (const safeBottom of ['0px', '20px']) {
+        await carousel.evaluate((el, v) => el.style.setProperty('--spotlight-safe-bottom', v), safeBottom);
+        const [ctaBox, ctrlBox] = await Promise.all([
+          cta.evaluate((el) => el.getBoundingClientRect().toJSON()),
+          controls.evaluate((el) => el.getBoundingClientRect().toJSON()),
+        ]);
+        expect(
+          ctrlBox.top - ctaBox.bottom,
+          `${vp.label} lead CTA clearance at safe-area ${safeBottom}`
+        ).toBeGreaterThanOrEqual(16);
+      }
+
+      const posts = carousel.locator('a.ui-spotlight-slide');
+      if ((await posts.count()) > 0) {
+        await carousel.locator('[data-spotlight-next]').click();
+        const current = carousel.locator('a.ui-spotlight-slide.is-current');
+        const body = current.locator('.ui-spotlight-body');
+        const slideCta = current.locator('.ui-spotlight-cta');
+        const [bodyBox, slideCtaBox, ctrlBox] = await Promise.all([
+          body.evaluate((el) => el.getBoundingClientRect().toJSON()),
+          slideCta.evaluate((el) => el.getBoundingClientRect().toJSON()),
+          controls.evaluate((el) => el.getBoundingClientRect().toJSON()),
+        ]);
+        expect(
+          ctrlBox.top - bodyBox.bottom,
+          `${vp.label} post body clearance`
+        ).toBeGreaterThanOrEqual(16);
+        expect(
+          ctrlBox.top - slideCtaBox.bottom,
+          `${vp.label} post CTA clearance`
+        ).toBeGreaterThanOrEqual(16);
+      }
+
+      await ctx.close();
+    }
+  });
 });

@@ -125,8 +125,6 @@ const {
 <style>
   .hero-statement {
     --hs-min: calc(100svh - var(--nav-h));
-    /* Room under the copy for the carousel controls laid over the frame. */
-    --hs-pad: max(clamp(3rem, 8vh, 6rem), 5.5rem);
     position: relative;
     min-height: var(--hs-min);
     display: flex;
@@ -141,6 +139,9 @@ const {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
+    /* Room under the copy for the overlaid carousel controls, including touch
+       target height (44px on coarse pointers) and iPadOS/iOS safe-area inset. */
+    --hs-pad: max(clamp(3rem, 8dvh, 6rem), var(--spotlight-overlay-clearance));
   }
   .hero-statement :global(.hs-carousel .ui-spotlight-frame) {
     flex: 1 1 auto;
@@ -178,8 +179,10 @@ const {
     z-index: 2;
   }
   @media (max-width: 599px) {
-    .hero-statement {
-      --hs-pad: 6.25rem;
+    .hero-statement :global(.hs-carousel) {
+      /* Progress bar wraps onto its own 2px row with 0.6rem row-gap above the buttons. */
+      --spotlight-overlay-rows-extra: calc(0.6rem + 2px);
+      --hs-pad: max(6.25rem, var(--spotlight-overlay-clearance));
     }
     /* The progress bar gets its own full-width row above the buttons and
        the meta line, instead of being squeezed beside them. */
@@ -222,7 +225,9 @@ const {
   .hero-statement.is-peek {
     --peek: clamp(15rem, 34svh, 22rem);
     --hs-min: max(22rem, calc(100svh - var(--nav-h) - var(--peek)));
-    --hs-pad: max(clamp(2rem, 5vh, 3.5rem), 5.5rem);
+  }
+  .hero-statement.is-peek :global(.hs-carousel) {
+    --hs-pad: max(clamp(2rem, 5dvh, 3.5rem), var(--spotlight-overlay-clearance));
   }
   .hs-media {
     position: absolute;
@@ -282,8 +287,9 @@ const {
   /* Mobile landscape: keep the hero wordmark and copy compact on the left
      so it does not stretch across or overlap Andrew's face on short screens. */
   @media (orientation: landscape) and (max-height: 520px), (max-width: 920px) and (orientation: landscape) and (max-height: 600px) {
-    .hero-statement {
-      --hs-pad: 4.25rem;
+    .hero-statement :global(.hs-carousel) {
+      --spotlight-overlay-gap: max(0.75rem, 12px);
+      --hs-pad: max(4.25rem, var(--spotlight-overlay-clearance));
     }
     .hs-copy {
       max-width: 52%;
