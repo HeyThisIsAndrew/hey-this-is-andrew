@@ -1,0 +1,263 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import SpecimenCard from '@andrew/ui/venomslab/SpecimenCard.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, url } from '../../data/site';
+import {
+  getExperimentById,
+  getObservations,
+  getTheories,
+  type TheoryRecord,
+} from '../../data/content';
+
+export function getStaticPaths() {
+  return getTheories().map((theory) => ({
+    params: { id: theory.id },
+    props: { theory },
+  }));
+}
+
+interface Props {
+  theory: TheoryRecord;
+}
+
+const { theory } = Astro.props;
+
+const associatedExperiments = theory.associatedExperimentIds
+  .map((id) => getExperimentById(id))
+  .filter((e): e is NonNullable<typeof e> => Boolean(e));
+
+const allObservations = getObservations();
+const relatedNotes = theory.relatedNoteIds
+  .map((id) => allObservations.find((note) => note.id === id))
+  .filter((n): n is NonNullable<typeof n> => Boolean(n));
+
+const pendingText = "Section pending — awaiting Venom's text.";
+---
+
+<BaseLayout
+  title={`${theory.code} — ${theory.title} — VENOMSLAB`}
+  description={`${theory.code}: ${theory.title}. ${COPY.venomTheory.statement}`}
+>
+  <header class="v-page-header">
+    <div class="v-container v-theory-header">
+      <a href={url('/venom-theory/')} class="v-back-link">
+        <span aria-hidden="true">←</span>
+        <span>All theories</span>
+      </a>
+
+      <div class="v-theory-meta-row">
+        <LabLabel code={theory.code} text={theory.status} tone="plum" />
+        {theory.classification && <LabLabel text={theory.classification} tone="neutral" />}
+        {theory.temp && <TempBadge showCaption />}
+      </div>
+
+      <h1 class="v-page-title">{theory.title}</h1>
+    </div>
+  </header>
+
+  <section class="v-container v-theory-doc-wrap">
+    <LabGridFrame code={theory.code} coordinates={theory.status} showGrid>
+      <article class="v-theory-doc">
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">ABSTRACT</h2>
+          <p class:list={['v-doc-body', { 'v-doc-pending': !theory.abstract }]}>
+            {theory.abstract || pendingText}
+          </p>
+        </section>
+
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">HYPOTHESIS</h2>
+          <p class:list={['v-doc-body', { 'v-doc-pending': !theory.hypothesis }]}>
+            {theory.hypothesis || pendingText}
+          </p>
+        </section>
+
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">OBSERVATIONS</h2>
+          <p class:list={['v-doc-body', { 'v-doc-pending': !theory.observations }]}>
+            {theory.observations || pendingText}
+          </p>
+        </section>
+
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">ANALYSIS</h2>
+          <p class:list={['v-doc-body', { 'v-doc-pending': !theory.analysis }]}>
+            {theory.analysis || pendingText}
+          </p>
+        </section>
+
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">ASSOCIATED EXPERIMENTS</h2>
+          {associatedExperiments.length > 0 ? (
+            <div class="v-grid v-grid--2">
+              {associatedExperiments.map((exp) => (
+                <SpecimenCard
+                  id={`theory-exp-${exp.id}`}
+                  code={exp.experimentalId}
+                  title={exp.title}
+                  href={url(`/experiments/${exp.id}/`)}
+                  image={exp.image}
+                  alt={exp.alt}
+                  aspect="4/5"
+                  status={exp.status}
+                  temp={exp.temp}
+                  ctaLabel="Inspect experiment"
+                />
+              ))}
+            </div>
+          ) : (
+            <p class="v-doc-body v-doc-pending">{pendingText}</p>
+          )}
+        </section>
+
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">CONCLUSION</h2>
+          <p class:list={['v-doc-body', { 'v-doc-pending': !theory.conclusion }]}>
+            {theory.conclusion || pendingText}
+          </p>
+        </section>
+
+        <section class="v-doc-block">
+          <h2 class="v-doc-heading">REFERENCES</h2>
+          {theory.references.length > 0 ? (
+            <ol class="v-ref-list">
+              {theory.references.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ol>
+          ) : (
+            <p class="v-doc-body v-doc-pending">{pendingText}</p>
+          )}
+        </section>
+
+        {relatedNotes.length > 0 && (
+          <section class="v-doc-block">
+            <h2 class="v-doc-heading">RELATED LAB NOTES</h2>
+            <ul class="v-note-links">
+              {relatedNotes.map((note) => (
+                <li>
+                  <a href={url(`/observations/#${note.id}`)} class="v-note-link">
+                    <span>{note.code} — {note.title}</span>
+                    <span aria-hidden="true">→</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </article>
+    </LabGridFrame>
+  </section>
+</BaseLayout>
+
+<style>
+  .v-theory-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+  .v-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--venom-muted-silver);
+  }
+  .v-back-link:hover,
+  .v-back-link:focus-visible {
+    color: var(--venom-bone);
+  }
+  .v-theory-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+  }
+  .v-theory-doc-wrap {
+    max-width: 960px;
+  }
+  .v-theory-doc {
+    display: grid;
+    gap: 0;
+  }
+  .v-doc-block {
+    padding-block: 1.5rem;
+    border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+    display: grid;
+    gap: 0.75rem;
+  }
+  .v-doc-block:first-child {
+    padding-top: 0.25rem;
+  }
+  .v-doc-block:last-child {
+    padding-bottom: 0.25rem;
+    border-bottom: 0;
+  }
+  .v-doc-heading {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--venom-bone);
+  }
+  .v-doc-body {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.7;
+    color: var(--venom-bone);
+    white-space: pre-line;
+    max-width: 68ch;
+  }
+  .v-doc-pending {
+    font-family: var(--venom-font-mono);
+    font-size: 0.8rem;
+    color: var(--venom-muted-silver);
+  }
+  .v-ref-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 0.45rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.84rem;
+    color: var(--venom-muted-silver);
+  }
+  .v-note-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .v-note-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    background: rgba(28, 28, 34, 0.65);
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    color: var(--venom-bone);
+  }
+  .v-note-link:hover,
+  .v-note-link:focus-visible {
+    border-color: var(--venom-bone);
+  }
+</style>

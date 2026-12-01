@@ -1,0 +1,86 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import SpecimenCard from '@andrew/ui/venomslab/SpecimenCard.astro';
+import { COPY, url } from '../../data/site';
+import { getExperiments } from '../../data/content';
+
+const experiments = getExperiments();
+const hasTempPlaceholders = experiments.some((exp) => exp.temp);
+---
+
+<BaseLayout
+  title={`${COPY.experiments.title} — VENOMSLAB`}
+  description={`${COPY.experiments.headline} ${COPY.experiments.statement}`}
+>
+  <header class="v-page-header">
+    <div class="v-container">
+      <LabLabel text={COPY.experiments.kicker} tone="red" live />
+      <h1 class="v-page-title">{COPY.experiments.headline}</h1>
+      <p class="v-page-statement">{COPY.experiments.statement}</p>
+    </div>
+  </header>
+
+  <section class="v-container v-experiments-section" aria-label="Experiment archive">
+    {hasTempPlaceholders && (
+      <div class="v-archive-notice">
+        <LabGridFrame code="ARCHIVE_STATE" coordinates="TEMP PLACEHOLDERS">
+          <p class="v-notice-text">
+            Numbered placeholder slots (EXP_001–EXP_006) are staged in the archive until Venom
+            supplies her real experiments, artwork, and documentation.
+          </p>
+        </LabGridFrame>
+      </div>
+    )}
+
+    {experiments.length > 0 ? (
+      <div class="v-grid v-grid--3">
+        {experiments.map((exp, index) => (
+          <SpecimenCard
+            id={exp.id}
+            code={exp.experimentalId}
+            title={exp.title}
+            href={url(`/experiments/${exp.id}/`)}
+            image={exp.image}
+            alt={exp.alt}
+            aspect="4/5"
+            status={exp.status}
+            subtitle={exp.classification}
+            note={exp.medium}
+            temp={exp.temp}
+            eager={index < 2}
+            ctaLabel="Inspect experiment"
+          />
+        ))}
+      </div>
+    ) : (
+      <LabGridFrame code="ARCHIVE_EMPTY" coordinates="AWAITING RECORDS">
+        <p class="v-notice-text">No published experiments in the archive yet.</p>
+      </LabGridFrame>
+    )}
+  </section>
+</BaseLayout>
+
+<style>
+  .v-page-statement {
+    margin: 1rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--venom-muted-silver);
+  }
+  .v-experiments-section {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1.75rem, 3.5vw, 2.75rem);
+  }
+  .v-notice-text {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: var(--venom-muted-silver);
+  }
+</style>

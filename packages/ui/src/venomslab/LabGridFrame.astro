@@ -1,0 +1,134 @@
+---
+interface Props {
+  code?: string;
+  coordinates?: string;
+  showGrid?: boolean;
+  showScanline?: boolean;
+  class?: string;
+}
+
+const {
+  code,
+  coordinates,
+  showGrid = false,
+  showScanline = false,
+  class: className = '',
+} = Astro.props;
+---
+
+<div class:list={['v-grid-frame', { 'v-grid-frame--grid': showGrid, 'v-grid-frame--scan': showScanline }, className]}>
+  <span class="v-cross v-cross--tl" aria-hidden="true">+</span>
+  <span class="v-cross v-cross--tr" aria-hidden="true">+</span>
+  <span class="v-cross v-cross--bl" aria-hidden="true">+</span>
+  <span class="v-cross v-cross--br" aria-hidden="true">+</span>
+  {(code || coordinates) && (
+    <div class="v-frame-bar">
+      {code && <span class="v-frame-code">{code}</span>}
+      {coordinates && <span class="v-frame-coords">{coordinates}</span>}
+    </div>
+  )}
+  <div class="v-frame-content">
+    <slot />
+  </div>
+</div>
+
+<style>
+  .v-grid-frame {
+    position: relative;
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    border-radius: var(--venom-radius-frame, 14px);
+    padding: clamp(1.15rem, 2.5vw, 1.55rem);
+    background: var(
+      --venom-surface-glass-deep,
+      radial-gradient(110% 80% at 80% 0%, rgba(16, 24, 46, 0.28), transparent 55%),
+      linear-gradient(165deg, rgba(28, 28, 34, 0.68), rgba(11, 11, 16, 0.96))
+    );
+    box-shadow:
+      var(--venom-specular-rim, inset 0 1px 0 rgba(242, 240, 235, 0.14)),
+      0 16px 40px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+  }
+  .v-grid-frame--grid {
+    background-image:
+      linear-gradient(to right, rgba(242, 240, 235, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242, 240, 235, 0.035) 1px, transparent 1px),
+      var(--venom-surface-glass-deep, linear-gradient(165deg, rgba(28, 28, 34, 0.68), rgba(11, 11, 16, 0.96)));
+    background-size: 32px 32px, 32px 32px, 100% 100%;
+  }
+  .v-grid-frame--scan::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0 3px,
+      rgba(242, 240, 235, 0.028) 3px 4px
+    );
+  }
+  .v-cross {
+    position: absolute;
+    z-index: 2;
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    color: rgba(193, 18, 31, 0.72);
+    line-height: 1;
+    pointer-events: none;
+    user-select: none;
+  }
+  .v-cross--tl { top: 0.48rem; left: 0.62rem; }
+  .v-cross--tr { top: 0.48rem; right: 0.62rem; }
+  .v-cross--bl { bottom: 0.48rem; left: 0.62rem; color: rgba(242, 240, 235, 0.28); }
+  .v-cross--br { bottom: 0.48rem; right: 0.62rem; color: rgba(242, 240, 235, 0.28); }
+  .v-frame-bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    margin-bottom: 0.95rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-frame-bar::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 4px;
+    background-image: repeating-linear-gradient(
+      to right,
+      rgba(242, 240, 235, 0.22) 0 1px,
+      transparent 1px 18px
+    );
+    pointer-events: none;
+  }
+  .v-frame-code {
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-frame-content {
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+  }
+  @media (forced-colors: active) {
+    .v-grid-frame {
+      border: 1px solid CanvasText;
+      box-shadow: none;
+      background-image: none;
+    }
+    .v-grid-frame--scan::after,
+    .v-frame-bar::after {
+      display: none;
+    }
+  }
+</style>

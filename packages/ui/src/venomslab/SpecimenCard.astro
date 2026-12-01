@@ -1,0 +1,262 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import type { RemoteImage } from '../types';
+import TempBadge from './TempBadge.astro';
+import LabLabel from './LabLabel.astro';
+
+interface Props {
+  id: string;
+  code: string;
+  title: string;
+  href: string;
+  image: ImageMetadata | RemoteImage;
+  alt: string;
+  aspect?: '4/5' | '9/16';
+  status: string;
+  subtitle?: string;
+  note?: string;
+  temp?: boolean;
+  eager?: boolean;
+  ctaLabel?: string;
+}
+
+const {
+  id,
+  code,
+  title,
+  href,
+  image,
+  alt,
+  aspect = '4/5',
+  status,
+  subtitle,
+  note,
+  temp = true,
+  eager = false,
+  ctaLabel = 'Inspect record',
+} = Astro.props;
+
+const isRemote = typeof image === 'object' && 'remote' in image;
+const width = isRemote ? image.width : image.width;
+const height = isRemote ? image.height : image.height;
+---
+
+<article class="v-specimen-card" id={id} data-venom-card>
+  <div class="v-card-sheen" aria-hidden="true"></div>
+  <a href={href} class="v-specimen-link" aria-label={`${title} — ${code}`}>
+    <div class:list={['v-specimen-media', aspect === '9/16' ? 'v-aspect-9-16' : 'v-aspect-4-5']}>
+      {isRemote ? (
+        <img
+          src={image.src}
+          width={width}
+          height={height}
+          alt={alt}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+        />
+      ) : (
+        <Image
+          src={image}
+          widths={[480, 760]}
+          sizes="(max-width: 768px) 92vw, 380px"
+          alt={alt}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+        />
+      )}
+      {temp && (
+        <div class="v-specimen-temp-pin">
+          <TempBadge compact />
+        </div>
+      )}
+    </div>
+    <div class="v-specimen-body">
+      <div class="v-specimen-meta">
+        <LabLabel code={code} text={status} tone="plum" />
+      </div>
+      <h3 class="v-specimen-title">{title}</h3>
+      {subtitle && <p class="v-specimen-sub">{subtitle}</p>}
+      {note && <p class="v-specimen-note">{note}</p>}
+      {temp && (
+        <p class="v-specimen-temp-caption">Temporary placeholder — replace with Venom's work.</p>
+      )}
+      <span class="v-specimen-cta">
+        <span>{ctaLabel}</span>
+        <span class="v-specimen-cta-arrow" aria-hidden="true">→</span>
+      </span>
+    </div>
+  </a>
+</article>
+
+<style>
+  .v-specimen-card {
+    --mx: 50%;
+    --my: 22%;
+    --sheen-o: 0;
+    position: relative;
+    border-radius: var(--venom-radius-card, 14px);
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    background: var(
+      --venom-surface-glass,
+      radial-gradient(120% 90% at 15% 0%, rgba(92, 26, 46, 0.16), transparent 54%),
+      linear-gradient(160deg, rgba(28, 28, 34, 0.72), rgba(11, 11, 16, 0.94))
+    );
+    box-shadow:
+      var(--venom-specular-rim, inset 0 1px 0 rgba(242, 240, 235, 0.16)),
+      var(--venom-glass-shadow, 0 20px 50px rgba(0, 0, 0, 0.55));
+    overflow: hidden;
+    transition:
+      border-color 0.3s var(--venom-ease, ease),
+      transform 0.35s var(--venom-ease, ease),
+      box-shadow 0.35s var(--venom-ease, ease);
+  }
+  .v-card-sheen {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      340px circle at var(--mx, 50%) var(--my, 22%),
+      rgba(242, 240, 235, 0.16),
+      rgba(193, 18, 31, 0.08) 34%,
+      rgba(92, 26, 46, 0.05) 56%,
+      transparent 74%
+    );
+    opacity: var(--sheen-o, 0);
+    transition: opacity 0.28s ease;
+  }
+  .v-specimen-link {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 44px;
+    height: 100%;
+    text-decoration: none;
+    color: inherit;
+  }
+  .v-specimen-link:focus-visible {
+    outline: 2px solid var(--venom-bone, #F2F0EB);
+    outline-offset: -3px;
+  }
+  .v-specimen-card:has(.v-specimen-link:focus-visible) {
+    outline: 2px solid var(--venom-bone, #F2F0EB);
+    outline-offset: 3px;
+    border-color: var(--venom-bone, #F2F0EB);
+  }
+  .v-specimen-media {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: var(--venom-oxblood, #4A0E12);
+    border-bottom: 1px solid rgba(242, 240, 235, 0.08);
+  }
+  .v-aspect-4-5 {
+    aspect-ratio: 4 / 5;
+  }
+  .v-aspect-9-16 {
+    aspect-ratio: 9 / 16;
+  }
+  .v-specimen-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.55s var(--venom-ease, ease);
+  }
+  .v-specimen-temp-pin {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 2;
+  }
+  .v-specimen-body {
+    padding: 1.2rem 1.25rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    flex: 1;
+  }
+  .v-specimen-title {
+    margin: 0.2rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-size: 1.5rem;
+    font-weight: 500;
+    line-height: 1.15;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-specimen-sub,
+  .v-specimen-note,
+  .v-specimen-temp-caption {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-specimen-temp-caption {
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+  }
+  .v-specimen-cta {
+    margin-top: auto;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(242, 240, 235, 0.08);
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 44px;
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-specimen-cta-arrow {
+    color: var(--venom-hair-red, #C1121F);
+    transition: transform 0.25s var(--venom-ease, ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-specimen-card:hover {
+      border-color: rgba(242, 240, 235, 0.28);
+      transform: translateY(-2px);
+      box-shadow:
+        inset 0 1px 0 rgba(242, 240, 235, 0.24),
+        0 26px 56px rgba(0, 0, 0, 0.65);
+    }
+    .v-specimen-card:hover .v-specimen-media img {
+      transform: scale(1.03);
+    }
+    .v-specimen-card:hover .v-specimen-cta-arrow {
+      transform: translateX(3px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .v-specimen-card,
+    .v-specimen-media img,
+    .v-specimen-cta-arrow {
+      transition: none;
+    }
+    .v-card-sheen {
+      background: linear-gradient(155deg, rgba(242, 240, 235, 0.08) 0%, transparent 45%);
+      opacity: 0.7 !important;
+      transition: none;
+    }
+    .v-specimen-card:hover,
+    .v-specimen-card:hover .v-specimen-media img,
+    .v-specimen-card:hover .v-specimen-cta-arrow {
+      transform: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .v-specimen-card {
+      border: 1px solid CanvasText;
+      box-shadow: none;
+    }
+    .v-card-sheen {
+      display: none;
+    }
+  }
+</style>

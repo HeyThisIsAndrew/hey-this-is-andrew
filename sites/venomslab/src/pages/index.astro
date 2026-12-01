@@ -1,0 +1,409 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LabDoorIntro from '@andrew/ui/venomslab/LabDoorIntro.astro';
+import LiquidBackdrop from '@andrew/ui/venomslab/LiquidBackdrop.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabButton from '@andrew/ui/venomslab/LabButton.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import SpecimenCard from '@andrew/ui/venomslab/SpecimenCard.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, SITE, url } from '../data/site';
+import {
+  getExperiments,
+  getLabConfig,
+  getObservations,
+  getSpecimens,
+} from '../data/content';
+
+const config = getLabConfig();
+const experiments = getExperiments();
+const featuredExperiment =
+  experiments.find((entry) => entry.id === config.featuredExperimentId) ?? experiments[0];
+const previewSpecimens = getSpecimens().slice(0, 3);
+const previewObservations = getObservations().slice(0, 3);
+---
+
+<BaseLayout title="VENOMSLAB — Experimental Archive" description={SITE.description}>
+  <LabDoorIntro enabled={config.intro_door} targetId="current-experiment" />
+
+  <section class="v-hero" aria-labelledby="hero-title">
+    <LiquidBackdrop id="hero-liquid" interactive={true} />
+    <div class="v-container v-hero-inner">
+      <div class="v-hero-status-bar">
+        <div class="v-hero-labels">
+          <LabLabel text={`SYSTEM STATUS: ${config.systemStatus}`} tone="red" live />
+          <LabLabel text={`RESEARCH STATUS: ${config.researchStatus}`} tone="plum" glitch />
+        </div>
+        <button type="button" id="venom-motion-toggle" class="v-motion-toggle">
+          Pause motion
+        </button>
+      </div>
+
+      <h1 id="hero-title" class="v-hero-title">
+        <span>{COPY.hero.line1}</span>
+        <span>{COPY.hero.line2}</span>
+        <span class="v-hero-title-sub">{COPY.hero.line3}</span>
+      </h1>
+
+      <p class="v-hero-subline">{SITE.tagline}</p>
+
+      <div class="v-hero-actions">
+        <LabButton href="#current-experiment" label={COPY.hero.cta} variant="primary" />
+      </div>
+    </div>
+  </section>
+
+  {featuredExperiment && (
+    <section id="current-experiment" class="v-section" aria-labelledby="current-experiment-title">
+      <div class="v-container">
+        <div class="v-section-head">
+          <div class="v-section-head-main">
+            <LabLabel code="01" text={COPY.experiments.kicker} tone="neutral" />
+            <h2 id="current-experiment-title" class="v-section-title">Current Experiment</h2>
+          </div>
+          <LabButton href={url('/experiments/')} label="View all experiments" variant="secondary" size="sm" />
+        </div>
+
+        <LabGridFrame
+          code={featuredExperiment.experimentalId}
+          coordinates="SECTOR 01 · ACTIVE STUDY"
+          showGrid
+          showScanline
+        >
+          <div class="v-spotlight">
+            <div class="v-spotlight-card">
+              <SpecimenCard
+                id={`featured-${featuredExperiment.id}`}
+                code={featuredExperiment.experimentalId}
+                title={featuredExperiment.title}
+                href={url(`/experiments/${featuredExperiment.id}/`)}
+                image={featuredExperiment.image}
+                alt={featuredExperiment.alt}
+                aspect="4/5"
+                status={featuredExperiment.status}
+                temp={featuredExperiment.temp}
+                eager={false}
+                ctaLabel="Inspect experiment"
+              />
+            </div>
+
+            <div class="v-spotlight-meta">
+              <div class="v-spotlight-badges">
+                <LabLabel code={featuredExperiment.experimentalId} text={featuredExperiment.status} tone="red" live />
+                {featuredExperiment.temp && <TempBadge showCaption={true} />}
+              </div>
+              <h3 class="v-spotlight-title">{featuredExperiment.title}</h3>
+              <p class="v-spotlight-copy">
+                {COPY.experiments.headline}. Field records, methodology, and physical measurements for{' '}
+                {featuredExperiment.title} are currently in progress.
+              </p>
+              <div class="v-spotlight-actions">
+                <LabButton
+                  href={url(`/experiments/${featuredExperiment.id}/`)}
+                  label={`Inspect ${featuredExperiment.title}`}
+                  variant="primary"
+                />
+                <LabButton href={url('/experiments/')} label="View all experiments" variant="ghost" />
+              </div>
+            </div>
+          </div>
+        </LabGridFrame>
+      </div>
+    </section>
+  )}
+
+  <section id="specimens-preview" class="v-section" aria-labelledby="specimens-preview-title">
+    <div class="v-container">
+      <div class="v-section-head">
+        <div class="v-section-head-main">
+          <LabLabel code="02" text={COPY.specimens.kicker} tone="neutral" />
+          <h2 id="specimens-preview-title" class="v-section-title">{COPY.specimens.title}</h2>
+        </div>
+        <LabButton href={url('/specimens/')} label="View all specimens" variant="secondary" size="sm" />
+      </div>
+
+      <div class="v-grid v-grid--3">
+        {previewSpecimens.map((specimen) => (
+          <SpecimenCard
+            id={`home-${specimen.id}`}
+            code={specimen.code}
+            title={specimen.title}
+            href={url(`/specimens/${specimen.id}/`)}
+            image={specimen.image}
+            alt={specimen.alt}
+            aspect="4/5"
+            status={specimen.availabilityStatus}
+            subtitle={specimen.acquisitionNote}
+            temp={specimen.temp}
+            ctaLabel="Inspect specimen"
+          />
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section id="observations-preview" class="v-section" aria-labelledby="observations-preview-title">
+    <div class="v-container">
+      <div class="v-section-head">
+        <div class="v-section-head-main">
+          <LabLabel code="03" text={COPY.observations.kicker} tone="neutral" />
+          <h2 id="observations-preview-title" class="v-section-title">{COPY.observations.title}</h2>
+          <p class="v-section-lede">{COPY.observations.subtitle}</p>
+        </div>
+        <LabButton href={url('/observations/')} label="View all observations" variant="secondary" size="sm" />
+      </div>
+
+      <div class="v-grid v-grid--3">
+        {previewObservations.map((obs) => (
+          <SpecimenCard
+            id={`home-${obs.id}`}
+            code={obs.code}
+            title={obs.title}
+            href={url(`/observations/#${obs.id}`)}
+            image={obs.image}
+            alt={obs.alt}
+            aspect="9/16"
+            status={obs.status}
+            subtitle={obs.timestampLabel}
+            temp={obs.temp}
+            ctaLabel="Inspect observation"
+          />
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section id="theory-preview" class="v-section v-section--compact" aria-labelledby="theory-preview-title">
+    <div class="v-container">
+      <LabGridFrame code="THEORY_ARCHIVE" coordinates="STATUS · IN PROGRESS">
+        <div class="v-theory-strip">
+          <div class="v-theory-strip-body">
+            <LabLabel code="04" text={COPY.venomTheory.kicker} tone="sci" />
+            <h2 id="theory-preview-title" class="v-theory-strip-title">{COPY.venomTheory.title}</h2>
+            <p class="v-theory-strip-copy">{COPY.venomTheory.tempIntro}</p>
+          </div>
+          <LabButton href={url('/venom-theory/')} label="Open Venom Theory" variant="ghost" />
+        </div>
+      </LabGridFrame>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .v-hero {
+    position: relative;
+    overflow: hidden;
+    min-height: min(92dvh, 56rem);
+    display: flex;
+    align-items: center;
+    padding-top: calc(var(--nav-bar-h, 72px) + clamp(3rem, 7vw, 5.5rem));
+    padding-bottom: clamp(4rem, 9vw, 7rem);
+    border-bottom: 1px solid rgba(242, 240, 235, 0.08);
+  }
+  .v-hero-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: clamp(1.4rem, 3vw, 2.25rem);
+  }
+  .v-hero-status-bar {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  .v-hero-labels {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .v-motion-toggle {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 240, 235, 0.18);
+    background: rgba(11, 11, 16, 0.72);
+    color: var(--venom-muted-silver, #9A9AA0);
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease;
+  }
+  .v-motion-toggle:hover,
+  .v-motion-toggle:focus-visible {
+    color: var(--venom-bone, #F2F0EB);
+    border-color: rgba(242, 240, 235, 0.5);
+  }
+  .v-hero-title {
+    margin: 0;
+    max-width: 18ch;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(2.4rem, 6.4vw, 4.75rem);
+    line-height: 1.04;
+    letter-spacing: -0.015em;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-hero-title-sub {
+    color: var(--venom-muted-silver, #9A9AA0);
+    font-size: 0.78em;
+    font-style: italic;
+    margin-top: 0.15em;
+  }
+  .v-hero-subline {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.1rem, 2.2vw, 1.4rem);
+    font-style: italic;
+    color: var(--venom-bone, #F2F0EB);
+    max-width: 42ch;
+  }
+  .v-hero-actions {
+    padding-top: 0.35rem;
+  }
+
+  .v-section {
+    scroll-margin-top: calc(var(--nav-bar-h, 72px) + 1rem);
+  }
+  .v-section--compact {
+    padding-block: clamp(2.5rem, 5vw, 4.5rem);
+  }
+  .v-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.25rem;
+    margin-bottom: clamp(1.75rem, 3.5vw, 2.75rem);
+  }
+  .v-section-head-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .v-section-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(1.85rem, 4vw, 2.9rem);
+    line-height: 1.08;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-section-lede {
+    margin: 0;
+    max-width: 52ch;
+    color: var(--venom-muted-silver, #9A9AA0);
+    font-size: 0.96rem;
+  }
+
+  .v-spotlight {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: clamp(1.5rem, 3.5vw, 3rem);
+    align-items: center;
+  }
+  @media (min-width: 768px) {
+    .v-spotlight {
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    }
+  }
+  .v-spotlight-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.15rem;
+  }
+  .v-spotlight-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .v-spotlight-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(1.6rem, 3.2vw, 2.4rem);
+    line-height: 1.12;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-spotlight-copy {
+    margin: 0;
+    max-width: 48ch;
+    color: var(--venom-muted-silver, #9A9AA0);
+    font-size: 0.98rem;
+  }
+  .v-spotlight-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    padding-top: 0.35rem;
+  }
+
+  .v-theory-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+  .v-theory-strip-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+  .v-theory-strip-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(1.5rem, 3vw, 2.1rem);
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-theory-strip-copy {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.85rem;
+    color: var(--venom-muted-silver, #9A9AA0);
+    letter-spacing: 0.04em;
+  }
+
+  /* Ambient liquid fallback drift & motion-toggle integration */
+  :global(#hero-liquid .v-liquid-fallback) {
+    transform-origin: center;
+    animation: v-liquid-drift 16s ease-in-out infinite alternate;
+  }
+  :global(#hero-liquid[data-paused="true"] .v-liquid-fallback),
+  :global(html[data-venom-motion="paused"] #hero-liquid .v-liquid-fallback) {
+    animation-play-state: paused;
+  }
+  :global(#hero-liquid[data-paused="true"] .v-liquid-canvas) {
+    opacity: 0.35;
+  }
+  @keyframes v-liquid-drift {
+    0% {
+      transform: scale(1) translate3d(0, 0, 0);
+    }
+    100% {
+      transform: scale(1.06) translate3d(-1.5%, 1.5%, 0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(#hero-liquid .v-liquid-fallback) {
+      animation: none !important;
+      transform: none !important;
+    }
+  }
+</style>

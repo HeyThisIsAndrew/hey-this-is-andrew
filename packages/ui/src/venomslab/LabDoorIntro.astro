@@ -1,0 +1,317 @@
+---
+interface Props {
+  enabled: boolean;
+  targetId?: string;
+}
+
+const { enabled, targetId = 'current-experiment' } = Astro.props;
+---
+
+{enabled && (
+  <div
+    class="v-door-intro"
+    id="venom-door-intro"
+    data-target-id={targetId}
+    role="region"
+    aria-label="VENOM'S LAB entrance"
+    hidden
+  >
+    <div class="v-door-panel v-door-panel--left" aria-hidden="true"></div>
+    <div class="v-door-panel v-door-panel--right" aria-hidden="true"></div>
+    <div class="v-door-core">
+      <div class="v-door-log">
+        <p style="--line-delay: 0ms">VENOM_SYSTEM</p>
+        <p style="--line-delay: 45ms">INITIALIZING ENVIRONMENT…</p>
+        <p style="--line-delay: 90ms">ESTABLISHING CONNECTION…</p>
+        <p style="--line-delay: 135ms">LOADING EXPERIMENTAL ARCHIVE…</p>
+        <p class="v-door-granted" style="--line-delay: 185ms">ACCESS GRANTED.</p>
+      </div>
+      <div class="v-door-identity">
+        <p class="v-door-brand">VENOM'S LAB</p>
+        <p class="v-door-sub">INDEPENDENT EXPERIMENTAL ARCHIVE</p>
+        <p class="v-door-status">
+          <span>SYSTEM STATUS: ACTIVE</span>
+          <span aria-hidden="true">·</span>
+          <span>RESEARCH STATUS: ONGOING</span>
+        </p>
+        <p class="v-door-motto"><em>An ongoing study of the impossible.</em></p>
+        <button type="button" class="v-door-enter" id="venom-door-enter">[ ENTER THE LAB ]</button>
+      </div>
+    </div>
+  </div>
+)}
+
+{enabled && (
+  <script is:inline>
+    (() => {
+      try {
+        const el = document.getElementById('venom-door-intro');
+        if (!el) return;
+        let seen = false;
+        try {
+          seen = sessionStorage.getItem('venomslab_intro_seen') === '1';
+        } catch {}
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!seen && !reduced) {
+          el.removeAttribute('hidden');
+        }
+      } catch {}
+    })();
+  </script>
+)}
+
+<script>
+  import { createPageScope } from '../scripts/page-scope';
+
+  const STORAGE_KEY = 'venomslab_intro_seen';
+
+  function initLabDoorIntro() {
+    const el = document.getElementById('venom-door-intro');
+    if (!el || el.hidden || el.dataset.doorBound === '1') return;
+
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(STORAGE_KEY) === '1';
+    } catch {
+      seen = false;
+    }
+
+    if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.hidden = true;
+      return;
+    }
+
+    el.dataset.doorBound = '1';
+    const scope = createPageScope(el);
+    const enterBtn = document.getElementById('venom-door-enter');
+    let dismissed = false;
+
+    const markSeen = () => {
+      try {
+        sessionStorage.setItem(STORAGE_KEY, '1');
+      } catch {}
+    };
+
+    const finish = () => {
+      el.hidden = true;
+      el.classList.remove('is-parting');
+      delete el.dataset.doorBound;
+      if (document.activeElement && el.contains(document.activeElement)) {
+        const main = document.getElementById('main-content');
+        main?.focus({ preventScroll: true });
+      }
+    };
+
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      markSeen();
+      el.classList.add('is-parting');
+      scope.timeout(finish, 330);
+    };
+
+    scope.cleanup(() => {
+      if (!dismissed) {
+        el.hidden = true;
+        el.classList.remove('is-parting');
+      }
+      delete el.dataset.doorBound;
+    });
+
+    scope.on(el, 'click', dismiss);
+    if (enterBtn) {
+      scope.on(enterBtn, 'click', (event) => {
+        event.stopPropagation();
+        dismiss();
+      });
+    }
+    scope.on(window, 'keydown', (event) => {
+      if (event.key === 'Escape') dismiss();
+    });
+    scope.on(window, 'wheel', dismiss, { passive: true });
+    scope.on(window, 'touchmove', dismiss, { passive: true });
+    scope.on(window, 'scroll', dismiss, { passive: true });
+
+    // Auto-part and complete within ~850ms (520ms reveal + 330ms parting).
+    scope.timeout(dismiss, 520);
+  }
+
+  initLabDoorIntro();
+  document.addEventListener('astro:page-load', initLabDoorIntro);
+</script>
+
+<style>
+  .v-door-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 250;
+    display: grid;
+    place-items: center;
+    background: transparent;
+    color: var(--venom-bone, #F2F0EB);
+    padding: 1.5rem;
+    overflow: hidden;
+  }
+  .v-door-intro[hidden] {
+    display: none;
+  }
+  .v-door-intro.is-parting {
+    pointer-events: none;
+  }
+  .v-door-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    z-index: 1;
+    will-change: transform;
+    transition: transform 330ms cubic-bezier(0.22, 1, 0.36, 1);
+    backface-visibility: hidden;
+  }
+  .v-door-panel--left {
+    left: 0;
+    background:
+      radial-gradient(120% 70% at 100% 35%, rgba(193, 18, 31, 0.28), transparent 62%),
+      radial-gradient(90% 80% at 85% 75%, rgba(74, 14, 18, 0.45), transparent 70%),
+      linear-gradient(115deg, #0b0b10 0%, #141016 58%, #220b10 100%);
+    box-shadow: inset -1px 0 0 rgba(193, 18, 31, 0.72), inset -16px 0 40px rgba(142, 17, 30, 0.24);
+  }
+  .v-door-panel--right {
+    right: 0;
+    background:
+      radial-gradient(120% 70% at 0% 35%, rgba(193, 18, 31, 0.28), transparent 62%),
+      radial-gradient(90% 80% at 15% 75%, rgba(74, 14, 18, 0.45), transparent 70%),
+      linear-gradient(245deg, #0b0b10 0%, #141016 58%, #220b10 100%);
+    box-shadow: inset 1px 0 0 rgba(193, 18, 31, 0.72), inset 16px 0 40px rgba(142, 17, 30, 0.24);
+  }
+  .v-door-panel--left::after,
+  .v-door-panel--right::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgba(193, 18, 31, 0.35) 18%,
+      rgba(193, 18, 31, 0.95) 50%,
+      rgba(193, 18, 31, 0.35) 82%,
+      transparent 100%
+    );
+  }
+  .v-door-panel--left::after {
+    right: 0;
+  }
+  .v-door-panel--right::after {
+    left: 0;
+  }
+  .v-door-intro.is-parting .v-door-panel--left {
+    transform: translate3d(-100%, 0, 0);
+  }
+  .v-door-intro.is-parting .v-door-panel--right {
+    transform: translate3d(100%, 0, 0);
+  }
+  .v-door-core {
+    position: relative;
+    z-index: 2;
+    max-width: 34rem;
+    width: 100%;
+    text-align: center;
+    font-family: var(--venom-font-mono);
+    transition: opacity 200ms ease, transform 220ms ease;
+    will-change: opacity, transform;
+  }
+  .v-door-intro.is-parting .v-door-core {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.985);
+  }
+  .v-door-log p {
+    margin: 0.2rem 0;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-muted-silver, #9A9AA0);
+    opacity: 0;
+    animation: v-door-line-in 140ms ease forwards;
+    animation-delay: var(--line-delay, 0ms);
+  }
+  .v-door-granted {
+    color: var(--venom-hair-red, #C1121F) !important;
+  }
+  .v-door-identity {
+    opacity: 0;
+    animation: v-door-identity-in 180ms ease 190ms forwards;
+  }
+  .v-door-brand {
+    margin: 1.25rem 0 0.25rem;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.85rem, 5vw, 2.35rem);
+    letter-spacing: 0.08em;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-door-sub,
+  .v-door-status,
+  .v-door-motto {
+    margin: 0.28rem 0;
+    font-size: 0.76rem;
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-door-status {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem 0.6rem;
+    letter-spacing: 0.1em;
+  }
+  .v-door-motto {
+    color: var(--venom-bone, #F2F0EB);
+    font-family: var(--venom-font-serif);
+    font-size: 1rem;
+    margin-top: 0.55rem;
+  }
+  .v-door-enter {
+    margin-top: 1.25rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.65rem 1.4rem;
+    border-radius: 999px;
+    border: 1px solid rgba(193, 18, 31, 0.85);
+    background: linear-gradient(135deg, rgba(142, 17, 30, 0.55), rgba(92, 26, 46, 0.55));
+    color: var(--venom-bone, #F2F0EB);
+    font-family: var(--venom-font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-door-enter:hover,
+  .v-door-enter:focus-visible {
+    border-color: var(--venom-bone, #F2F0EB);
+    background: linear-gradient(135deg, rgba(193, 18, 31, 0.65), rgba(92, 26, 46, 0.75));
+  }
+  @keyframes v-door-line-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 4px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes v-door-identity-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .v-door-intro {
+      display: none !important;
+    }
+  }
+</style>
