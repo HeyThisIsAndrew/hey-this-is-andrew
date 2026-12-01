@@ -1,0 +1,147 @@
+---
+export interface CodeField {
+  key: string;
+  value?: string | number | null;
+  symbol?: 'Σ' | 'Λ' | '∂' | '×';
+  comment?: string;
+}
+
+interface Props {
+  headerComment: string;
+  structName: string;
+  fields: CodeField[];
+  footerComment?: string;
+}
+
+const { headerComment, structName, fields, footerComment } = Astro.props;
+
+const visibleFields = fields.filter(
+  (f): f is { key: string; value: string | number; symbol?: 'Σ' | 'Λ' | '∂' | '×'; comment?: string } =>
+    f.value !== undefined && f.value !== null && String(f.value).trim() !== '',
+);
+
+const lines: Array<{
+  kind: 'comment' | 'open' | 'field' | 'close';
+  text?: string;
+  field?: (typeof visibleFields)[number];
+}> = [
+  { kind: 'comment', text: `// ${headerComment}` },
+  { kind: 'open', text: `struct ${structName} {` },
+  ...visibleFields.map((field) => ({ kind: 'field' as const, field })),
+  { kind: 'close', text: '}' },
+  ...(footerComment ? [{ kind: 'comment' as const, text: `// ${footerComment}` }] : []),
+];
+---
+
+<div class="v-code-block" role="region" aria-label={`${structName} record structure`}>
+  <div class="v-code-bar">
+    <span class="v-code-lang">LAB_SPEC // {structName}</span>
+    <span class="v-code-count">Σ {visibleFields.length} FIELDS</span>
+  </div>
+  <div class="v-code-body">
+    {lines.map((line, i) => {
+      const ln = String(i + 1).padStart(2, '0');
+      if (line.kind === 'comment') {
+        return (
+          <div class="v-code-row">
+            <span class="v-code-ln" aria-hidden="true">{ln}</span>
+            <span class="v-code-comment">{line.text}</span>
+          </div>
+        );
+      }
+      if (line.kind === 'open' || line.kind === 'close') {
+        return (
+          <div class="v-code-row">
+            <span class="v-code-ln" aria-hidden="true">{ln}</span>
+            <span class="v-code-struct">{line.text}</span>
+          </div>
+        );
+      }
+      const f = line.field!;
+      const formattedVal =
+        typeof f.value === 'number' ? String(f.value) : `"${String(f.value)}"`;
+      return (
+        <div class="v-code-row">
+          <span class="v-code-ln" aria-hidden="true">{ln}</span>
+          <span class="v-code-line">
+            <span class="v-code-indent">  </span>
+            {f.symbol && <span class="v-code-sym">{f.symbol} </span>}
+            <span class="v-code-key">{f.key}</span>
+            <span class="v-code-sep">: </span>
+            <span class="v-code-val">{formattedVal}</span>
+            <span class="v-code-sep">;</span>
+            {f.comment && <span class="v-code-comment"> // {f.comment}</span>}
+          </span>
+        </div>
+      );
+    })}
+  </div>
+</div>
+
+<style>
+  .v-code-block {
+    border: 1px solid rgba(95, 113, 97, 0.36);
+    border-radius: 12px;
+    background: #0E0E0E;
+    overflow: hidden;
+    font-family: var(--venom-font-mono);
+  }
+  .v-code-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem 0.75rem;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid rgba(242, 240, 235, 0.08);
+    background: rgba(28, 28, 34, 0.55);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-code-count {
+    color: #829684;
+  }
+  .v-code-body {
+    padding: 0.85rem 0.9rem;
+    display: grid;
+    gap: 0.22rem;
+    overflow-x: auto;
+    font-size: 0.78rem;
+    line-height: 1.55;
+  }
+  .v-code-row {
+    display: grid;
+    grid-template-columns: 1.8rem minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: baseline;
+  }
+  .v-code-ln {
+    color: rgba(154, 154, 160, 0.45);
+    user-select: none;
+    text-align: right;
+    font-size: 0.7rem;
+  }
+  .v-code-comment {
+    color: #829684;
+  }
+  .v-code-struct {
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-code-line {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .v-code-sym {
+    color: var(--venom-hair-red, #C1121F);
+  }
+  .v-code-key {
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-code-sep {
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-code-val {
+    color: var(--venom-aged-paper, #E8E0C8);
+  }
+</style>

@@ -105,11 +105,12 @@ See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructio
 ### Deferred to Phase 2 (Not Built in v1 Preview)
 1. **The Archive (`/archive/`):** Filterable, searchable index across all Experiments, Theories, and Lab Notes (by type, medium, subject, date, collection, and status — Brief §08, §12).
 2. **Establish Contact (`/contact/`):** Spam-protected inquiry & commission intake flow (Brief §08, §17, §21).
-3. **Interactive Terminal:** Functional command interface (`HELP`, `LIST EXPERIMENTS`, `OPEN THEORY_001`, `VIEW LAB_NOTES`, `SEARCH ARCHIVE`, `IDENTIFY SUBJECT`) performing real safe navigation/filtering actions (Brief §15).
-4. **Discovery System & Session Awareness:** Optional hidden sketches/notes/simulations + client-side `sessionStorage` tracking of examined records without personal tracking or accounts (Brief §15).
-5. **Production Headless CMS (Sanity or equivalent):** Cloud-hosted editorial workflow with scheduled publishing, drafts, media uploads, and cross-record linking (Brief §18).
-6. **Optional Sound Design:** Disabled-by-default ambient/mechanical audio with explicit toggle (Brief §16).
-7. **Long-Term Vision (Brief §25):** Interactive digital artworks, simulations, virtual exhibitions, 3D sculptural environments, and digital publications.
+3. **Discovery System & Session Awareness:** Optional hidden sketches/notes/simulations + client-side `sessionStorage` tracking of examined records without personal tracking or accounts (Brief §15).
+4. **Production Headless CMS (Sanity or equivalent):** Cloud-hosted editorial workflow with scheduled publishing, drafts, media uploads, and cross-record linking (Brief §18).
+5. **Optional Sound Design:** Disabled-by-default ambient/mechanical audio with explicit toggle (Brief §16).
+6. **Long-Term Vision (Brief §25):** Interactive digital artworks, simulations, virtual exhibitions, 3D sculptural environments, and digital publications.
+
+*(Note: The functional **Lab Terminal** at `/terminal/` was promoted from Phase 2 to v1 in the follow-up patch below.)*
 
 ### Items Andrew Must Scope & Quote (Brief §23–§24)
 - Development timeline and itemized quotation after Venom approves the visual direction.
@@ -130,3 +131,27 @@ See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructio
 8. Timeline + itemized quotation: her brief §23 asks for both before full production, and §24 asks which features are in vs out of the initial quotation plus recurring costs. For Andrew to prepare after she approves the preview direction. Agents must not invent prices, timelines, or a quotation.
 9. CMS: her brief §18 wants a CMS she can run herself (create experiments / theories / notes, drafts, scheduling, linking). The preview uses local content files — confirm that is enough for the showcase, or scope a real CMS for phase 2.
 10. The Archive + Establish Contact: her brief §08 lists both in nav. V1 leaves them out (see §4). Confirm phase-2 priority, or promote one into v1.
+11. **Lab Terminal & Coding Vibe (Follow-up):** Are the 8 `/terminal/` commands (`HELP`, `LIST EXPERIMENTS`, `OPEN THEORY_001`, `VIEW LAB_NOTES`, `SEARCH ARCHIVE`, `IDENTIFY SUBJECT`, `ENTER THE LAB`, `REPLAY INTRO`) and the `LAB_SPEC` code-style record blocks (`Λ`, `∂`, `Σ`, `×` on real fields) the right balance of science/MS-DOS vibe, or do you want additional commands or deeper code/notation formatting once your real works are added?
+
+---
+
+## 7. Follow-Up Patch Changelog (Lab Terminal + Coding Vibe + Intro Replay)
+
+### Files & Routes Added / Updated
+- **New Route — `/terminal/`:** [`sites/venomslab/src/pages/terminal/index.astro`](src/pages/terminal/index.astro) — MS-DOS-inspired functional lab terminal in Venom's palette (obsidian/carbon `#0E0E0E`, bone `#F2F0EB`, hair-red `VENOM:\>` prompt, desaturated scientific green `#5F7161` / `#829684` comments, `JetBrains Mono`). Implements all 8 predefined commands over real content files with mobile tap-to-run buttons, keyboard input + Up/Down history, inline `SEARCH ARCHIVE` mode + quick chips, and `UNKNOWN COMMAND — TYPE HELP` error handling.
+- **New Component — `LabCodeBlock.astro`:** [`packages/ui/src/venomslab/LabCodeBlock.astro`](../../packages/ui/src/venomslab/LabCodeBlock.astro) (exported in `packages/ui/package.json`) — Renders real record fields as numbered code structs with scientific green comments and `Σ`, `Λ`, `∂`, `×` labels on real data only (empty fields hidden). Integrated on `/experiments/`, `/experiments/[id]/`, `/venom-theory/`, `/venom-theory/[id]/`, and `/observations/`.
+- **Intro Replay & Footer Controls:**
+  - Updated [`packages/ui/src/venomslab/LabDoorIntro.astro`](../../packages/ui/src/venomslab/LabDoorIntro.astro) to support `?intro=1` (stripped immediately via `history.replaceState` so reload never loops), in-place `venom:replay-intro` playback from the start of the boot sequence, and a `doorPlaying` guard against double playback.
+  - Updated [`packages/ui/src/venomslab/LabFooter.astro`](../../packages/ui/src/venomslab/LabFooter.astro) and [`sites/venomslab/src/layouts/BaseLayout.astro`](src/layouts/BaseLayout.astro) to expose `LAB TERMINAL` and `↻ REPLAY ENTRANCE` in the footer while keeping the primary top navigation strictly at 5 items.
+  - Updated `sites/venomslab/package.json` `cloudflare.routes` with `/terminal/`.
+
+### Follow-Up QA Verification (Dec 1, 2026)
+- `pnpm --filter venomslab check`: 0 errors, 0 warnings (22 files).
+- `pnpm --filter venomslab build`: 21 static pages built cleanly (including `/terminal/`).
+- `pnpm --filter @andrew/ui test`: 18/18 tests passed.
+- Playwright matrix (`sites/venomslab/scripts/qa-verify.mjs`):
+  - **0 issues** across all 11 routes × 4 viewports (`390×844`, `430×932`, `768×1024`, `1440×900`): HTTP `200`, `0` errors, `0` horizontal overflow, `5` primary nav items intact, footer `LAB TERMINAL` + `↻ REPLAY ENTRANCE` present everywhere.
+  - All 8 terminal commands verified via mobile tap-to-run and desktop keyboard; unknown input returns `UNKNOWN COMMAND — TYPE HELP`.
+  - All 3 intro replay paths verified (footer on `/`, footer from `/experiments/`, terminal `REPLAY INTRO`, plus direct `/?intro=1`), with `?intro=1` stripped cleanly, double-tap ignored while playing, and no auto-replay on reload.
+  - Mobile homepage transfer: **`323,849 bytes` (`316.3 KB`)** — well within the `< 2 MB` budget.
+

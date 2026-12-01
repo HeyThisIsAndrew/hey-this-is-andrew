@@ -2,12 +2,16 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
 import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
 import SpecimenCard from '@andrew/ui/venomslab/SpecimenCard.astro';
 import { COPY, url } from '../../data/site';
 import { getExperiments } from '../../data/content';
 
 const experiments = getExperiments();
 const hasTempPlaceholders = experiments.some((exp) => exp.temp);
+const firstCode = experiments[0]?.experimentalId ?? '';
+const lastCode = experiments[experiments.length - 1]?.experimentalId ?? '';
+const rangeLabel = firstCode && lastCode ? (firstCode === lastCode ? firstCode : `${firstCode}..${lastCode}`) : '';
 ---
 
 <BaseLayout
@@ -23,6 +27,17 @@ const hasTempPlaceholders = experiments.some((exp) => exp.temp);
   </header>
 
   <section class="v-container v-experiments-section" aria-label="Experiment archive">
+    <LabCodeBlock
+      headerComment="src/data/experiments.json — live archive manifest"
+      structName="ExperimentArchive"
+      fields={[
+        { key: 'staged_records', value: experiments.length, symbol: 'Σ', comment: 'published records' },
+        { key: 'id_range', value: rangeLabel, symbol: 'Λ' },
+        { key: 'state', value: experiments[0]?.status ?? '', symbol: '∂' },
+      ]}
+      footerComment={hasTempPlaceholders ? 'TEMP placeholder slots staged until Venom supplies real work' : undefined}
+    />
+
     {hasTempPlaceholders && (
       <div class="v-archive-notice">
         <LabGridFrame code="ARCHIVE_STATE" coordinates="TEMP PLACEHOLDERS">

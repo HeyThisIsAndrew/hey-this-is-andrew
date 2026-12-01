@@ -47,12 +47,27 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       try {
         const el = document.getElementById('venom-door-intro');
         if (!el) return;
+        const params = new URLSearchParams(window.location.search);
+        const forced = params.get('intro') === '1';
+        if (forced) {
+          try {
+            sessionStorage.removeItem('venomslab_intro_seen');
+          } catch {}
+          el.dataset.forceIntro = '1';
+          el.classList.add('is-forced');
+          params.delete('intro');
+          const qs = params.toString();
+          const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+          try {
+            history.replaceState(history.state, '', cleanUrl);
+          } catch {}
+        }
         let seen = false;
         try {
           seen = sessionStorage.getItem('venomslab_intro_seen') === '1';
         } catch {}
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!seen && !reduced) {
+        if (forced || (!seen && !reduced)) {
           el.removeAttribute('hidden');
         }
       } catch {}
@@ -67,24 +82,21 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
 
   function initLabDoorIntro() {
     const el = document.getElementById('venom-door-intro');
-    if (!el || el.hidden || el.dataset.doorBound === '1') return;
+    if (!el || el.dataset.doorWired === '1') return;
 
-    let seen = false;
-    try {
-      seen = sessionStorage.getItem(STORAGE_KEY) === '1';
-    } catch {
-      seen = false;
-    }
-
-    if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.hidden = true;
-      return;
-    }
-
-    el.dataset.doorBound = '1';
+    el.dataset.doorWired = '1';
     const scope = createPageScope(el);
     const enterBtn = document.getElementById('venom-door-enter');
+    let autoTimer = 0;
+    let finishTimer = 0;
     let dismissed = false;
+
+    const clearTimers = () => {
+      window.clearTimeout(autoTimer);
+      window.clearTimeout(finishTimer);
+      autoTimer = 0;
+      finishTimer = 0;
+    };
 
     const markSeen = () => {
       try {
@@ -92,10 +104,18 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       } catch {}
     };
 
+    const restartCoreAnimations = () => {
+      el.classList.remove('is-animating');
+      void el.offsetWidth;
+      el.classList.add('is-animating');
+    };
+
     const finish = () => {
+      clearTimers();
       el.hidden = true;
-      el.classList.remove('is-parting');
-      delete el.dataset.doorBound;
+      el.classList.remove('is-parting', 'is-animating', 'is-forced');
+      delete el.dataset.doorPlaying;
+      delete el.dataset.forceIntro;
       if (document.activeElement && el.contains(document.activeElement)) {
         const main = document.getElementById('main-content');
         main?.focus({ preventScroll: true });
@@ -103,19 +123,52 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     };
 
     const dismiss = () => {
-      if (dismissed) return;
+      if (dismissed || el.dataset.doorPlaying !== '1') return;
       dismissed = true;
+      clearTimers();
       markSeen();
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       el.classList.add('is-parting');
-      scope.timeout(finish, 330);
+      finishTimer = scope.timeout(finish, reduced ? 40 : 330);
+    };
+
+    const play = (forced: boolean) => {
+      if (el.dataset.doorPlaying === '1') return;
+      clearTimers();
+      dismissed = false;
+      el.dataset.doorPlaying = '1';
+      if (forced) {
+        try {
+          sessionStorage.removeItem(STORAGE_KEY);
+        } catch {}
+        el.classList.add('is-forced');
+      }
+      el.classList.remove('is-parting');
+      el.hidden = false;
+      restartCoreAnimations();
+      const durationMs = forced ? 900 : 520;
+      autoTimer = scope.timeout(dismiss, durationMs);
+    };
+
+    const checkUrlForce = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('intro') !== '1') return false;
+      params.delete('intro');
+      const qs = params.toString();
+      const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+      try {
+        history.replaceState(history.state, '', cleanUrl);
+      } catch {}
+      return true;
     };
 
     scope.cleanup(() => {
-      if (!dismissed) {
-        el.hidden = true;
-        el.classList.remove('is-parting');
-      }
-      delete el.dataset.doorBound;
+      clearTimers();
+      el.hidden = true;
+      el.classList.remove('is-parting', 'is-animating', 'is-forced');
+      delete el.dataset.doorPlaying;
+      delete el.dataset.forceIntro;
+      delete el.dataset.doorWired;
     });
 
     scope.on(el, 'click', dismiss);
@@ -126,14 +179,39 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       });
     }
     scope.on(window, 'keydown', (event) => {
-      if (event.key === 'Escape') dismiss();
+      if (event.key === 'Escape' && el.dataset.doorPlaying === '1') dismiss();
     });
-    scope.on(window, 'wheel', dismiss, { passive: true });
-    scope.on(window, 'touchmove', dismiss, { passive: true });
-    scope.on(window, 'scroll', dismiss, { passive: true });
+    scope.on(window, 'wheel', () => {
+      if (el.dataset.doorPlaying === '1') dismiss();
+    }, { passive: true });
+    scope.on(window, 'touchmove', () => {
+      if (el.dataset.doorPlaying === '1') dismiss();
+    }, { passive: true });
+    scope.on(window, 'scroll', () => {
+      if (el.dataset.doorPlaying === '1') dismiss();
+    }, { passive: true });
 
-    // Auto-part and complete within ~850ms (520ms reveal + 330ms parting).
-    scope.timeout(dismiss, 520);
+    scope.on(window, 'venom:replay-intro', () => {
+      if (el.dataset.doorPlaying === '1') return;
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      play(true);
+    });
+
+    // Determine initial playback on load/navigation
+    const forced = el.dataset.forceIntro === '1' || checkUrlForce();
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(STORAGE_KEY) === '1';
+    } catch {
+      seen = false;
+    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (forced || (!seen && !reduced)) {
+      play(forced);
+    } else {
+      el.hidden = true;
+    }
   }
 
   initLabDoorIntro();
@@ -232,6 +310,8 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     letter-spacing: 0.14em;
     color: var(--venom-muted-silver, #9A9AA0);
     opacity: 0;
+  }
+  .v-door-intro.is-animating .v-door-log p {
     animation: v-door-line-in 140ms ease forwards;
     animation-delay: var(--line-delay, 0ms);
   }
@@ -240,6 +320,8 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
   }
   .v-door-identity {
     opacity: 0;
+  }
+  .v-door-intro.is-animating .v-door-identity {
     animation: v-door-identity-in 180ms ease 190ms forwards;
   }
   .v-door-brand {
@@ -310,8 +392,16 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .v-door-intro {
+    .v-door-intro:not(.is-forced) {
       display: none !important;
+    }
+    .v-door-intro.is-forced .v-door-panel {
+      transition: none;
+    }
+    .v-door-intro.is-forced .v-door-log p,
+    .v-door-intro.is-forced .v-door-identity {
+      animation: none;
+      opacity: 1;
     }
   }
 </style>

@@ -9,9 +9,11 @@ interface SocialLinkItem {
 interface Props {
   homeHref: string;
   socials: SocialLinkItem[];
+  terminalHref?: string;
+  showReplay?: boolean;
 }
 
-const { homeHref, socials } = Astro.props;
+const { homeHref, socials, terminalHref, showReplay = true } = Astro.props;
 ---
 
 <footer class="v-footer">
@@ -23,6 +25,27 @@ const { homeHref, socials } = Astro.props;
       </a>
       <span class="v-footer-meta">INDEPENDENT EXPERIMENTAL ARCHIVE</span>
     </div>
+
+    {(terminalHref || showReplay) && (
+      <div class="v-footer-actions" aria-label="Lab system controls">
+        {terminalHref && (
+          <a href={terminalHref} class="v-footer-action">
+            LAB TERMINAL
+          </a>
+        )}
+        {showReplay && (
+          <button
+            type="button"
+            class="v-footer-action"
+            data-replay-intro
+            data-home-href={homeHref}
+          >
+            ↻ REPLAY ENTRANCE
+          </button>
+        )}
+      </div>
+    )}
+
     <ul class="v-footer-socials" aria-label="Venom social links">
       {socials.map((s) => (
         <li>
@@ -36,6 +59,48 @@ const { homeHref, socials } = Astro.props;
     </ul>
   </div>
 </footer>
+
+<script>
+  import { createPageScope } from '../scripts/page-scope';
+
+  const STORAGE_KEY = 'venomslab_intro_seen';
+
+  function initFooterReplay() {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-replay-intro]');
+    for (const btn of buttons) {
+      if (btn.dataset.replayWired === '1') continue;
+      btn.dataset.replayWired = '1';
+      const scope = createPageScope(btn);
+
+      scope.cleanup(() => {
+        delete btn.dataset.replayWired;
+      });
+
+      scope.on(btn, 'click', () => {
+        const door = document.getElementById('venom-door-intro');
+        if (door && door.dataset.doorPlaying === '1') return;
+
+        try {
+          sessionStorage.removeItem(STORAGE_KEY);
+        } catch {}
+
+        const homeHref = btn.dataset.homeHref || '/';
+        const normalize = (p: string) => p.replace(/\/$/, '') || '/';
+        const isHome = normalize(window.location.pathname) === normalize(homeHref);
+
+        if (isHome && door) {
+          window.dispatchEvent(new CustomEvent('venom:replay-intro'));
+        } else {
+          const sep = homeHref.includes('?') ? '&' : '?';
+          window.location.assign(`${homeHref}${sep}intro=1`);
+        }
+      });
+    }
+  }
+
+  initFooterReplay();
+  document.addEventListener('astro:page-load', initFooterReplay);
+</script>
 
 <style>
   .v-footer {
@@ -80,6 +145,41 @@ const { homeHref, socials } = Astro.props;
     font-size: 0.65rem;
     letter-spacing: 0.14em;
     color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .v-footer-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.45rem 0.9rem;
+    border-radius: var(--venom-radius-pill, 999px);
+    border: 1px solid rgba(242, 240, 235, 0.18);
+    background: rgba(28, 28, 34, 0.55);
+    color: var(--venom-bone, #F2F0EB);
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-footer-action:hover {
+      border-color: var(--venom-hair-red, #C1121F);
+      background: rgba(74, 14, 18, 0.45);
+    }
+  }
+  .v-footer-action:focus-visible {
+    outline: 2px solid var(--venom-bone, #F2F0EB);
+    outline-offset: 3px;
   }
   .v-footer-socials {
     list-style: none;
@@ -126,6 +226,7 @@ const { homeHref, socials } = Astro.props;
     color: var(--venom-bone, #F2F0EB);
   }
   @media (prefers-reduced-motion: reduce) {
+    .v-footer-action,
     .v-footer-social-link {
       transition: none;
     }
@@ -135,6 +236,7 @@ const { homeHref, socials } = Astro.props;
       border-top: 1px solid CanvasText;
       box-shadow: none;
     }
+    .v-footer-action,
     .v-footer-social-link {
       border: 1px solid LinkText;
     }
