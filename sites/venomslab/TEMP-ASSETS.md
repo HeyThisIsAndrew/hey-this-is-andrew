@@ -8,15 +8,15 @@ All 9 artworks currently shown on the VENOMSLAB preview site are **temporary dar
 
 | Filename | Dimensions | Aspect | Visual Plate Style | Entry ID(s) |
 | --- | --- | --- | --- | --- |
-| `temp-specimen-01.jpg` | 1080×1350 | 4:5 portrait | Glossy carbon black & black-emerald bio-fluid study | `exp-001`, `spec-001` |
-| `temp-specimen-02.jpg` | 1080×1350 | 4:5 portrait | Microscopic artificial cell membrane & bioluminescent spores | `exp-002`, `spec-002` |
-| `temp-specimen-03.jpg` | 1080×1350 | 4:5 portrait | Emerald & antique gold mathematical trefoil wireframe | `exp-003`, `spec-003` |
-| `temp-specimen-04.jpg` | 1080×1350 | 4:5 portrait | Deep black-emerald & imperial emerald fluid study II | `exp-004`, `spec-004` |
-| `temp-specimen-05.jpg` | 1080×1350 | 4:5 portrait | Artificial cell membrane & bioluminescent reticle rings | `exp-005`, `spec-005` |
-| `temp-specimen-06.jpg` | 1080×1350 | 4:5 portrait | Archival paper contact sheet with carbon grid & gold ticks | `exp-006`, `spec-006` |
-| `temp-observation-01.jpg` | 1080×1920 | 9:16 vertical | Vertical emerald/gold trefoil wireframe & oxblood axis | `lab-note-001` |
-| `temp-observation-02.jpg` | 1080×1920 | 9:16 vertical | Tactile archival-paper lab contact sheet & contour grid | `lab-note-002` |
-| `temp-observation-03.jpg` | 1080×1920 | 9:16 vertical | Vertical black-emerald bio-fluid study | `lab-note-003` |
+| `temp-specimen-01.jpg` | 1080×1350 | 4:5 portrait | Glossy black-emerald trefoil knot glass sculpture & caustics | `exp-001`, `spec-001` |
+| `temp-specimen-02.jpg` | 1080×1350 | 4:5 portrait | Translucent glossy black-emerald bio-fluid organic lobes & droplets | `exp-002`, `spec-002` |
+| `temp-specimen-03.jpg` | 1080×1350 | 4:5 portrait | Symmetrical deep-emerald glass Möbius ribbon & micro-spores | `exp-003`, `spec-003` |
+| `temp-specimen-04.jpg` | 1080×1350 | 4:5 portrait | Microscopic emerald artificial cell with nucleus & organelles | `exp-004`, `spec-004` |
+| `temp-specimen-05.jpg` | 1080×1350 | 4:5 portrait | Obsidian-emerald glass anomaly sculpture with deep oxblood vein | `exp-005`, `spec-005` |
+| `temp-specimen-06.jpg` | 1080×1350 | 4:5 portrait | Twisting emerald singularity vortex with antique gold particles | `exp-006`, `spec-006` |
+| `temp-observation-01.jpg` | 1080×1920 | 9:16 vertical | Archival cream paper notebook leaf with geometric diagram & oxblood dot | `lab-note-001` |
+| `temp-observation-02.jpg` | 1080×1920 | 9:16 vertical | Dark-field optical glass slide with emerald droplet & gold reticle | `lab-note-002` |
+| `temp-observation-03.jpg` | 1080×1920 | 9:16 vertical | Three dark-emerald specimen vials & antique gold calipers on slate | `lab-note-003` |
 
 ---
 
