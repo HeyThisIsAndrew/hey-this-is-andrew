@@ -8,7 +8,14 @@ const { id = 'venom-elevator-stage' } = Astro.props;
 
 <div class="v-elevator-stage" id={id} data-elevator-stage aria-hidden="true">
   <div class="v-stage-fallback"></div>
+  <div class="v-stage-grid"></div>
   <canvas class="v-stage-canvas" data-stage-canvas></canvas>
+  <div class="v-stage-reticle" data-stage-reticle>
+    <span class="v-stage-ring v-stage-ring--outer"></span>
+    <span class="v-stage-ring v-stage-ring--inner"></span>
+    <span class="v-stage-axis v-stage-axis--h"></span>
+    <span class="v-stage-axis v-stage-axis--v"></span>
+  </div>
   <div class="v-stage-vignette"></div>
   <div class="v-stage-glitch" data-stage-glitch></div>
 </div>
@@ -21,7 +28,7 @@ const { id = 'venom-elevator-stage' } = Astro.props;
     pointer-events: none;
     overflow: hidden;
     contain: strict;
-    background: var(--venom-obsidian, #0B0B10);
+    background: var(--venom-carbon, #090E0C);
   }
 
   .v-stage-fallback {
@@ -29,17 +36,22 @@ const { id = 'venom-elevator-stage' } = Astro.props;
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(62% 50% at 72% 28%, rgba(142, 17, 30, 0.24), transparent 66%),
-      radial-gradient(54% 58% at 24% 76%, rgba(92, 26, 46, 0.34), transparent 70%),
-      radial-gradient(46% 38% at 50% 46%, rgba(74, 14, 18, 0.32), transparent 65%),
-      linear-gradient(
-        145deg,
-        rgba(242, 240, 235, 0.025) 0%,
-        transparent 34%,
-        rgba(142, 17, 30, 0.06) 58%,
-        rgba(14, 14, 14, 0.96) 100%
-      ),
-      var(--venom-obsidian, #0B0B10);
+      radial-gradient(62% 52% at 68% 30%, rgba(7, 92, 66, 0.24), transparent 66%),
+      radial-gradient(56% 58% at 24% 74%, rgba(7, 28, 21, 0.85), transparent 72%),
+      radial-gradient(48% 40% at 50% 46%, rgba(0, 143, 101, 0.14), transparent 65%),
+      var(--venom-carbon, #090E0C);
+  }
+
+  .v-stage-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(7, 92, 66, 0.14) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(7, 92, 66, 0.14) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.92), transparent 82%);
+    -webkit-mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.92), transparent 82%);
   }
 
   .v-stage-canvas {
@@ -57,21 +69,72 @@ const { id = 'venom-elevator-stage' } = Astro.props;
     opacity: 1;
   }
 
+  /* Layer 1: Microscope Optical Reticle (dashed rings & hairlines) */
+  .v-stage-reticle {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    width: min(76vw, 480px);
+    height: min(76vw, 480px);
+    transform: translate(-50%, -50%) rotate(-45deg);
+    pointer-events: none;
+    opacity: 0.48;
+    will-change: transform;
+  }
+
+  .v-stage-ring {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .v-stage-ring--outer {
+    inset: 0;
+    border: 1px dashed rgba(0, 143, 101, 0.55);
+  }
+
+  .v-stage-ring--inner {
+    inset: 14%;
+    border: 1px dotted rgba(69, 214, 160, 0.28);
+  }
+
+  .v-stage-axis {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .v-stage-axis--h {
+    left: -12%;
+    right: -12%;
+    top: 50%;
+    height: 1px;
+    border-top: 1px dashed rgba(0, 143, 101, 0.36);
+  }
+
+  .v-stage-axis--v {
+    top: -12%;
+    bottom: -12%;
+    left: 50%;
+    width: 1px;
+    border-left: 1px dashed rgba(0, 143, 101, 0.36);
+  }
+
   .v-stage-vignette {
     position: absolute;
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(ellipse 84% 76% at 50% 48%, transparent 38%, rgba(11, 11, 16, 0.62) 100%),
+      radial-gradient(ellipse 84% 76% at 50% 48%, transparent 34%, rgba(9, 14, 12, 0.68) 100%),
       linear-gradient(
         to bottom,
-        rgba(11, 11, 16, 0.45) 0%,
+        rgba(9, 14, 12, 0.48) 0%,
         transparent 16%,
-        transparent 80%,
-        rgba(11, 11, 16, 0.72) 100%
+        transparent 78%,
+        rgba(9, 14, 12, 0.78) 100%
       );
   }
 
+  /* Restrained Oxblood + Bioluminescence optical glitch overlay on threshold crossing */
   .v-stage-glitch {
     position: absolute;
     inset: 0;
@@ -80,20 +143,20 @@ const { id = 'venom-elevator-stage' } = Astro.props;
     background:
       repeating-linear-gradient(
         to bottom,
-        rgba(193, 18, 31, 0.09) 0px,
-        rgba(193, 18, 31, 0.09) 1px,
+        rgba(101, 43, 53, 0.16) 0px,
+        rgba(101, 43, 53, 0.16) 1px,
         transparent 1px,
         transparent 4px
       ),
       linear-gradient(
         90deg,
-        rgba(193, 18, 31, 0.08),
-        transparent 22%,
-        transparent 78%,
-        rgba(92, 26, 46, 0.09)
+        rgba(101, 43, 53, 0.18),
+        transparent 24%,
+        transparent 76%,
+        rgba(69, 214, 160, 0.08)
       );
     transform: translate3d(0, 0, 0);
-    transition: opacity 130ms ease, transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 120ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .v-stage-glitch.is-pulsing {
@@ -104,6 +167,9 @@ const { id = 'venom-elevator-stage' } = Astro.props;
   @media (prefers-reduced-motion: reduce) {
     .v-stage-canvas {
       display: none !important;
+    }
+    .v-stage-reticle {
+      transform: translate(-50%, -50%) !important;
     }
     .v-stage-glitch,
     .v-stage-glitch.is-pulsing {

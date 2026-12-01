@@ -6,7 +6,40 @@ interface Props {
 }
 
 const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
+const normalize = (p: string) => p.replace(/\/$/, '') || '/';
+const isTerminalPage = normalize(Astro.url.pathname) === normalize(terminalHref);
 ---
+
+{isTerminalPage ? (
+  <a
+    href="#venom-term-input"
+    id="venom-terminal-dock"
+    class="v-term-dock"
+    aria-label="Focus lab terminal command prompt"
+  >
+    <span class="v-term-dock-left">
+      <span class="v-term-dock-bar" aria-hidden="true"></span>
+      <span class="v-term-dock-label">INITIALIZING EXPERIMENT<span class="v-term-dock-cursor" aria-hidden="true">_</span></span>
+    </span>
+    <span class="v-term-dock-badge" aria-hidden="true">&gt;_</span>
+  </a>
+) : (
+  <button
+    type="button"
+    id="venom-terminal-dock"
+    class="v-term-dock"
+    data-open-terminal-drawer
+    aria-haspopup="dialog"
+    aria-controls="venom-os-drawer"
+    aria-label="Open lab terminal console"
+  >
+    <span class="v-term-dock-left">
+      <span class="v-term-dock-bar" aria-hidden="true"></span>
+      <span class="v-term-dock-label">INITIALIZING EXPERIMENT<span class="v-term-dock-cursor" aria-hidden="true">_</span></span>
+    </span>
+    <span class="v-term-dock-badge" aria-hidden="true">&gt;_</span>
+  </button>
+)}
 
 <dialog
   id="venom-os-drawer"
@@ -95,33 +128,36 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
 
   function initOsTerminalDrawer() {
     const dialog = document.getElementById('venom-os-drawer') as HTMLDialogElement | null;
-    const trigger = document.getElementById('os-terminal-trigger');
-    if (!dialog || !trigger || trigger.dataset.drawerWired === '1') return;
+    const triggers = Array.from(document.querySelectorAll<HTMLElement>('[data-open-terminal-drawer]'));
+    if (!dialog || !triggers.length || dialog.dataset.drawerWired === '1') return;
 
-    trigger.dataset.drawerWired = '1';
-    const scope = createPageScope(trigger);
+    dialog.dataset.drawerWired = '1';
+    const scope = createPageScope(dialog);
+    let lastOpener: HTMLElement | null = null;
 
     scope.cleanup(() => {
       if (dialog.open) dialog.close();
-      delete trigger.dataset.drawerWired;
+      delete dialog.dataset.drawerWired;
     });
 
-    scope.on(trigger, 'click', () => {
-      if (dialog.open) return;
-      dialog.showModal();
-      const input = dialog.querySelector<HTMLInputElement>('[data-term-input]');
-      if (input && window.matchMedia('(pointer: fine)').matches) {
-        input.focus();
-      }
-    });
+    for (const trigger of triggers) {
+      scope.on(trigger, 'click', () => {
+        if (dialog.open) return;
+        lastOpener = trigger;
+        dialog.showModal();
+        const input = dialog.querySelector<HTMLInputElement>('[data-term-input]');
+        if (input && window.matchMedia('(pointer: fine)').matches) {
+          input.focus();
+        }
+      });
+    }
 
-    // Fallback light-dismiss on backdrop click for browsers without closedby="any"
     scope.on(dialog, 'click', (event) => {
       if (event.target === dialog) dialog.close();
     });
 
     scope.on(dialog, 'close', () => {
-      trigger.focus();
+      lastOpener?.focus();
     });
   }
 
@@ -130,22 +166,101 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
 </script>
 
 <style>
+  .v-term-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 48px;
+    width: 100%;
+    padding: 0.35rem clamp(1rem, 4vw, 2.5rem);
+    padding-bottom: calc(0.35rem + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-top: 1px solid var(--venom-imperial-emerald, #075C42);
+    background: rgba(7, 28, 21, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
+  }
+  .v-term-dock-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+  .v-term-dock-bar {
+    width: 3px;
+    height: 15px;
+    border-radius: 2px;
+    background: var(--venom-imperial-emerald, #075C42);
+    box-shadow: 0 0 8px rgba(69, 214, 160, 0.35);
+    flex-shrink: 0;
+  }
+  .v-term-dock-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-ivory, #E5E1D6);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .v-term-dock-cursor {
+    color: var(--venom-biolum, #45D6A0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .v-term-dock-cursor {
+      animation: v-dock-blink 1.2s steps(2, start) infinite;
+    }
+  }
+  @keyframes v-dock-blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+  .v-term-dock-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 0.55rem;
+    border-radius: 6px;
+    border: 1px solid rgba(7, 92, 66, 0.85);
+    background: rgba(9, 14, 12, 0.85);
+    color: var(--venom-biolum, #45D6A0);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    flex-shrink: 0;
+  }
+  .v-term-dock:hover .v-term-dock-badge,
+  .v-term-dock:focus-visible .v-term-dock-badge {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.45);
+  }
+
   .v-os-drawer {
     margin: auto auto 0 auto;
     padding: 0;
     width: min(100%, 64rem);
     max-width: 100vw;
     max-height: min(88dvh, 46rem);
-    border: 1px solid rgba(242, 240, 235, 0.18);
+    border: 1px solid rgba(7, 92, 66, 0.75);
     border-bottom: 0;
     border-radius: 14px 14px 0 0;
-    background: #0E0E0E;
-    color: var(--venom-bone, #F2F0EB);
-    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.78);
+    background: #090E0C;
+    color: var(--venom-ivory, #E5E1D6);
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.82);
     overflow: hidden;
   }
   .v-os-drawer::backdrop {
-    background: rgba(6, 6, 10, 0.76);
+    background: rgba(5, 8, 7, 0.78);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
   }
@@ -162,8 +277,8 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
     justify-content: space-between;
     gap: 0.5rem 1rem;
     padding: 0.7rem 1rem;
-    background: linear-gradient(90deg, rgba(16, 24, 46, 0.45), rgba(28, 28, 34, 0.7));
-    border-bottom: 1px solid rgba(242, 240, 235, 0.12);
+    background: linear-gradient(90deg, rgba(7, 28, 21, 0.96), rgba(9, 14, 12, 0.96));
+    border-bottom: 1px solid rgba(7, 92, 66, 0.55);
   }
   .v-os-drawer-title-group {
     display: flex;
@@ -171,7 +286,7 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
     gap: 0.65rem;
   }
   .v-os-drawer-tag {
-    color: var(--venom-hair-red, #C1121F);
+    color: var(--venom-biolum, #45D6A0);
     font-size: 0.74rem;
     letter-spacing: 0.1em;
   }
@@ -180,7 +295,7 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
     font-size: 0.72rem;
     font-weight: 500;
     letter-spacing: 0.12em;
-    color: var(--venom-muted-silver, #9A9AA0);
+    color: var(--venom-antique-gold, #B39A70);
   }
   .v-os-drawer-actions {
     display: inline-flex;
@@ -198,9 +313,9 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
     min-height: 44px;
     padding: 0 0.85rem;
     border-radius: 999px;
-    border: 1px solid rgba(242, 240, 235, 0.2);
-    background: rgba(14, 14, 14, 0.78);
-    color: var(--venom-bone, #F2F0EB);
+    border: 1px solid rgba(7, 92, 66, 0.72);
+    background: rgba(7, 28, 21, 0.82);
+    color: var(--venom-ivory, #E5E1D6);
     font-family: var(--venom-font-mono);
     font-size: 0.68rem;
     letter-spacing: 0.1em;
@@ -211,10 +326,10 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
   .v-os-drawer-close:focus-visible,
   .v-os-drawer-link:hover,
   .v-os-drawer-link:focus-visible {
-    border-color: var(--venom-hair-red, #C1121F);
+    border-color: var(--venom-biolum, #45D6A0);
   }
   .v-os-drawer-output {
-    min-height: 160px;
+    min-height: 150px;
     max-height: 220px;
     overflow-y: auto;
     padding: 0.95rem 1rem;
@@ -242,5 +357,11 @@ const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+  @media (forced-colors: active) {
+    .v-term-dock {
+      border-top: 1px solid CanvasText;
+      backdrop-filter: none;
+    }
   }
 </style>

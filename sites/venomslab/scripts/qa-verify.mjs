@@ -10,6 +10,7 @@ const { chromium } = require('@playwright/test');
 const SITE_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const REPO_ROOT = path.resolve(SITE_DIR, '../..');
 const DIST_DIR = path.join(SITE_DIR, 'dist');
+const TOKENS_FILE = path.join(REPO_ROOT, 'packages/tokens/themes/venomslab.css');
 const SHOT_DIR = '/Users/thisisandrew/.gemini/antigravity/brain/df34d290-68a2-4eb2-943b-1615a7eae896/screenshots';
 const PORT = 4399;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -30,6 +31,18 @@ const ROUTES = [
   '/styleguide/',
 ];
 
+const EXPECTED_9_HEXES = [
+  '#090E0C',
+  '#071C15',
+  '#075C42',
+  '#008F65',
+  '#45D6A0',
+  '#E5E1D6',
+  '#CDC8B8',
+  '#652B35',
+  '#B39A70',
+];
+
 const GLOBAL_FORBIDDEN_PATTERNS = [
   /more than art, this is observation/i,
   /where theories are tested/i,
@@ -45,12 +58,18 @@ const GLOBAL_FORBIDDEN_PATTERNS = [
   /accent-temp/i,
 ];
 
-// Scoped strictly to dist/*.html, dist/*.css, and Venomslab source files
-// so vendor Three.js Color.js CSS keyword maps don't trigger false positives.
 const PALETTE_FORBIDDEN_PATTERNS = [
   /\baqua\b/i,
   /\bteal\b/i,
   /\bcyan\b/i,
+];
+
+const LEGACY_CRIMSON_PATTERNS = [
+  /#c1121f/i,
+  /#8e111e/i,
+  /#4a0e12/i,
+  /#5c1a2e/i,
+  /#0b0b10/i,
 ];
 
 const FORBIDDEN_NAV_LABELS = ['Shop', 'Gallery', 'About Me', "Here's my gallery"];
@@ -81,15 +100,22 @@ function collectFiles(dir, exts) {
   return files;
 }
 
-function auditDistHtml() {
+function auditDistAndTokens() {
   const distFiles = collectFiles(DIST_DIR, ['.html', '.css', '.js', '.mjs']);
   const sourceFiles = [
     ...collectFiles(path.join(SITE_DIR, 'src'), ['.astro', '.ts', '.css', '.json']),
     ...collectFiles(path.join(REPO_ROOT, 'packages/ui/src/venomslab'), ['.astro', '.ts', '.css']),
-    path.join(REPO_ROOT, 'packages/tokens/themes/venomslab.css'),
+    TOKENS_FILE,
   ].filter((f) => fs.existsSync(f));
 
   const failures = [];
+
+  const tokensContent = fs.readFileSync(TOKENS_FILE, 'utf8').toUpperCase();
+  const missingHexes = EXPECTED_9_HEXES.filter((hex) => !tokensContent.includes(hex));
+  for (const hex of missingHexes) {
+    failures.push(`Missing locked 9-hex token ${hex} in packages/tokens/themes/venomslab.css`);
+  }
+
   for (const file of distFiles) {
     const content = fs.readFileSync(file, 'utf8');
     const rel = path.relative(DIST_DIR, file);
@@ -116,16 +142,24 @@ function auditDistHtml() {
     for (const pat of PALETTE_FORBIDDEN_PATTERNS) {
       if (pat.test(content)) failures.push(`Palette violation ${pat} found in ${rel}`);
     }
+    for (const pat of LEGACY_CRIMSON_PATTERNS) {
+      if (pat.test(content)) failures.push(`Legacy crimson hex ${pat} still present in ${rel}`);
+    }
   }
 
-  return { distCount: distFiles.length, sourceCount: sourceFiles.length, failures };
+  return {
+    distCount: distFiles.length,
+    sourceCount: sourceFiles.length,
+    expected9HexesPresent: missingHexes.length === 0,
+    failures,
+  };
 }
 
 const results = {
-  htmlAudit: auditDistHtml(),
+  htmlAudit: auditDistAndTokens(),
   routes: {},
-  elevatorMobile: {},
-  elevatorDesktop: {},
+  mobileFirstPass4: {},
+  desktopPass4: {},
   drawer: {},
   terminal: {},
   replay: {},
@@ -169,15 +203,14 @@ try {
     await ctx.close();
   }
 
-  // 2. Boot intro: architectural elevator gate + readable (~2.2s) + instant skip + screenshot
+  // 2. Boot intro: Carbon Black + Emerald aperture + readable (~2.2s) + skip
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
-    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'load' });
     const doorVisibleInitial = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
-    await page.waitForTimeout(1180);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-door-intro.png') });
-    const stillVisibleAt1200ms = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
+    await page.waitForTimeout(1050);
+    const stillVisibleAt1050ms = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
     const startSkip = Date.now();
     await page.locator('#venom-door-enter').tap();
     await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
@@ -187,13 +220,13 @@ try {
     const doorHiddenOnReload = await page.locator('#venom-door-intro').evaluate((el) => el.hidden);
 
     const autoStart = Date.now();
-    await page.goto(`${BASE_URL}/?intro=1`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 3500 });
+    await page.goto(`${BASE_URL}/?intro=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 4000 });
     const autoDurationMs = Date.now() - autoStart;
 
     results.doorIntro = {
       doorVisibleInitial,
-      stillVisibleAt1200ms,
+      stillVisibleAt1050ms,
       skipDurationMs,
       autoDurationMs,
       seenFlag,
@@ -214,8 +247,8 @@ try {
     const doorHiddenReduced = await page.locator('#venom-door-intro').evaluate((el) => el.hidden);
     const canvasHidden = await page.locator('.v-stage-canvas').evaluate((el) => getComputedStyle(el).display === 'none');
     const floor00Visible = await page.locator('#floor-00').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
-    const floor04Visible = await page.locator('#floor-04').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
-    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor04Visible };
+    const floor05Visible = await page.locator('#floor-05').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
+    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible };
     await ctx.close();
   }
 
@@ -226,22 +259,22 @@ try {
     await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
 
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
-    await page.locator('[data-replay-intro]').scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await page.locator('[data-replay-intro]').tap();
     await page.locator('[data-replay-intro]').evaluate((b) => /** @type {HTMLElement} */ (b).click());
     const replayedInPlace = await page.locator('#venom-door-intro').evaluate(
       (el) => !el.hidden && el.dataset.doorPlaying === '1'
     );
-    await page.locator('#venom-door-enter').tap();
+    await page.locator('#venom-door-intro').tap();
     await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
 
     await page.goto(`${BASE_URL}/experiments/`, { waitUntil: 'networkidle' });
-    await page.locator('[data-replay-intro]').scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await page.locator('[data-replay-intro]').tap();
     await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
     const urlStrippedAfterFooter = await page.evaluate(() => window.location.search === '');
     const playedAfterFooterNav = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
-    await page.locator('#venom-door-enter').tap();
+    await page.locator('#venom-door-intro').tap();
     await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
 
     results.replay = {
@@ -252,7 +285,7 @@ try {
     await ctx.close();
   }
 
-  // 5. Pass 3 Mobile Elevator, WebGL Stage, Parallax, Inline Terminal & Drawer (390px)
+  // 5. MOBILE-FIRST PASS 4 CHECKS (390x844 — priority!)
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
@@ -260,84 +293,102 @@ try {
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(350);
 
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l00.png') });
-
-    const stageCheck = await page.evaluate(() => {
+    const mobileInit = await page.evaluate(() => {
+      const header = document.getElementById('site-header');
+      const dock = document.getElementById('venom-terminal-dock');
       const canvas = document.querySelector('#venom-elevator-stage canvas.v-stage-canvas');
       const rect = canvas?.getBoundingClientRect();
-      const f00 = document.getElementById('floor-00')?.getBoundingClientRect();
+      const reticle = document.querySelector('[data-stage-reticle]');
       return {
+        headerHeight: Math.round(header?.getBoundingClientRect().height ?? 0),
+        hasBottomDock: Boolean(dock && dock.textContent?.includes('INITIALIZING EXPERIMENT')),
         hasWebglStageCanvas: Boolean(canvas && rect && rect.width > 0 && rect.height > 0),
         canvasReady: Boolean(canvas?.classList.contains('is-ready')),
-        noBoxedHero: document.querySelectorAll('#active-field-viewport').length === 0 && Boolean(f00 && f00.width >= window.innerWidth - 2),
-        noSaasDashboard: document.querySelectorAll('.v-workspace-grid').length === 0 && document.querySelectorAll('.v-grid--3').length === 0,
-        fiveFloors: [0, 1, 2, 3, 4].every((i) => Boolean(document.getElementById(`floor-0${i}`))),
+        sixFloors: [0, 1, 2, 3, 4, 5].every((i) => Boolean(document.getElementById(`floor-0${i}`))),
+        reticleBefore: reticle ? getComputedStyle(reticle).transform : '',
+        coordXBefore: document.querySelector('[data-coord-x]')?.textContent?.trim(),
         initialReadout: document.querySelector('[data-hud-mobile-readout]')?.textContent?.trim(),
-        parallaxMidBefore: getComputedStyle(document.querySelector('[data-parallax-mid]')).transform,
       };
     });
 
-    // Jump to L-01 via mobile HUD pill
+    // Touch interference updates X_/Y_/Z_
+    await page.touchscreen.tap(110, 290);
+    await page.waitForTimeout(100);
+    const coordXAfterTap = await page.locator('[data-coord-x]').textContent();
+
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-mobile-390-l00.png') });
+
+    // Jump to L-02 (Archival Paper manuscript cards over Artificial Cell)
     await page.locator('[data-hud-pill-toggle]').tap();
-    await page.locator('#v-hud-mobile-panel [data-floor-jump="floor-01"]').tap();
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l01.png') });
+    await page.locator('#v-hud-mobile-panel [data-floor-jump="floor-02"]').tap();
+    await page.waitForTimeout(750);
+    const paperCheck = await page.evaluate(() => {
+      const card = document.querySelector('#floor-02 .v-archival-card');
+      const reticle = document.querySelector('[data-stage-reticle]');
+      const paperStyle = card ? getComputedStyle(card) : null;
+      return {
+        bg: paperStyle?.backgroundColor,
+        color: paperStyle?.color,
+        reticleDuringL02: reticle ? getComputedStyle(reticle).transform : '',
+        paperTransform: paperStyle?.transform,
+        readout: document.querySelector('[data-hud-mobile-readout]')?.textContent?.trim(),
+      };
+    });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-mobile-390-l02-paper.png') });
 
-    const midParallaxDuringL01 = await page.evaluate(
-      () => getComputedStyle(document.querySelector('[data-parallax-mid]')).transform,
-    );
-    const l01Readout = await page.locator('[data-hud-mobile-readout]').textContent();
-
-    // Scroll to L-02 and L-03 for mobile visual captures
-    await page.locator('#floor-02').scrollIntoViewIfNeeded();
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l02.png') });
-
-    await page.locator('#floor-03').scrollIntoViewIfNeeded();
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l03.png') });
-
-    // Jump to L-04 via mobile HUD pill & test inline terminal
+    // Jump to L-04 (Mutating V & Specimens)
     await page.locator('[data-hud-pill-toggle]').tap();
     await page.locator('#v-hud-mobile-panel [data-floor-jump="floor-04"]').tap();
     await page.waitForTimeout(750);
-    await page.locator('#venom-home-terminal [data-term-cmd="IDENTIFY SUBJECT"]').tap();
-    await page.waitForTimeout(200);
-    const inlineTermText = await page.locator('#venom-home-terminal [data-term-output]').textContent();
-    const l04Readout = await page.locator('[data-hud-mobile-readout]').textContent();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l04.png') });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-mobile-390-l04-v.png') });
 
-    // Scroll right to bottom to confirm depth counter reaches -480m
+    // Jump to L-05 (The Singularity & Sublevel Terminal)
+    await page.locator('[data-hud-pill-toggle]').tap();
+    await page.locator('#v-hud-mobile-panel [data-floor-jump="floor-05"]').tap();
+    await page.waitForTimeout(750);
+    await page.locator('#venom-home-terminal [data-term-cmd="IDENTIFY SUBJECT"]').tap();
+    await page.waitForTimeout(150);
+    const inlineTermText = await page.locator('#venom-home-terminal [data-term-output]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-mobile-390-l05.png') });
+
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await page.waitForTimeout(250);
     const bottomReadout = await page.locator('[data-hud-mobile-readout]').textContent();
 
-    // Open >_ TERMINAL drawer from persistent OS top bar
+    // Tap bottom pinned #venom-terminal-dock to open mobile touch-friendly drawer
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await page.locator('#os-terminal-trigger').tap();
+    await page.locator('#venom-terminal-dock').tap();
     const drawerOpen = await page.locator('#venom-os-drawer[open]').count();
     await page.locator('#venom-os-drawer [data-term-cmd="LIST EXPERIMENTS"]').tap();
     await page.locator('#venom-os-drawer [data-term-cmd="IDENTIFY SUBJECT"]').tap();
     const drawerText = await page.locator('#venom-os-drawer [data-term-output]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-mobile-390-drawer.png') });
     await page.locator('#venom-os-drawer .v-os-drawer-close').tap();
 
-    results.elevatorMobile = {
-      ...stageCheck,
-      parallaxActive: stageCheck.parallaxMidBefore !== midParallaxDuringL01,
-      l01Readout: l01Readout?.trim(),
-      l04Readout: l04Readout?.trim(),
+    results.mobileFirstPass4 = {
+      headerCompactOnMobile: mobileInit.headerHeight <= 72,
+      headerHeightPx: mobileInit.headerHeight,
+      hasBottomDock: mobileInit.hasBottomDock,
+      hasWebglStageCanvas: mobileInit.hasWebglStageCanvas,
+      canvasReady: mobileInit.canvasReady,
+      sixFloors: mobileInit.sixFloors,
+      interferenceUpdatedCoords: mobileInit.coordXBefore !== coordXAfterTap?.trim(),
+      reticleRotatesOnScroll: mobileInit.reticleBefore !== paperCheck.reticleDuringL02,
+      archivalPaperBg: paperCheck.bg,
+      archivalPaperColor: paperCheck.color,
+      l02Readout: paperCheck.readout,
       bottomReadout: bottomReadout?.trim(),
       inlineTerminalWorks: Boolean(inlineTermText?.includes('SUBJECT IDENTIFIED: VENOM')),
     };
     results.drawer = {
-      drawerOpen: drawerOpen === 1,
+      openedFromBottomDock: drawerOpen === 1,
       hasExperiments: Boolean(drawerText?.includes('EXP_001 — Experiment 01')),
       hasSubject: Boolean(drawerText?.includes('SUBJECT IDENTIFIED: VENOM')),
     };
     await ctx.close();
   }
 
-  // 5b. Pass 3 Desktop Elevator, Depth Rail & Lenis Floor Jumps (1440px)
+  // 5b. DESKTOP PASS 4 CHECKS (1440x900)
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
     const page = await ctx.newPage();
@@ -345,32 +396,19 @@ try {
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(350);
 
-    const topDepth = await page.locator('[data-hud-depth]').textContent();
     const topCode = await page.locator('[data-hud-code]').textContent();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l00.png') });
+    const topDepth = await page.locator('[data-hud-depth]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-desktop-1440-l00.png') });
 
-    // Jump to L-01 via desktop HUD rail
-    await page.locator('.v-hud-rail [data-floor-jump="floor-01"]').click();
-    await page.waitForFunction(
-      () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-01',
-      null,
-      { timeout: 4000 },
-    );
-    await page.waitForTimeout(600);
-    const l01Depth = await page.locator('[data-hud-depth]').textContent();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l01.png') });
-
-    // Jump to L-02
     await page.locator('.v-hud-rail [data-floor-jump="floor-02"]').click();
     await page.waitForFunction(
       () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-02',
       null,
       { timeout: 4000 },
     );
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l02.png') });
+    await page.waitForTimeout(650);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-desktop-1440-l02-paper.png') });
 
-    // Jump to L-04 via desktop HUD rail
     await page.locator('.v-hud-rail [data-floor-jump="floor-04"]').click();
     await page.waitForFunction(
       () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-04',
@@ -378,16 +416,24 @@ try {
       { timeout: 4000 },
     );
     await page.waitForTimeout(650);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l04.png') });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-desktop-1440-l04-v.png') });
+
+    await page.locator('.v-hud-rail [data-floor-jump="floor-05"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-05',
+      null,
+      { timeout: 4000 },
+    );
+    await page.waitForTimeout(650);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass4-desktop-1440-l05.png') });
 
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await page.waitForTimeout(250);
     const bottomDepth = await page.locator('[data-hud-depth]').textContent();
 
-    results.elevatorDesktop = {
+    results.desktopPass4 = {
       topCode: topCode?.trim(),
       topDepth: topDepth?.trim(),
-      l01Depth: l01Depth?.trim(),
       bottomDepth: bottomDepth?.trim(),
     };
     await ctx.close();

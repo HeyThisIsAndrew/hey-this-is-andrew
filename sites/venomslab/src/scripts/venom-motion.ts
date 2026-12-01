@@ -2,7 +2,7 @@ import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
 
 const VERT_SRC = `attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.,1.);}`;
 
-// Viscous obsidian (#0B0B10), plum (#5C1A2E), oxblood (#4A0E12), deep-red (#8E111E), bone-silver gloss
+// Viscous Carbon Black (#090E0C), Black Emerald (#071C15), Imperial Emerald (#075C42), Venom Emerald (#008F65), Bioluminescence (#45D6A0) gloss
 const FRAG_SRC = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -24,15 +24,15 @@ vec2 d=uv-ptr;
 uv+=d*(.18*u_interact*exp(-dot(d,d)*2.8));
 float t=u_time,h=field(uv,t),hx=field(uv+vec2(.012,0.),t),hy=field(uv+vec2(0.,.012),t);
 vec3 N=normalize(vec3((h-hx)*6.5,(h-hy)*6.5,.44));
-vec3 ob=vec3(.0431,.0431,.0627),ox=vec3(.2902,.0549,.0706),pl=vec3(.3608,.102,.1804),dr=vec3(.5569,.0667,.1176);
+vec3 cb=vec3(.0353,.0549,.0471),be=vec3(.0275,.1098,.0824),ie=vec3(.0275,.3608,.2588),em=vec3(0.,.5608,.3961),bi=vec3(.2706,.8392,.6275);
 float band=smoothstep(-.65,.65,h),rib=smoothstep(.25,.88,abs(sin(h*3.1+uv.y*.85-t*.22))),cr=smoothstep(.64,.97,h+.2*rib);
-vec3 col=mix(ob,ox,smoothstep(.08,.56,band)*.88);
-col=mix(col,pl,smoothstep(.28,.82,rib)*.55);
-col=mix(col,dr,cr*.62);
+vec3 col=mix(cb,be,smoothstep(.08,.56,band)*.92);
+col=mix(col,ie,smoothstep(.28,.82,rib)*.58);
+col=mix(col,em,cr*.55);
 vec3 L=normalize(vec3(.38+(u_pointer.x-.5)*.26*u_interact,.56-(u_pointer.y-.5)*.26*u_interact,.82));
 float ndh=max(dot(N,normalize(L+vec3(0.,0.,1.))),0.);
-col+=dr*pow(ndh,12.)*.16+vec3(.78,.74,.72)*pow(ndh,42.)*.28+ox*pow(1.-max(N.z,0.),2.8)*.32;
-col=mix(ob,col,.28+.64*smoothstep(1.32,.22,length(uv*vec2(.78,.95))));
+col+=em*pow(ndh,12.)*.18+bi*pow(ndh,38.)*.24+ie*pow(1.-max(N.z,0.),2.8)*.32;
+col=mix(cb,col,.28+.64*smoothstep(1.32,.22,length(uv*vec2(.78,.95))));
 gl_FragColor=vec4(col,1.);
 }`;
 
@@ -94,9 +94,9 @@ function injectMotionStyles(): void {
   const style = document.createElement('style');
   style.id = 'v-motion-css';
   style.textContent =
-    ':where([data-venom-card])::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:var(--sheen-o,0);background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(193,18,31,.22),rgba(92,26,46,.13) 44%,transparent 74%);transition:opacity 280ms ease}' +
+    ':where([data-venom-card])::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:var(--sheen-o,0);background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(69,214,160,.16),rgba(7,92,66,.22) 44%,transparent 74%);transition:opacity 280ms ease}' +
     ':where([data-venom-glitch]){transition:transform 140ms cubic-bezier(.22,1,.36,1)}' +
-    ':where([data-venom-glitch]).is-glitching{transform:translate3d(1.5px,0,0);text-shadow:1px 0 rgba(193,18,31,.55),-1px 0 rgba(92,26,46,.45)}' +
+    ':where([data-venom-glitch]).is-glitching{transform:translate3d(1.5px,0,0);text-shadow:1px 0 rgba(101,43,53,.85),-1px 0 rgba(69,214,160,.45)}' +
     ':where([data-venom-reveal]){transition:opacity 520ms cubic-bezier(.22,1,.36,1),transform 520ms cubic-bezier(.22,1,.36,1)}' +
     ':where([data-venom-reveal].is-primed){opacity:0;transform:translate3d(0,14px,0)}' +
     '@media(prefers-reduced-motion:reduce){:where([data-venom-card])::after,:where([data-venom-glitch]),:where([data-venom-reveal]){transition:none}:where([data-venom-glitch]).is-glitching,:where([data-venom-reveal].is-primed){opacity:1;transform:none;text-shadow:none}}';
