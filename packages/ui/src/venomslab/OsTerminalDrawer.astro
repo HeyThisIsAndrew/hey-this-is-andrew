@@ -1,0 +1,246 @@
+---
+interface Props {
+  terminalHref: string;
+  commandButtons: { cmd: string; hint: string }[];
+  quickSearchTerms: string[];
+}
+
+const { terminalHref, commandButtons, quickSearchTerms } = Astro.props;
+---
+
+<dialog
+  id="venom-os-drawer"
+  class="v-os-drawer"
+  closedby="any"
+  aria-labelledby="venom-os-drawer-title"
+>
+  <div class="v-os-drawer-shell" data-venom-terminal>
+    <header class="v-os-drawer-bar">
+      <div class="v-os-drawer-title-group">
+        <span class="v-os-drawer-tag">&gt;_ VENOM_DOS</span>
+        <h2 id="venom-os-drawer-title" class="v-os-drawer-title">LAB TERMINAL CONSOLE</h2>
+      </div>
+
+      <div class="v-os-drawer-actions">
+        <a href={terminalHref} class="v-os-drawer-link">FULL SCREEN →</a>
+        <form method="dialog" class="v-os-drawer-close-form">
+          <button
+            type="submit"
+            class="v-os-drawer-close"
+            autofocus
+            aria-label="Close lab terminal"
+          >
+            CLOSE [ESC]
+          </button>
+        </form>
+      </div>
+    </header>
+
+    <div
+      class="v-term-output v-os-drawer-output"
+      data-term-output
+      role="log"
+      aria-live="polite"
+      aria-label="Lab terminal drawer output"
+    >
+      <div class="v-term-block">
+        <p class="v-term-comment">// VENOMSLAB EXPERIMENTAL ARCHIVE CONSOLE</p>
+        <p class="v-term-line">TYPE <span class="v-term-key">HELP</span> OR TAP A COMMAND BELOW.</p>
+      </div>
+    </div>
+
+    <div class="v-term-search-chips" data-term-search-chips hidden>
+      <span class="v-term-comment">// QUICK ARCHIVE FILTERS:</span>
+      <div class="v-term-chip-row">
+        {quickSearchTerms.map((term) => (
+          <button type="button" class="v-term-chip" data-term-search={term}>
+            {term}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <form class="v-term-form" data-term-form autocomplete="off">
+      <label for="venom-drawer-input" class="v-sr-only">Terminal command</label>
+      <span class="v-term-prompt" data-term-prompt aria-hidden="true">VENOM:\&gt;</span>
+      <input
+        id="venom-drawer-input"
+        class="v-term-input"
+        data-term-input
+        type="text"
+        inputmode="text"
+        autocapitalize="characters"
+        autocorrect="off"
+        spellcheck="false"
+        placeholder="HELP"
+      />
+      <button type="submit" class="v-term-submit">RUN</button>
+    </form>
+
+    <div class="v-term-deck" aria-label="Tap-to-run terminal commands">
+      <div class="v-term-buttons v-os-drawer-buttons">
+        {commandButtons.map((item) => (
+          <button type="button" class="v-term-cmd-btn" data-term-cmd={item.cmd}>
+            <span class="v-term-cmd-name">{item.cmd}</span>
+            <span class="v-term-cmd-hint">{item.hint}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import { createPageScope } from '../scripts/page-scope';
+
+  function initOsTerminalDrawer() {
+    const dialog = document.getElementById('venom-os-drawer') as HTMLDialogElement | null;
+    const trigger = document.getElementById('os-terminal-trigger');
+    if (!dialog || !trigger || trigger.dataset.drawerWired === '1') return;
+
+    trigger.dataset.drawerWired = '1';
+    const scope = createPageScope(trigger);
+
+    scope.cleanup(() => {
+      if (dialog.open) dialog.close();
+      delete trigger.dataset.drawerWired;
+    });
+
+    scope.on(trigger, 'click', () => {
+      if (dialog.open) return;
+      dialog.showModal();
+      const input = dialog.querySelector<HTMLInputElement>('[data-term-input]');
+      if (input && window.matchMedia('(pointer: fine)').matches) {
+        input.focus();
+      }
+    });
+
+    // Fallback light-dismiss on backdrop click for browsers without closedby="any"
+    scope.on(dialog, 'click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+
+    scope.on(dialog, 'close', () => {
+      trigger.focus();
+    });
+  }
+
+  initOsTerminalDrawer();
+  document.addEventListener('astro:page-load', initOsTerminalDrawer);
+</script>
+
+<style>
+  .v-os-drawer {
+    margin: auto auto 0 auto;
+    padding: 0;
+    width: min(100%, 64rem);
+    max-width: 100vw;
+    max-height: min(88dvh, 46rem);
+    border: 1px solid rgba(242, 240, 235, 0.18);
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    background: #0E0E0E;
+    color: var(--venom-bone, #F2F0EB);
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.78);
+    overflow: hidden;
+  }
+  .v-os-drawer::backdrop {
+    background: rgba(6, 6, 10, 0.76);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .v-os-drawer-shell {
+    display: flex;
+    flex-direction: column;
+    max-height: min(88dvh, 46rem);
+    font-family: var(--venom-font-mono);
+  }
+  .v-os-drawer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.7rem 1rem;
+    background: linear-gradient(90deg, rgba(16, 24, 46, 0.45), rgba(28, 28, 34, 0.7));
+    border-bottom: 1px solid rgba(242, 240, 235, 0.12);
+  }
+  .v-os-drawer-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .v-os-drawer-tag {
+    color: var(--venom-hair-red, #C1121F);
+    font-size: 0.74rem;
+    letter-spacing: 0.1em;
+  }
+  .v-os-drawer-title {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    color: var(--venom-muted-silver, #9A9AA0);
+  }
+  .v-os-drawer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .v-os-drawer-close-form {
+    margin: 0;
+  }
+  .v-os-drawer-link,
+  .v-os-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 0.85rem;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 240, 235, 0.2);
+    background: rgba(14, 14, 14, 0.78);
+    color: var(--venom-bone, #F2F0EB);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .v-os-drawer-close:hover,
+  .v-os-drawer-close:focus-visible,
+  .v-os-drawer-link:hover,
+  .v-os-drawer-link:focus-visible {
+    border-color: var(--venom-hair-red, #C1121F);
+  }
+  .v-os-drawer-output {
+    min-height: 160px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 0.95rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    font-size: 0.8rem;
+    line-height: 1.55;
+  }
+  .v-os-drawer-buttons {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  @media (min-width: 768px) {
+    .v-os-drawer-buttons {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+  }
+  .v-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+</style>

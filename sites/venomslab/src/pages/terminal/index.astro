@@ -1,81 +1,10 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
-import { COPY, homeUrl, url } from '../../data/site';
-import {
-  getExperiments,
-  getObservations,
-  getSpecimens,
-  getTheories,
-} from '../../data/content';
+import { QUICK_SEARCH_TERMS } from '../../data/site';
+import { getTerminalPayload } from '../../data/content';
 
-const experiments = getExperiments();
-const theories = getTheories();
-const observations = getObservations();
-const specimens = getSpecimens();
-
-const primaryTheory = theories[0];
-const theoryRoute = primaryTheory ? url(`/venom-theory/${primaryTheory.id}/`) : url('/venom-theory/');
-
-const terminalPayload = {
-  homeUrl,
-  researchLogUrl: url('/research-log/'),
-  theoryRoute,
-  experiments: experiments.map((exp) => ({
-    id: exp.id,
-    code: exp.experimentalId,
-    title: exp.title,
-    status: exp.status,
-    classification: exp.classification ?? '',
-    temp: exp.temp,
-    href: url(`/experiments/${exp.id}/`),
-  })),
-  theories: theories.map((t) => ({
-    id: t.id,
-    code: t.code,
-    title: t.title,
-    status: t.status,
-    classification: t.classification ?? '',
-    temp: t.temp,
-    href: url(`/venom-theory/${t.id}/`),
-  })),
-  observations: observations.map((obs) => ({
-    id: obs.id,
-    code: obs.code,
-    title: obs.title,
-    status: obs.status,
-    timestampLabel: obs.timestampLabel,
-    entryStatus: COPY.observations.entryStatus,
-    temp: obs.temp,
-    href: url(`/observations/#${obs.id}`),
-  })),
-  specimens: specimens.map((spec) => ({
-    id: spec.id,
-    code: spec.code,
-    title: spec.title,
-    status: spec.availabilityStatus,
-    temp: spec.temp,
-    href: url(`/specimens/${spec.id}/`),
-  })),
-  subject: {
-    heading: COPY.researchLog.subjectHeading,
-    intro: COPY.researchLog.subjectIntro,
-    labParagraph: COPY.researchLog.labParagraph,
-  },
-};
-
-const COMMAND_BUTTONS = [
-  { cmd: 'HELP', hint: 'List commands' },
-  { cmd: 'LIST EXPERIMENTS', hint: `${experiments.length} staged` },
-  { cmd: 'OPEN THEORY_001', hint: 'Open theory doc' },
-  { cmd: 'VIEW LAB_NOTES', hint: `${observations.length} notes` },
-  { cmd: 'SEARCH ARCHIVE', hint: 'Query records' },
-  { cmd: 'IDENTIFY SUBJECT', hint: 'Subject VENOM' },
-  { cmd: 'ENTER THE LAB', hint: 'Return to /' },
-  { cmd: 'REPLAY INTRO', hint: 'Restart boot' },
-];
-
-const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
+const { commandButtons } = getTerminalPayload();
 ---
 
 <BaseLayout
@@ -100,8 +29,9 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
       </div>
 
       <div
-        class="v-term-output"
+        class="v-term-output v-term-output--page"
         id="venom-term-output"
+        data-term-output
         role="log"
         aria-live="polite"
         aria-label="Terminal output"
@@ -112,7 +42,7 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
         </div>
       </div>
 
-      <div class="v-term-search-chips" id="venom-term-search-chips" hidden>
+      <div class="v-term-search-chips" data-term-search-chips hidden>
         <span class="v-term-comment">// QUICK ARCHIVE FILTERS:</span>
         <div class="v-term-chip-row">
           {QUICK_SEARCH_TERMS.map((term) => (
@@ -123,12 +53,13 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
         </div>
       </div>
 
-      <form class="v-term-form" id="venom-term-form" autocomplete="off">
+      <form class="v-term-form" id="venom-term-form" data-term-form autocomplete="off">
         <label for="venom-term-input" class="v-sr-only">Terminal command</label>
-        <span class="v-term-prompt" id="venom-term-prompt" aria-hidden="true">VENOM:\&gt;</span>
+        <span class="v-term-prompt" id="venom-term-prompt" data-term-prompt aria-hidden="true">VENOM:\&gt;</span>
         <input
           id="venom-term-input"
           class="v-term-input"
+          data-term-input
           type="text"
           inputmode="text"
           autocapitalize="characters"
@@ -142,7 +73,7 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
       <div class="v-term-deck" aria-label="Tap-to-run terminal commands">
         <p class="v-term-deck-label">// TAP COMMAND TO EXECUTE</p>
         <div class="v-term-buttons">
-          {COMMAND_BUTTONS.map((item) => (
+          {commandButtons.map((item) => (
             <button type="button" class="v-term-cmd-btn" data-term-cmd={item.cmd}>
               <span class="v-term-cmd-name">{item.cmd}</span>
               <span class="v-term-cmd-hint">{item.hint}</span>
@@ -152,411 +83,7 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
       </div>
     </div>
   </section>
-
-  <script
-    type="application/json"
-    id="venom-terminal-data"
-    set:html={JSON.stringify(terminalPayload).replace(/</g, '\\u003c')}
-  ></script>
 </BaseLayout>
-
-<script>
-  import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
-
-  interface TermExp {
-    id: string;
-    code: string;
-    title: string;
-    status: string;
-    classification: string;
-    temp: boolean;
-    href: string;
-  }
-
-  interface TermTheory {
-    id: string;
-    code: string;
-    title: string;
-    status: string;
-    classification: string;
-    temp: boolean;
-    href: string;
-  }
-
-  interface TermObs {
-    id: string;
-    code: string;
-    title: string;
-    status: string;
-    timestampLabel: string;
-    entryStatus: string;
-    temp: boolean;
-    href: string;
-  }
-
-  interface TermSpec {
-    id: string;
-    code: string;
-    title: string;
-    status: string;
-    temp: boolean;
-    href: string;
-  }
-
-  interface TerminalPayload {
-    homeUrl: string;
-    researchLogUrl: string;
-    theoryRoute: string;
-    experiments: TermExp[];
-    theories: TermTheory[];
-    observations: TermObs[];
-    specimens: TermSpec[];
-    subject: {
-      heading: string;
-      intro: string;
-      labParagraph: string;
-    };
-  }
-
-  function initVenomTerminal() {
-    const root = document.getElementById('venom-terminal');
-    const dataEl = document.getElementById('venom-terminal-data');
-    const output = document.getElementById('venom-term-output');
-    const form = document.getElementById('venom-term-form') as HTMLFormElement | null;
-    const input = document.getElementById('venom-term-input') as HTMLInputElement | null;
-    const promptEl = document.getElementById('venom-term-prompt');
-    const chipsWrap = document.getElementById('venom-term-search-chips');
-    if (!root || !dataEl || !output || !form || !input || root.dataset.termWired === '1') return;
-
-    let payload: TerminalPayload;
-    try {
-      payload = JSON.parse(dataEl.textContent || '{}') as TerminalPayload;
-    } catch {
-      return;
-    }
-
-    root.dataset.termWired = '1';
-    const scope = createPageScope(root);
-    const history: string[] = [];
-    let historyIdx = -1;
-    let awaitingSearchTerm = false;
-
-    scope.cleanup(() => {
-      delete root.dataset.termWired;
-    });
-
-    const el = (tag: string, className: string, text?: string) => {
-      const node = document.createElement(tag);
-      node.className = className;
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
-
-    const setSearchMode = (active: boolean) => {
-      awaitingSearchTerm = active;
-      if (promptEl) promptEl.textContent = active ? 'SEARCH TERM >' : 'VENOM:\\>';
-      if (chipsWrap) chipsWrap.hidden = !active;
-      input.placeholder = active ? 'EXP, THEORY, LAB_NOTE…' : 'HELP';
-    };
-
-    const appendEcho = (raw: string, promptText = 'VENOM:\\>') => {
-      const row = el('div', 'v-term-echo');
-      const p = el('span', 'v-term-echo-prompt', promptText);
-      const cmd = el('span', 'v-term-echo-text', raw);
-      row.append(p, cmd);
-      output.appendChild(row);
-    };
-
-    const appendBlock = (build: (wrap: HTMLElement) => void) => {
-      const wrap = el('div', 'v-term-block');
-      build(wrap);
-      output.appendChild(wrap);
-      output.scrollTop = output.scrollHeight;
-    };
-
-    const appendLinkLine = (
-      parent: HTMLElement,
-      code: string,
-      title: string,
-      meta: string,
-      href: string,
-      temp: boolean,
-    ) => {
-      const row = el('div', 'v-term-record');
-      const a = el('a', 'v-term-link') as HTMLAnchorElement;
-      a.href = href;
-      a.textContent = `${code} — ${title}`;
-      const suffix = el(
-        'span',
-        'v-term-comment',
-        ` // ${meta}${temp ? ' [TEMP]' : ''}`,
-      );
-      row.append(a, suffix);
-      parent.appendChild(row);
-    };
-
-    const runSearch = (term: string) => {
-      const q = term.trim().toLowerCase();
-      setSearchMode(false);
-      if (!q) {
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-error', 'SEARCH ABORTED — EMPTY QUERY.'));
-        });
-        return;
-      }
-
-      const matches: Array<{
-        kind: string;
-        code: string;
-        title: string;
-        meta: string;
-        href: string;
-        temp: boolean;
-      }> = [];
-
-      for (const exp of payload.experiments) {
-        const hay = `${exp.id} ${exp.code} ${exp.title} ${exp.status} ${exp.classification}`.toLowerCase();
-        if (hay.includes(q)) {
-          matches.push({
-            kind: 'EXPERIMENT',
-            code: exp.code,
-            title: exp.title,
-            meta: exp.status,
-            href: exp.href,
-            temp: exp.temp,
-          });
-        }
-      }
-      for (const th of payload.theories) {
-        const hay = `${th.id} ${th.code} ${th.title} ${th.status} ${th.classification}`.toLowerCase();
-        if (hay.includes(q)) {
-          matches.push({
-            kind: 'THEORY',
-            code: th.code,
-            title: th.title,
-            meta: th.status,
-            href: th.href,
-            temp: th.temp,
-          });
-        }
-      }
-      for (const obs of payload.observations) {
-        const hay = `${obs.id} ${obs.code} ${obs.title} ${obs.status} ${obs.timestampLabel}`.toLowerCase();
-        if (hay.includes(q)) {
-          matches.push({
-            kind: 'LAB_NOTE',
-            code: obs.code,
-            title: obs.title,
-            meta: obs.timestampLabel,
-            href: obs.href,
-            temp: obs.temp,
-          });
-        }
-      }
-      for (const sp of payload.specimens) {
-        const hay = `${sp.id} ${sp.code} ${sp.title} ${sp.status}`.toLowerCase();
-        if (hay.includes(q)) {
-          matches.push({
-            kind: 'SPECIMEN',
-            code: sp.code,
-            title: sp.title,
-            meta: sp.status,
-            href: sp.href,
-            temp: sp.temp,
-          });
-        }
-      }
-
-      appendBlock((w) => {
-        w.appendChild(
-          el('p', 'v-term-comment', `// ARCHIVE SEARCH "${term.trim().toUpperCase()}" -> ${matches.length} MATCH(ES)`),
-        );
-        if (matches.length === 0) {
-          w.appendChild(el('p', 'v-term-line', 'NO MATCHING RECORDS IN ARCHIVE.'));
-          return;
-        }
-        for (const m of matches) {
-          appendLinkLine(w, `[${m.kind}] ${m.code}`, m.title, m.meta, m.href, m.temp);
-        }
-      });
-    };
-
-    const commands: Record<string, () => void> = {
-      HELP: () => {
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-comment', '// PREDEFINED COMMANDS'));
-          const list = [
-            ['HELP', 'List all predefined terminal commands'],
-            ['LIST EXPERIMENTS', 'List staged experiments from archive'],
-            ['OPEN THEORY_001', 'Open Venom Theory 001 document'],
-            ['VIEW LAB_NOTES', 'List lab notes / observations'],
-            ['SEARCH ARCHIVE', 'Search real archive titles & IDs'],
-            ['IDENTIFY SUBJECT', 'Display Research Log subject record'],
-            ['ENTER THE LAB', 'Return to main laboratory (/)'],
-            ['REPLAY INTRO', 'Restart entrance boot sequence'],
-          ];
-          for (const [name, desc] of list) {
-            const p = el('p', 'v-term-line');
-            const k = el('span', 'v-term-key', name.padEnd(19, ' '));
-            const c = el('span', 'v-term-comment', `// ${desc}`);
-            p.append(k, c);
-            w.appendChild(p);
-          }
-        });
-      },
-      'LIST EXPERIMENTS': () => {
-        appendBlock((w) => {
-          w.appendChild(
-            el('p', 'v-term-comment', `// EXPERIMENTS INDEX (${payload.experiments.length} RECORDS)`),
-          );
-          for (const exp of payload.experiments) {
-            appendLinkLine(w, exp.code, exp.title, exp.status, exp.href, exp.temp);
-          }
-        });
-      },
-      'OPEN THEORY_001': () => {
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-comment', `// ROUTING TO ${payload.theoryRoute}`));
-        });
-        window.location.assign(payload.theoryRoute);
-      },
-      'VIEW LAB_NOTES': () => {
-        appendBlock((w) => {
-          w.appendChild(
-            el('p', 'v-term-comment', `// LAB_NOTES / OBSERVATIONS (${payload.observations.length} RECORDS)`),
-          );
-          for (const obs of payload.observations) {
-            appendLinkLine(
-              w,
-              obs.code,
-              obs.title,
-              `${obs.entryStatus} · ${obs.timestampLabel}`,
-              obs.href,
-              obs.temp,
-            );
-          }
-        });
-      },
-      'SEARCH ARCHIVE': () => {
-        setSearchMode(true);
-        appendBlock((w) => {
-          w.appendChild(
-            el('p', 'v-term-comment', '// ENTER SEARCH TERM (OR TAP A FILTER CHIP BELOW):'),
-          );
-        });
-        input.focus();
-      },
-      'IDENTIFY SUBJECT': () => {
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-key', payload.subject.heading));
-          w.appendChild(el('p', 'v-term-line', payload.subject.intro));
-          w.appendChild(el('p', 'v-term-line', payload.subject.labParagraph));
-          const row = el('div', 'v-term-record');
-          const a = el('a', 'v-term-link', 'OPEN RESEARCH LOG ->') as HTMLAnchorElement;
-          a.href = payload.researchLogUrl;
-          row.appendChild(a);
-          w.appendChild(row);
-        });
-      },
-      'ENTER THE LAB': () => {
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-comment', `// ENTERING ${payload.homeUrl}`));
-        });
-        window.location.assign(payload.homeUrl);
-      },
-      'REPLAY INTRO': () => {
-        try {
-          sessionStorage.removeItem('venomslab_intro_seen');
-        } catch {}
-        const sep = payload.homeUrl.includes('?') ? '&' : '?';
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-comment', '// REPLAYING VENOM_SYSTEM ENTRANCE SEQUENCE...'));
-        });
-        window.location.assign(`${payload.homeUrl}${sep}intro=1`);
-      },
-    };
-
-    const execute = (rawInput: string) => {
-      const trimmed = rawInput.trim();
-      if (!trimmed) return;
-
-      history.unshift(trimmed);
-      historyIdx = -1;
-
-      if (awaitingSearchTerm) {
-        appendEcho(trimmed, 'SEARCH TERM >');
-        const normalized = trimmed.toUpperCase();
-        if (commands[normalized]) {
-          setSearchMode(false);
-          commands[normalized]();
-          return;
-        }
-        runSearch(trimmed);
-        return;
-      }
-
-      appendEcho(trimmed);
-      const upper = trimmed.toUpperCase().replace(/\s+/g, ' ');
-
-      if (upper.startsWith('SEARCH ARCHIVE ')) {
-        const term = trimmed.slice('SEARCH ARCHIVE'.length).trim();
-        runSearch(term);
-        return;
-      }
-
-      const handler = commands[upper];
-      if (handler) {
-        handler();
-      } else {
-        appendBlock((w) => {
-          w.appendChild(el('p', 'v-term-error', 'UNKNOWN COMMAND — TYPE HELP'));
-        });
-      }
-    };
-
-    scope.on(form, 'submit', (e) => {
-      e.preventDefault();
-      const val = input.value;
-      input.value = '';
-      execute(val);
-    });
-
-    scope.on(input, 'keydown', (e) => {
-      if (e.key === 'ArrowUp') {
-        if (!history.length) return;
-        e.preventDefault();
-        historyIdx = Math.min(historyIdx + 1, history.length - 1);
-        input.value = history[historyIdx] ?? '';
-      } else if (e.key === 'ArrowDown') {
-        if (!history.length) return;
-        e.preventDefault();
-        historyIdx = Math.max(historyIdx - 1, -1);
-        input.value = historyIdx === -1 ? '' : history[historyIdx] ?? '';
-      }
-    });
-
-    root.querySelectorAll<HTMLButtonElement>('[data-term-cmd]').forEach((btn) => {
-      scope.on(btn, 'click', () => {
-        const cmd = btn.dataset.termCmd || '';
-        if (!cmd) return;
-        setSearchMode(false);
-        execute(cmd);
-      });
-    });
-
-    root.querySelectorAll<HTMLButtonElement>('[data-term-search]').forEach((chip) => {
-      scope.on(chip, 'click', () => {
-        const term = chip.dataset.termSearch || '';
-        if (!term) return;
-        appendEcho(term, 'SEARCH TERM >');
-        runSearch(term);
-      });
-    });
-  }
-
-  initVenomTerminal();
-  document.addEventListener('astro:page-load', initVenomTerminal);
-</script>
 
 <style>
   .v-sr-only {
@@ -575,7 +102,7 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
   }
   .v-term-shell {
     border: 1px solid rgba(242, 240, 235, 0.16);
-    border-radius: 14px;
+    border-radius: 12px;
     background: #0E0E0E;
     overflow: hidden;
     font-family: var(--venom-font-mono);
@@ -588,17 +115,17 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
     gap: 0.5rem 1rem;
     padding: 0.85rem 1.15rem;
     border-bottom: 1px solid rgba(242, 240, 235, 0.12);
-    background: rgba(28, 28, 34, 0.65);
+    background: linear-gradient(90deg, rgba(16, 24, 46, 0.4), rgba(28, 28, 34, 0.65));
     font-size: 0.72rem;
     letter-spacing: 0.12em;
     color: var(--venom-muted-silver);
   }
   .v-term-status {
-    color: #829684;
+    color: var(--venom-sci-green-ink, #829684);
   }
-  .v-term-output {
-    min-height: 220px;
-    max-height: 360px;
+  .v-term-output--page {
+    min-height: 230px;
+    max-height: 380px;
     overflow-y: auto;
     padding: 1.15rem;
     display: flex;
@@ -606,193 +133,5 @@ const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
     gap: 0.95rem;
     font-size: 0.82rem;
     line-height: 1.6;
-  }
-  :global(.v-term-block) {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-  :global(.v-term-echo) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.55rem;
-    padding-top: 0.45rem;
-    border-top: 1px dashed rgba(242, 240, 235, 0.08);
-  }
-  :global(.v-term-echo-prompt) {
-    color: var(--venom-hair-red, #C1121F);
-  }
-  :global(.v-term-echo-text) {
-    color: var(--venom-bone, #F2F0EB);
-  }
-  :global(.v-term-comment) {
-    color: #829684;
-    margin: 0;
-  }
-  :global(.v-term-line) {
-    color: var(--venom-bone, #F2F0EB);
-    margin: 0;
-    white-space: pre-wrap;
-  }
-  :global(.v-term-key) {
-    color: var(--venom-bone, #F2F0EB);
-    font-weight: 500;
-  }
-  :global(.v-term-error) {
-    color: var(--venom-hair-red, #C1121F);
-    margin: 0;
-  }
-  :global(.v-term-record) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem 0.6rem;
-  }
-  :global(.v-term-link) {
-    color: var(--venom-bone, #F2F0EB);
-    text-decoration: underline;
-    text-decoration-color: rgba(193, 18, 31, 0.75);
-    text-underline-offset: 4px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-  }
-  :global(.v-term-link:hover),
-  :global(.v-term-link:focus-visible) {
-    color: var(--venom-hair-red, #C1121F);
-  }
-  .v-term-search-chips {
-    padding: 0.75rem 1.15rem;
-    border-top: 1px solid rgba(242, 240, 235, 0.08);
-    background: rgba(16, 24, 46, 0.25);
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    font-size: 0.75rem;
-  }
-  .v-term-search-chips[hidden] {
-    display: none;
-  }
-  .v-term-chip-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .v-term-chip {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0.4rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid rgba(95, 113, 97, 0.75);
-    background: rgba(95, 113, 97, 0.16);
-    color: var(--venom-bone);
-    font-family: var(--venom-font-mono);
-    font-size: 0.74rem;
-    letter-spacing: 0.1em;
-    cursor: pointer;
-  }
-  .v-term-form {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    padding: 0.75rem 1.15rem;
-    border-top: 1px solid rgba(242, 240, 235, 0.12);
-    border-bottom: 1px solid rgba(242, 240, 235, 0.12);
-    background: rgba(11, 11, 16, 0.9);
-  }
-  .v-term-prompt {
-    color: var(--venom-hair-red, #C1121F);
-    font-size: 0.85rem;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
-  }
-  .v-term-input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    border: 0;
-    background: transparent;
-    color: var(--venom-bone, #F2F0EB);
-    font-family: var(--venom-font-mono);
-    font-size: 0.9rem;
-    outline: none;
-  }
-  .v-term-input::placeholder {
-    color: rgba(154, 154, 160, 0.55);
-  }
-  .v-term-submit {
-    min-height: 44px;
-    min-width: 56px;
-    padding: 0 1rem;
-    border-radius: 999px;
-    border: 1px solid rgba(193, 18, 31, 0.75);
-    background: rgba(74, 14, 18, 0.55);
-    color: var(--venom-bone, #F2F0EB);
-    font-family: var(--venom-font-mono);
-    font-size: 0.74rem;
-    letter-spacing: 0.12em;
-    cursor: pointer;
-  }
-  .v-term-submit:hover,
-  .v-term-submit:focus-visible {
-    border-color: var(--venom-bone);
-  }
-  .v-term-deck {
-    padding: 1.15rem;
-    background: rgba(18, 18, 25, 0.65);
-    display: grid;
-    gap: 0.75rem;
-  }
-  .v-term-deck-label {
-    margin: 0;
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    color: #829684;
-  }
-  .v-term-buttons {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.6rem;
-  }
-  @media (min-width: 560px) {
-    .v-term-buttons {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 960px) {
-    .v-term-buttons {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  .v-term-cmd-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 0.2rem;
-    min-height: 52px;
-    padding: 0.6rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid rgba(242, 240, 235, 0.14);
-    background: rgba(14, 14, 14, 0.85);
-    color: var(--venom-bone);
-    font-family: var(--venom-font-mono);
-    text-align: left;
-    cursor: pointer;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
-  }
-  .v-term-cmd-btn:hover,
-  .v-term-cmd-btn:focus-visible {
-    border-color: var(--venom-hair-red, #C1121F);
-    background: rgba(74, 14, 18, 0.32);
-  }
-  .v-term-cmd-name {
-    font-size: 0.74rem;
-    letter-spacing: 0.1em;
-    color: var(--venom-bone);
-  }
-  .v-term-cmd-hint {
-    font-size: 0.68rem;
-    color: var(--venom-muted-silver);
   }
 </style>

@@ -1,6 +1,7 @@
 import type { ImageMetadata } from 'astro';
 import type { RemoteImage } from '@andrew/ui/types';
 import { image as resolveAsset } from './images';
+import { COPY, homeUrl, url } from './site';
 import labConfigRaw from './lab-config.json';
 import experimentsRaw from './experiments.json';
 import specimensRaw from './specimens.json';
@@ -235,3 +236,72 @@ export function getObservations(): ObservationRecord[] {
         : [],
     }));
 }
+
+export function getTerminalPayload() {
+  const experiments = getExperiments();
+  const theories = getTheories();
+  const observations = getObservations();
+  const specimens = getSpecimens();
+  const primaryTheory = theories[0];
+  const theoryRoute = primaryTheory ? url(`/venom-theory/${primaryTheory.id}/`) : url('/venom-theory/');
+
+  return {
+    payload: {
+      homeUrl,
+      researchLogUrl: url('/research-log/'),
+      theoryRoute,
+      experiments: experiments.map((exp) => ({
+        id: exp.id,
+        code: exp.experimentalId,
+        title: exp.title,
+        status: exp.status,
+        classification: exp.classification ?? '',
+        temp: exp.temp,
+        href: url(`/experiments/${exp.id}/`),
+      })),
+      theories: theories.map((t) => ({
+        id: t.id,
+        code: t.code,
+        title: t.title,
+        status: t.status,
+        classification: t.classification ?? '',
+        temp: t.temp,
+        href: url(`/venom-theory/${t.id}/`),
+      })),
+      observations: observations.map((obs) => ({
+        id: obs.id,
+        code: obs.code,
+        title: obs.title,
+        status: obs.status,
+        timestampLabel: obs.timestampLabel,
+        entryStatus: COPY.observations.entryStatus,
+        temp: obs.temp,
+        href: url(`/observations/#${obs.id}`),
+      })),
+      specimens: specimens.map((spec) => ({
+        id: spec.id,
+        code: spec.code,
+        title: spec.title,
+        status: spec.availabilityStatus,
+        temp: spec.temp,
+        href: url(`/specimens/${spec.id}/`),
+      })),
+      subject: {
+        heading: COPY.researchLog.subjectHeading,
+        intro: COPY.researchLog.subjectIntro,
+        labParagraph: COPY.researchLog.labParagraph,
+      },
+    },
+    commandButtons: [
+      { cmd: 'HELP', hint: 'List commands' },
+      { cmd: 'LIST EXPERIMENTS', hint: `${experiments.length} staged` },
+      { cmd: 'OPEN THEORY_001', hint: 'Open theory doc' },
+      { cmd: 'VIEW LAB_NOTES', hint: `${observations.length} notes` },
+      { cmd: 'SEARCH ARCHIVE', hint: 'Query records' },
+      { cmd: 'IDENTIFY SUBJECT', hint: 'Subject VENOM' },
+      { cmd: 'ENTER THE LAB', hint: 'Return to /' },
+      { cmd: 'REPLAY INTRO', hint: 'Restart boot' },
+    ],
+  };
+}
+

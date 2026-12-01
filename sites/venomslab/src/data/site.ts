@@ -16,6 +16,16 @@ export const SITE = {
   description: 'VENOMSLAB — Independent experimental archive and visual laboratory of VENOM (@venomesssa). Showcase preview.',
 };
 
+export const OS_NAV_TABS = [
+  { code: '00', label: 'THE LAB', href: homeUrl },
+  { code: '01', label: 'EXPERIMENTS', href: url('/experiments/') },
+  { code: '02', label: 'VENOM THEORIES', href: url('/venom-theory/') },
+  { code: '03', label: 'OBSERVATIONS', subLabel: 'LAB NOTES', href: url('/observations/') },
+  { code: '04', label: 'RESEARCH LOG', subLabel: 'THE SUBJECT', href: url('/research-log/') },
+];
+
+export const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
+
 export const NAV_LINKS: NavItem[] = [
   {
     label: 'Experiments',

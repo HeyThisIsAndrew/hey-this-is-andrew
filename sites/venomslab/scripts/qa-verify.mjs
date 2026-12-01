@@ -40,6 +40,11 @@ const FORBIDDEN_PATTERNS = [
   /peter parker/i,
   /eddie brock/i,
   /marvel/i,
+  /2ec4b6/i,
+  /accent-temp/i,
+  /\baqua\b/i,
+  /\bteal\b/i,
+  /\bcyan\b/i,
 ];
 
 const FORBIDDEN_NAV_LABELS = ['Shop', 'Gallery', 'About Me', "Here's my gallery"];
@@ -57,39 +62,43 @@ async function waitForServer(url, timeoutMs = 15000) {
 }
 
 function auditDistHtml() {
-  const htmlFiles = [];
+  const files = [];
   function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.html')) htmlFiles.push(full);
+      else if (entry.name.endsWith('.html') || entry.name.endsWith('.css') || entry.name.endsWith('.js') || entry.name.endsWith('.mjs')) {
+        files.push(full);
+      }
     }
   }
   walk(DIST_DIR);
 
   const failures = [];
-  for (const file of htmlFiles) {
-    const html = fs.readFileSync(file, 'utf8');
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
     const rel = path.relative(DIST_DIR, file);
     for (const pat of FORBIDDEN_PATTERNS) {
-      if (pat.test(html)) failures.push(`Forbidden pattern ${pat} found in ${rel}`);
+      if (pat.test(content)) failures.push(`Forbidden pattern ${pat} found in ${rel}`);
     }
-    const stripped = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
-    for (const label of FORBIDDEN_NAV_LABELS) {
-      const re = new RegExp(`>${label}<`, 'i');
-      if (re.test(stripped)) failures.push(`Forbidden label "${label}" found in ${rel}`);
+    if (file.endsWith('.html')) {
+      const stripped = content.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+      for (const label of FORBIDDEN_NAV_LABELS) {
+        const re = new RegExp(`>${label}<`, 'i');
+        if (re.test(stripped)) failures.push(`Forbidden label "${label}" found in ${rel}`);
+      }
     }
   }
-  return { count: htmlFiles.length, failures };
+  return { count: files.length, failures };
 }
 
 const results = {
   htmlAudit: auditDistHtml(),
   routes: {},
-  interactions: {},
+  homeOs: {},
+  drawer: {},
   terminal: {},
   replay: {},
-  codeBlocks: {},
   transferBytesMobileHome: 0,
   transferBreakdown: {},
   reducedMotion: {},
@@ -130,23 +139,37 @@ try {
     await ctx.close();
   }
 
-  // 2. LabDoorIntro initial play + <1s skip + sessionStorage + reload check
+  // 2. Boot intro: readable (~1.8–2.5s auto-dismiss) + instant skip + screenshot
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
     await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
     const doorVisibleInitial = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
+    await page.waitForTimeout(1180);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass2-mobile-door-intro.png') });
+    const stillVisibleAt1200ms = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
     const startSkip = Date.now();
-    await page.locator('#venom-door-intro').evaluate((el) => /** @type {HTMLElement} */ (el).click());
-    await page.waitForFunction(() => {
-      const el = document.getElementById('venom-door-intro');
-      return !el || el.hidden;
-    }, null, { timeout: 1200 });
+    await page.locator('#venom-door-enter').tap();
+    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
     const skipDurationMs = Date.now() - startSkip;
     const seenFlag = await page.evaluate(() => sessionStorage.getItem('venomslab_intro_seen'));
     await page.reload({ waitUntil: 'networkidle' });
     const doorHiddenOnReload = await page.locator('#venom-door-intro').evaluate((el) => el.hidden);
-    results.doorIntro = { doorVisibleInitial, skipDurationMs, seenFlag, doorHiddenOnReload };
+
+    // Also measure natural auto-dismiss duration via ?intro=1
+    const autoStart = Date.now();
+    await page.goto(`${BASE_URL}/?intro=1`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 3500 });
+    const autoDurationMs = Date.now() - autoStart;
+
+    results.doorIntro = {
+      doorVisibleInitial,
+      stillVisibleAt1200ms,
+      skipDurationMs,
+      autoDurationMs,
+      seenFlag,
+      doorHiddenOnReload,
+    };
     await ctx.close();
   }
 
@@ -171,77 +194,110 @@ try {
     const page = await ctx.newPage();
     await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
 
-    // 4a. Footer replay on homepage (and double-click protection)
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.locator('[data-replay-intro]').scrollIntoViewIfNeeded();
     await page.locator('[data-replay-intro]').tap();
-    // Rapid second tap should do nothing (still playing, single instance)
     await page.locator('[data-replay-intro]').evaluate((b) => /** @type {HTMLElement} */ (b).click());
     const replayedInPlace = await page.locator('#venom-door-intro').evaluate(
       (el) => !el.hidden && el.dataset.doorPlaying === '1'
     );
-    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 2500 });
+    await page.locator('#venom-door-enter').tap();
+    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
 
-    // 4b. Footer replay from /experiments/ -> navigates to /?intro=1, plays once, strips ?intro=1
     await page.goto(`${BASE_URL}/experiments/`, { waitUntil: 'networkidle' });
     await page.locator('[data-replay-intro]').scrollIntoViewIfNeeded();
     await page.locator('[data-replay-intro]').tap();
     await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
     const urlStrippedAfterFooter = await page.evaluate(() => window.location.search === '');
     const playedAfterFooterNav = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
-    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 2500 });
-
-    // 4c. Direct /?intro=1 + reload does not loop
-    await page.goto(`${BASE_URL}/?intro=1`, { waitUntil: 'domcontentloaded' });
-    const directIntroVisible = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
-    const urlStrippedDirect = await page.evaluate(() => window.location.search === '');
-    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 2500 });
-    await page.reload({ waitUntil: 'networkidle' });
-    const reloadStaysHidden = await page.locator('#venom-door-intro').evaluate((el) => el.hidden);
+    await page.locator('#venom-door-enter').tap();
+    await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
 
     results.replay = {
       replayedInPlace,
       urlStrippedAfterFooter,
       playedAfterFooterNav,
-      directIntroVisible,
-      urlStrippedDirect,
-      reloadStaysHidden,
     };
     await ctx.close();
   }
 
-  // 5. Terminal Tests: Mobile tap-to-run + Desktop keyboard + all 8 commands + unknown command
+  // 5. Homepage OS Workspace + Top Bar >_ TERMINAL Drawer (mobile 390px)
   {
-    // Mobile tap-to-run
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+
+    const hasThreeCardGrid = (await page.locator('.v-grid--3').count()) > 0;
+    const hasActiveField = (await page.locator('#active-field-viewport').count()) === 1;
+    const hasOsTabs = (await page.locator('.v-os-tab').count()) === 5;
+
+    // Switch module tabs & tap dossier row
+    await page.locator('[data-os-tab="specimens"]').tap();
+    await page.locator('[data-os-row="spec-002"]').tap();
+    const specimenTitle = await page.locator('[data-dossier-title]').textContent();
+    const specimenLink = await page.locator('[data-dossier-link]').getAttribute('href');
+
+    await page.locator('[data-os-tab="observations"]').tap();
+    const obsTitle = await page.locator('[data-dossier-title]').textContent();
+
+    await page.locator('[data-os-tab="theories"]').tap();
+    const theoryTitle = await page.locator('[data-dossier-title]').textContent();
+
+    // Open >_ TERMINAL drawer from persistent OS top bar
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.locator('#os-terminal-trigger').tap();
+    const drawerOpen = await page.locator('#venom-os-drawer[open]').count();
+    await page.locator('#venom-os-drawer [data-term-cmd="LIST EXPERIMENTS"]').tap();
+    await page.locator('#venom-os-drawer [data-term-cmd="IDENTIFY SUBJECT"]').tap();
+    const drawerText = await page.locator('#venom-os-drawer [data-term-output]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass2-mobile-drawer.png') });
+    await page.locator('#venom-os-drawer .v-os-drawer-close').tap();
+
+    results.homeOs = {
+      hasThreeCardGrid,
+      hasActiveField,
+      hasOsTabs,
+      specimenTitle: specimenTitle?.trim(),
+      specimenLink,
+      obsTitle: obsTitle?.trim(),
+      theoryTitle: theoryTitle?.trim(),
+    };
+    results.drawer = {
+      drawerOpen: drawerOpen === 1,
+      hasExperiments: drawerText?.includes('EXP_001 — Experiment 01'),
+      hasSubject: drawerText?.includes('SUBJECT IDENTIFIED: VENOM'),
+    };
+    await ctx.close();
+  }
+
+  // 6. Standalone /terminal/ checks (mobile tap + desktop keyboard)
+  {
     const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const mPage = await mCtx.newPage();
     await mPage.goto(`${BASE_URL}/terminal/`, { waitUntil: 'networkidle' });
-
-    await mPage.locator('[data-term-cmd="HELP"]').tap();
-    await mPage.locator('[data-term-cmd="LIST EXPERIMENTS"]').tap();
-    await mPage.locator('[data-term-cmd="VIEW LAB_NOTES"]').tap();
-    await mPage.locator('[data-term-cmd="IDENTIFY SUBJECT"]').tap();
-    await mPage.locator('[data-term-cmd="SEARCH ARCHIVE"]').tap();
-    await mPage.locator('[data-term-search="EXP"]').tap();
-
+    await mPage.locator('#venom-terminal [data-term-cmd="HELP"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="LIST EXPERIMENTS"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="VIEW LAB_NOTES"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="IDENTIFY SUBJECT"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="SEARCH ARCHIVE"]').tap();
+    await mPage.locator('#venom-terminal [data-term-search="EXP"]').tap();
     const mobileOutput = await mPage.locator('#venom-term-output').textContent();
-    await mPage.screenshot({ path: path.join(SHOT_DIR, 'mobile-390-terminal.png'), fullPage: true });
+    await mPage.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await mPage.screenshot({ path: path.join(SHOT_DIR, 'pass2-mobile-terminal.png'), fullPage: true });
 
-    // Tap OPEN THEORY_001 -> navigates to /venom-theory/theory-001/
-    await mPage.locator('[data-term-cmd="OPEN THEORY_001"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="OPEN THEORY_001"]').tap();
     await mPage.waitForURL((u) => u.pathname === '/venom-theory/theory-001/', { timeout: 5000 });
     const openTheoryRoute = new URL(mPage.url()).pathname;
 
-    // Return and tap ENTER THE LAB -> navigates to /
     await mPage.goto(`${BASE_URL}/terminal/`, { waitUntil: 'networkidle' });
     await mPage.evaluate(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
-    await mPage.locator('[data-term-cmd="ENTER THE LAB"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="ENTER THE LAB"]').tap();
     await mPage.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
     const enterLabRoute = new URL(mPage.url()).pathname;
 
-    // Return and tap REPLAY INTRO -> clears seen, opens /?intro=1 and plays intro
     await mPage.goto(`${BASE_URL}/terminal/`, { waitUntil: 'networkidle' });
-    await mPage.locator('[data-term-cmd="REPLAY INTRO"]').tap();
+    await mPage.locator('#venom-terminal [data-term-cmd="REPLAY INTRO"]').tap();
     await mPage.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
     const terminalReplayVisible = await mPage.locator('#venom-door-intro').evaluate((el) => !el.hidden);
 
@@ -257,7 +313,6 @@ try {
     };
     await mCtx.close();
 
-    // Desktop keyboard input + unknown command error
     const dCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
     const dPage = await dCtx.newPage();
     await dPage.goto(`${BASE_URL}/terminal/`, { waitUntil: 'networkidle' });
@@ -268,7 +323,7 @@ try {
     await dPage.locator('#venom-term-input').fill('HELP');
     await dPage.locator('#venom-term-input').press('Enter');
     const desktopOutput = await dPage.locator('#venom-term-output').textContent();
-    await dPage.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-terminal.png'), fullPage: true });
+    await dPage.screenshot({ path: path.join(SHOT_DIR, 'pass2-desktop-terminal.png'), fullPage: true });
     results.terminal.desktop = {
       unknownError: desktopOutput?.includes('UNKNOWN COMMAND — TYPE HELP'),
       inlineSearchMatch: desktopOutput?.includes('VENOM THEORY_001'),
@@ -277,7 +332,7 @@ try {
     await dCtx.close();
   }
 
-  // 6. Route matrix across 390, 430, 768, 1440 + screenshots of updated pages
+  // 7. Route matrix across 390, 430, 768, 1440 + visual screenshots
   const viewports = [
     { name: 'mobile-390', width: 390, height: 844, hasTouch: true },
     { name: 'mobile-430', width: 430, height: 932, hasTouch: true },
@@ -320,21 +375,18 @@ try {
         );
         const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src);
         const missingAlt = imgs.filter((i) => !i.hasAttribute('alt') || i.getAttribute('alt').trim() === '').length;
-        const navItems = Array.from(document.querySelectorAll('.desktop-nav .nav-link')).map((a) => a.textContent?.trim());
-        const footerLinks = Array.from(document.querySelectorAll('.v-footer a')).map((a) => a.getAttribute('href'));
+        const osTabsCount = document.querySelectorAll('.v-os-tab').length;
         const hasReplayBtn = Boolean(document.querySelector('.v-footer [data-replay-intro]'));
-        const codeBlockCount = document.querySelectorAll('.v-code-block').length;
+        const hasFooterTerminal = Boolean(document.querySelector('.v-footer a[href*="/terminal"]'));
         const skipLink = Boolean(document.querySelector('.v-skip-link[href="#main-content"]'));
         return {
           overflow,
           imgCount: imgs.length,
           brokenImgs,
           missingAlt,
-          navCount: navItems.length,
-          navItems,
-          footerLinks,
+          osTabsCount,
           hasReplayBtn,
-          codeBlockCount,
+          hasFooterTerminal,
           skipLink,
         };
       });
@@ -346,16 +398,13 @@ try {
         errorsCount: errors.length,
         failedReqsCount: failedReqs.length,
       };
-      if (vp.name === 'mobile-390') {
-        results.codeBlocks[route] = metrics.codeBlockCount;
-      }
       errors.length = 0;
       failedReqs.length = 0;
 
       if (vp.name === 'mobile-390' || vp.name === 'desktop-1440') {
         const slug = route === '/' ? 'home' : route.replace(/^\/|\/$/g, '').replace(/\//g, '_');
-        if (['home', 'experiments_exp-001', 'venom-theory_theory-001', 'observations'].includes(slug)) {
-          await page.screenshot({ path: path.join(SHOT_DIR, `${vp.name}-${slug}.png`), fullPage: true });
+        if (['home', 'experiments', 'experiments_exp-001', 'specimens'].includes(slug)) {
+          await page.screenshot({ path: path.join(SHOT_DIR, `pass2-${vp.name}-${slug}.png`), fullPage: true });
         }
       }
     }

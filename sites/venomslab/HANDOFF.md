@@ -27,7 +27,7 @@ pnpm --filter venomslab exec astro preview --host 127.0.0.1 --port 4321 --ignore
 
 ## 2. Swapping Venom's Real Art In
 
-All 9 artworks in this preview are clearly marked temporary abstract liquid placeholders (`TEMP — PLACEHOLDER ART`).  
+All 9 artworks in this preview are clearly marked temporary dark-lab plates (`TEMP — PLACEHOLDER ART`) generated across liquid, contour, wireframe `FORM STUDY`, and aged-paper notebook modes.  
 See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructions.
 
 **3-Step Swap Summary (No Code Rebuild Needed):**
@@ -51,13 +51,13 @@ See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructio
 *(Intentionally excluded: `@andrew/ui/styles/base.css`, because it applies Andrew/HQ's 3.5% film-grain overlay.)*
 
 ### New VENOMSLAB-Specific Files
-- `packages/tokens/themes/venomslab.css` — All 14 TEMP hex tokens + 4 free/system-first typography stacks
-- `packages/ui/src/venomslab/` — `venomslab.css`, `TempBadge.astro`, `LabLabel.astro`, `LabButton.astro`, `SpecimenCard.astro`, `LabGridFrame.astro`, `LabFooter.astro`, `LiquidBackdrop.astro`, `LabDoorIntro.astro`
+- `packages/tokens/themes/venomslab.css` — TEMP hex tokens (`#0E0E0E` carbon base, `#4A0E12` oxblood, `#8E111E` deep red, `#C1121F` hair red, `#5C1A2E` plum, `#F2F0EB` bone, `#E8E0C8` aged paper, `#9A9AA0` muted silver, `#5F7161` / `#829684` sci-green, `#10182E` midnight blue, plus GhostVynal-proposed `#0B0B10` obsidian) & free/system-first typography stacks
+- `packages/ui/src/venomslab/` — `venomslab.css`, `OsHeader.astro`, `OsTerminalDrawer.astro`, `TempBadge.astro`, `LabLabel.astro`, `LabButton.astro`, `LabCodeBlock.astro`, `SpecimenCard.astro`, `LabGridFrame.astro`, `LabFooter.astro`, `LiquidBackdrop.astro`, `LabDoorIntro.astro`
 - `sites/venomslab/src/data/` — `site.ts`, `content.ts`, `images.ts`, `lab-config.json`, `experiments.json`, `specimens.json`, `theories.json`, `observations.json`
-- `sites/venomslab/src/pages/` — `/`, `/experiments/`, `/experiments/[id]/`, `/venom-theory/`, `/venom-theory/[id]/`, `/research-log/`, `/specimens/`, `/specimens/[id]/`, `/observations/`, `/styleguide/`
-- `sites/venomslab/src/scripts/venom-motion.ts` — WebGL1 liquid shader, touch/pointer card sheen, subtle technical micro-glitch, compositor scroll reveals
-- `sites/venomslab/scripts/generate-temp-art.mjs` — Sharp-based procedural liquid artwork generator
-- `sites/venomslab/scripts/qa-verify.mjs` — Playwright automated multi-viewport QA & audit script
+- `sites/venomslab/src/pages/` — `/`, `/experiments/`, `/experiments/[id]/`, `/venom-theory/`, `/venom-theory/[id]/`, `/research-log/`, `/specimens/`, `/specimens/[id]/`, `/observations/`, `/terminal/`, `/styleguide/`
+- `sites/venomslab/src/scripts/` — `venom-motion.ts` (WebGL1 dark-oxblood/obsidian liquid shader, pointer/touch coordinate & sheen tracking, 140ms technical micro-glitch, compositor scroll reveals) & `venom-terminal.ts` (shared terminal command engine for `<dialog>` drawer and `/terminal/`)
+- `sites/venomslab/scripts/generate-temp-art.mjs` — Sharp-based procedural TEMP plate generator (`liquid`, `contour`, `wireframe`, `notebook` modes)
+- `sites/venomslab/scripts/qa-verify.mjs` — Playwright automated multi-viewport QA & HTML audit script
 
 ### Stack Rationale (Astro Starter vs. Brief §19 Suggestions)
 - **Astro vs. Next.js:** Matches the monorepo starter (`templates/site-starter`), delivers static HTML with zero React/hydration overhead for editorial/archive routes, and compiles all images via `sharp` into responsive WebP variants.
@@ -66,36 +66,32 @@ See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructio
 - **Future 3D / Interactive Islands:** Phase-2 interactive artworks or Three.js sculptural viewers (Brief §09, §25) can be mounted later as isolated `client:visible` islands on individual experiment routes without switching frameworks.
 
 ### Key Design Choices Flagged for Venom
+- **OS Interface Homepage Architecture (`/`):** Built around persistent `OsHeader` chrome (`[ ] VENOM_SYSTEM` / `● ONLINE` / `>_ TERMINAL` + 5 numbered tabs `00 / THE LAB`..`04 / RESEARCH LOG`), the `ENVIRONMENT_00 / FIG. 001 — ACTIVE FIELD` WebGL/wireframe viewport with live `X:0.XX Y:0.XX` coordinates, and an interactive 4-module OS Directory / Dossier Inspector (`ACTIVE RECORDS`, `SPECIMENS // LIMITED PRINTS`, `RECENT LAB NOTES`, `VENOM THEORIES`) instead of generic 3-card portfolio grids.
 - **Hero Headline vs. Research Log Header (§3):** Homepage hero uses `"Experiment in Progress / Subject: Perception / Not everything observed can be explained."` Research Log uses `"Experiments in progress… subject: reality"`.
-- **Palette & Unconfirmed Accent (§6):** All 14 hex values in `packages/tokens/themes/venomslab.css` are TEMP starting tokens for Venom to tune. `--venom-accent-temp: #2EC4B6` (teal/aqua) is flagged UNCONFIRMED pending Q2.
-- **Lab-Door Intro Decision (Agent 6 QA Call):** **KEPT (`intro_door: true` in `src/data/lab-config.json`)** for the showcase preview. Visual audit (`mobile-door-intro.png`) confirmed the obsidian/crimson parting seam + verbatim `VENOM_SYSTEM` boot log fits the clinical lab aesthetic without looking cartoonish, auto-parts cleanly in `< 1s`, dismisses in `346ms` on tap/click/Escape/scroll, persists via `sessionStorage`, and is bypassed cleanly for `prefers-reduced-motion: reduce` and non-JS/SEO crawlers. Can be disabled in one click by setting `intro_door: false` in `/local-cms`.
+- **Palette & Unconfirmed Colors (§6):** Pass 2 removed `--venom-accent-temp` (`#2EC4B6`) and all aqua/teal/cyan tones entirely. TEMP badges now use `--venom-aged-paper` (`#E8E0C8`). `--venom-obsidian` (`#0B0B10`) remains flagged as GhostVynal's proposed unconfirmed tint alongside Venom's `"monotone, mainly black"` (`#0E0E0E` carbon base) — confirm all hex roles in `packages/tokens/themes/venomslab.css` with Venom.
+- **Lab-Door Intro Timing (UX Recommendation — Kept `intro_door: true`):** Brief §06 asks only for *"a short, cinematic boot sequence"* and specifies no duration. Pass 2 slows the staggered `VENOM_SYSTEM` boot readout + parting animation to **`~2.15s`** (`1800ms` staggered reveal + `350ms` parting; measured `2197ms` auto-part) as a **UX recommendation** so mobile visitors can actually read the sequence, while preserving instant `[ SKIP / ENTER ]` / tap / `Escape` dismissal (`525ms` total). `sessionStorage` (`venomslab_intro_seen`) prevents auto-replay on normal reloads, `prefers-reduced-motion: reduce` bypasses the sequence cleanly, and `↻ REPLAY ENTRANCE` / `REPLAY INTRO` / `/?intro=1` trigger in-place replay (with a `250ms` `openedAt` scroll guard so footer replay does not self-dismiss during smooth scroll to top). Can be disabled anytime via `intro_door: false` in `/local-cms`.
 
 ---
 
-## 4. Performance & QA Results (Agent 6)
+## 4. Performance & QA Results (Pass 2 Latest)
 
 ### Performance Measurements vs. Targets
-| Metric | Pre-Build Target | Measured Result | Status |
+| Metric | Pre-Build Target | Measured Result (Pass 2) | Status |
 | --- | --- | --- | --- |
-| Mobile Homepage Transfer Size | `< 2.0 MB` | **`319,409 bytes` (`311.9 KB`)** — HTML `41.8 KB`, CSS `77.4 KB`, JS `33.3 KB`, Images `25.7 KB`, Fonts `141.2 KB` | PASS |
-| Motion Script Bundle (`venom-motion.ts`) | `< 10 KB` gzipped | **`4,217 bytes` gzipped** (`10,151 bytes` minified) | PASS |
+| Mobile Homepage Transfer Size | `< 2.0 MB` | **`312,718 bytes` (`305.4 KB`)** — HTML `51,069 B`, CSS `66,412 B`, JS `40,569 B`, Images `6,660 B`, Fonts `148,008 B` | PASS |
 | WebGL Hero Frame Budget | 60fps phone-safe | `dpr <= 1.5`, `0.55x` mobile buffer, paused off-screen (`IntersectionObserver`), paused on `visibilitychange`, static CSS fallback on `prefers-reduced-motion: reduce` | PASS |
 | Layout Stability | `0` CLS | Explicit `width`/`height` + CSS `aspect-ratio` (`4/5`, `9/16`) + `contain: strict` on hero backdrop | PASS |
 
 ### QA Verification Checklist
-- [x] **Multi-Viewport Coverage (`390px`, `430px`, `768px`, `1440px`):** All 10 routes (`/`, `/experiments/`, `/experiments/exp-001/`, `/venom-theory/`, `/venom-theory/theory-001/`, `/research-log/`, `/specimens/`, `/specimens/spec-001/`, `/observations/`, `/styleguide/`) returned HTTP `200`, `0` console errors, `0` uncaught page errors, `0` failed requests, `0` horizontal overflow.
-- [x] **9 TEMP Images & Badges:** All 6 specimen (`1080×1350`, 4:5) and 3 observation (`1080×1920`, 9:16) images load cleanly with `naturalWidth > 0`, descriptive `alt` text, and visible `TEMP — PLACEHOLDER ART` badges + captions.
-- [x] **Touch & Interactive Flows (Mobile `390×844`):**
-  - Mobile nav drawer opens/closes via tap (`drawerOpened: true`).
-  - `"Enter the Lab"` CTA scrolls smoothly to `#current-experiment` (`scrollY: 743`).
-  - Hero `"Pause motion"` / `"Resume motion"` toggle updates label and pauses/resumes WebGL + glitch timers (`toggleLabelAfter: "Resume motion"`).
-  - `/experiments/exp-001/` native `<dialog>` full-screen viewer opens, zooms (`1.75×`), and closes cleanly via tap or `Escape`.
-  - `LabDoorIntro` reveals on first visit, dismisses in `346ms` on tap, sets `sessionStorage.venomslab_intro_seen = "1"`, and stays hidden on reload.
-- [x] **Accessibility & Reduced Motion:** Skip link (`Skip to main content`) focuses on first `Tab`; keyboard navigation works across nav, drawers, links, and native `<dialog>`; `prefers-reduced-motion: reduce` hides door intro and WebGL canvas (`canvasHidden: true`) leaving static obsidian/red gradient; no rapid flashing (`> 3/sec`) anywhere; contrast verified on all lab labels.
-- [x] **Verbatim Copy & Forbidden Audit (all 20 built HTML files):**
-  - Verbatim §3, §06, §13 copy present; nav locked to `Experiments | Venom Theory | Research Log | Specimens | Observations`.
-  - `0` matches for rejected lines (`"More than art, this is observation"`, `"where theories are tested"`), rejected labels (`Shop`, `Gallery`, `About Me`, `Here's my gallery`), `"The Anatomy of a Dream"`, `$3` / `Herbert` / `Skittles`, fake prices/dates/editions, or Marvel/Spider-Man references.
-  - Footer links verified: `https://www.instagram.com/venomesssa/`, `https://www.tiktok.com/@venomesssa`, `https://linktr.ee/Venomesssa`.
+- [x] **Multi-Viewport Coverage (`390×844`, `430×932`, `768×1024`, `1440×900`):** All 11 routes (`/`, `/experiments/`, `/experiments/exp-001/`, `/venom-theory/`, `/venom-theory/theory-001/`, `/research-log/`, `/specimens/`, `/specimens/spec-001/`, `/observations/`, `/terminal/`, `/styleguide/`) returned HTTP `200`, `0` console errors, `0` uncaught page errors, `0` failed requests, `0` horizontal overflow.
+- [x] **Home OS Dossier & 9 Restrained TEMP Plates:** `hasThreeCardGrid: false`, `hasActiveField: true`, `hasOsTabs: true`; interactive dossier switching verified (`Specimen 02` → `/specimens/spec-002/`, `Observation 01`, `Venom Theory 01 — In Progress`). All 6 specimen (`1080×1350`, 4:5) and 3 observation (`1080×1920`, 9:16) dark-lab TEMP plates load with `naturalWidth > 0`, `TEMP — PLACEHOLDER ART` badges, and zero neon pink or aqua.
+- [x] **Prominent Terminal (`OsTerminalDrawer` + `/terminal/`):** Header `>_ TERMINAL` opens native `<dialog closedby="any">` on all routes (`drawerOpen: true`), shares `venom-terminal.ts` with `/terminal/`, and passes all 8 predefined commands + `UNKNOWN COMMAND — TYPE HELP` error on both mobile tap-to-run and desktop keyboard.
+- [x] **Touch, Intro Sequence & Replay (Mobile `390×844`):**
+  - `LabDoorIntro` stays readable through `1200ms` (`stillVisibleAt1200ms: true`), auto-parts in `2197ms`, skips cleanly in `525ms`, sets `sessionStorage.venomslab_intro_seen = "1"`, and hides on reload.
+  - All 3 replay paths pass (`replayedInPlace: true`, `urlStrippedAfterFooter: true`, `playedAfterFooterNav: true`).
+  - Hero `"Pause motion"` / `"Resume motion"` toggle pauses/resumes WebGL + glitch timers; `/experiments/exp-001/` native `<dialog>` zooms (`1.75×`) and closes cleanly.
+- [x] **Accessibility & Reduced Motion:** Skip link (`Skip to main content`) focuses on first `Tab`; keyboard navigation works across `OsHeader` tabs, `OsTerminalDrawer`, links, and specimen `<dialog>`; `prefers-reduced-motion: reduce` hides door intro and WebGL canvas (`canvasHidden: true`); zero rapid flashing (`> 3/sec`).
+- [x] **HTML Audit & Palette Purge (all 33 built `dist/` files):** `0` failures; `0` matches for `2ec4b6`, `accent-temp`, `aqua`, `teal`, `cyan`, rejected copy (`"More than art, this is observation"`, `"where theories are tested"`, `Shop`, `Gallery`, `About Me`, `"Here's my gallery"`, `"The Anatomy of a Dream"`), `$3` / `Herbert` / `Skittles`, fake prices/dates/editions, or Marvel/Spider-Man references.
 - [x] **Git & Monorepo Boundaries:** Branch `feat/venomslab-preview-dec01` only; `0` changes to `sites/hey-this-is-andrew/`, `sites/be-unconventional-hq/`, `sites/reelay/`, `sites/netta-henna-and-feathered-soul/`, or `templates/site-starter/`. Not merged, not deployed, no domain bought.
 
 ---
@@ -154,4 +150,15 @@ See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructio
   - All 8 terminal commands verified via mobile tap-to-run and desktop keyboard; unknown input returns `UNKNOWN COMMAND — TYPE HELP`.
   - All 3 intro replay paths verified (footer on `/`, footer from `/experiments/`, terminal `REPLAY INTRO`, plus direct `/?intro=1`), with `?intro=1` stripped cleanly, double-tap ignored while playing, and no auto-replay on reload.
   - Mobile homepage transfer: **`323,849 bytes` (`316.3 KB`)** — well within the `< 2 MB` budget.
+
+---
+
+## 8. Pass 2 Corrective Changelog (OS Architecture, Prominent Terminal & Palette Fix)
+
+### Summary of Corrective Changes
+1. **Palette Purge (`#2EC4B6` Removed):** Deleted `--venom-accent-temp: #2EC4B6` and all aqua/teal/cyan references across `packages/tokens/themes/venomslab.css`, `TempBadge.astro`, `LabLabel.astro`, and `/styleguide/`. Switched TEMP badges to `--venom-aged-paper` (`#E8E0C8`) and kept `--venom-obsidian` (`#0B0B10`) explicitly flagged as unconfirmed.
+2. **OS Interface Homepage (`/` + `OsHeader.astro`):** Replaced Pass 1's stacked 3-card grids on `/` with `OsHeader.astro` (`[ ] VENOM_SYSTEM` / `● ONLINE` / `>_ TERMINAL`, 5 numbered tabs `00 / THE LAB`..`04 / RESEARCH LOG`), the `ENVIRONMENT_00 / FIG. 001 — ACTIVE FIELD` WebGL/wireframe viewport with live pointer/touch coordinate readout (`X:0.XX Y:0.XX`), and an interactive 4-module OS Directory & Dossier Inspector (`ACTIVE RECORDS`, `SPECIMENS // LIMITED PRINTS`, `RECENT LAB NOTES`, `VENOM THEORIES`).
+3. **Restrained Dark-Lab TEMP Plates (9 Assets):** Rewrote `sites/venomslab/scripts/generate-temp-art.mjs` with `liquid`, `contour`, `wireframe`, and `notebook` modes and regenerated all 9 plates (`temp-specimen-01..06.jpg` at `1080×1350`, `temp-observation-01..03.jpg` at `1080×1920`) in dark oxblood/obsidian, monochrome silver contours, wireframe `FORM STUDY` grids, and aged paper — zero neon pink, zero aqua. Updated alt text across `src/data/*.json` and `TEMP-ASSETS.md`.
+4. **Prominent Terminal (`OsTerminalDrawer.astro` + shared `venom-terminal.ts`):** Added a persistent `<dialog closedby="any">` terminal drawer launched from `>_ TERMINAL` in `OsHeader` on every route, sharing `mountVenomTerminal` (`sites/venomslab/src/scripts/venom-terminal.ts`) and `.v-term-*` styling (`packages/ui/src/venomslab/venomslab.css`) with `/terminal/`. Footer `LAB TERMINAL` link remains intact.
+5. **Phone-First Motion & Readable Boot Sequence:** Retuned `LiquidBackdrop.astro` + `venom-motion.ts` WebGL1 shader to dark oxblood/obsidian/plum/deep-red, added active field coordinate tracking + subtle 140ms micro-glitch (`is-glitching`), and updated `LabDoorIntro.astro` to `~2.15s` (`1800ms` staggered reveal + `350ms` parting; UX recommendation) with instant `[ SKIP / ENTER ]` and a `250ms` `openedAt` scroll guard for clean footer replay.
 

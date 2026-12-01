@@ -1,11 +1,9 @@
 ---
+import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LabDoorIntro from '@andrew/ui/venomslab/LabDoorIntro.astro';
 import LiquidBackdrop from '@andrew/ui/venomslab/LiquidBackdrop.astro';
-import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
 import LabButton from '@andrew/ui/venomslab/LabButton.astro';
-import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
-import SpecimenCard from '@andrew/ui/venomslab/SpecimenCard.astro';
 import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
 import { COPY, SITE, url } from '../data/site';
 import {
@@ -13,397 +11,1137 @@ import {
   getLabConfig,
   getObservations,
   getSpecimens,
+  getTheories,
 } from '../data/content';
 
 const config = getLabConfig();
 const experiments = getExperiments();
-const featuredExperiment =
-  experiments.find((entry) => entry.id === config.featuredExperimentId) ?? experiments[0];
-const previewSpecimens = getSpecimens().slice(0, 3);
-const previewObservations = getObservations().slice(0, 3);
+const specimens = getSpecimens();
+const observations = getObservations();
+const theories = getTheories();
+
+async function optSrc(image: (typeof experiments)[number]['image']) {
+  if ('remote' in image) return { src: image.src, width: image.width, height: image.height };
+  const opt = await getImage({ src: image, width: 720, format: 'webp' });
+  return {
+    src: opt.src,
+    width: Number(opt.attributes.width) || 720,
+    height: Number(opt.attributes.height) || 900,
+  };
+}
+
+interface DossierItem {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  temp: boolean;
+  href: string;
+  ctaLabel: string;
+  note: string;
+  aspect: '4/5' | '9/16' | 'none';
+  imageSrc?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  alt?: string;
+  fields: { key: string; value: string; symbol?: 'Σ' | 'Λ' | '∂' | '×' }[];
+}
+
+const expItems: DossierItem[] = await Promise.all(
+  experiments.map(async (exp) => {
+    const img = await optSrc(exp.image);
+    return {
+      id: exp.id,
+      code: exp.experimentalId,
+      title: exp.title,
+      status: exp.status,
+      temp: exp.temp,
+      href: url(`/experiments/${exp.id}/`),
+      ctaLabel: `Open ${exp.experimentalId} record`,
+      note: exp.acquisitionNote,
+      aspect: '4/5',
+      imageSrc: img.src,
+      imageWidth: img.width,
+      imageHeight: img.height,
+      alt: exp.alt,
+      fields: [
+        { key: 'experimental_id', value: exp.experimentalId, symbol: 'Λ' },
+        { key: 'status', value: exp.status, symbol: '∂' },
+        ...(exp.classification ? [{ key: 'classification', value: exp.classification }] : []),
+        ...(exp.medium ? [{ key: 'medium', value: exp.medium }] : []),
+        { key: 'availability', value: exp.availabilityStatus },
+      ],
+    };
+  }),
+);
+
+const specimenItems: DossierItem[] = await Promise.all(
+  specimens.map(async (spec) => {
+    const img = await optSrc(spec.image);
+    return {
+      id: spec.id,
+      code: spec.code,
+      title: spec.title,
+      status: spec.availabilityStatus,
+      temp: spec.temp,
+      href: url(`/specimens/${spec.id}/`),
+      ctaLabel: `Inspect ${spec.code}`,
+      note: spec.acquisitionNote,
+      aspect: '4/5',
+      imageSrc: img.src,
+      imageWidth: img.width,
+      imageHeight: img.height,
+      alt: spec.alt,
+      fields: [
+        { key: 'specimen_id', value: spec.code, symbol: 'Λ' },
+        { key: 'availability', value: spec.availabilityStatus, symbol: '∂' },
+        { key: 'acquisition', value: spec.acquisitionNote },
+        ...(spec.experimentId ? [{ key: 'experiment_ref', value: spec.experimentId, symbol: '×' as const }] : []),
+      ],
+    };
+  }),
+);
+
+const observationItems: DossierItem[] = await Promise.all(
+  observations.map(async (obs) => {
+    const img = await optSrc(obs.image);
+    return {
+      id: obs.id,
+      code: obs.code,
+      title: obs.title,
+      status: obs.status,
+      temp: obs.temp,
+      href: url(`/observations/#${obs.id}`),
+      ctaLabel: `View ${obs.code}`,
+      note: obs.note || COPY.temp.caption,
+      aspect: '9/16',
+      imageSrc: img.src,
+      imageWidth: img.width,
+      imageHeight: img.height,
+      alt: obs.alt,
+      fields: [
+        { key: 'note_id', value: obs.code, symbol: 'Λ' },
+        { key: 'state', value: COPY.observations.entryStatus, symbol: '∂' },
+        { key: 'timestamp', value: obs.timestampLabel, symbol: '∂' },
+      ],
+    };
+  }),
+);
+
+const theoryItems: DossierItem[] = theories.map((t) => ({
+  id: t.id,
+  code: t.code,
+  title: t.title,
+  status: t.status,
+  temp: t.temp,
+  href: url(`/venom-theory/${t.id}/`),
+  ctaLabel: 'Open Theory Document',
+  note: COPY.venomTheory.tempIntro,
+  aspect: 'none',
+  fields: [
+    { key: 'theory_id', value: t.code, symbol: 'Λ' },
+    { key: 'status', value: t.status, symbol: '∂' },
+    { key: 'associated_experiments', value: String(t.associatedExperimentIds.length), symbol: 'Σ' },
+    { key: 'related_lab_notes', value: String(t.relatedNoteIds.length), symbol: 'Σ' },
+  ],
+}));
+
+const modules = [
+  {
+    key: 'experiments',
+    label: 'ACTIVE RECORDS',
+    sectionHref: url('/experiments/'),
+    sectionCta: 'All Experiments',
+    items: expItems,
+  },
+  {
+    key: 'specimens',
+    label: 'SPECIMENS // LIMITED PRINTS',
+    sectionHref: url('/specimens/'),
+    sectionCta: 'All Specimens',
+    items: specimenItems,
+  },
+  {
+    key: 'observations',
+    label: 'RECENT LAB NOTES',
+    sectionHref: url('/observations/'),
+    sectionCta: 'All Observations',
+    items: observationItems,
+  },
+  {
+    key: 'theories',
+    label: 'VENOM THEORIES',
+    sectionHref: url('/venom-theory/'),
+    sectionCta: 'All Theories',
+    items: theoryItems,
+  },
+];
+
+const initialItem = expItems[0];
 ---
 
-<BaseLayout title="VENOMSLAB — Experimental Archive" description={SITE.description}>
-  <LabDoorIntro enabled={config.intro_door} targetId="current-experiment" />
+<BaseLayout title="VENOMSLAB — VENOM_SYSTEM" description={SITE.description}>
+  <LabDoorIntro enabled={config.intro_door} targetId="os-workspace" />
 
-  <section class="v-hero" aria-labelledby="hero-title">
-    <LiquidBackdrop id="hero-liquid" interactive={true} />
-    <div class="v-container v-hero-inner">
-      <div class="v-hero-status-bar">
-        <div class="v-hero-labels">
-          <LabLabel text={`SYSTEM STATUS: ${config.systemStatus}`} tone="red" live />
-          <LabLabel text={`RESEARCH STATUS: ${config.researchStatus}`} tone="plum" glitch />
-        </div>
-        <button type="button" id="venom-motion-toggle" class="v-motion-toggle">
-          Pause motion
-        </button>
-      </div>
+  {/* SCREEN 1: ENVIRONMENT_00 / FIG. 001 — ACTIVE FIELD */}
+  <section class="v-field-section" aria-labelledby="hero-title">
+    <div class="v-container">
+      <div class="v-active-field" id="active-field-viewport" data-active-field>
+        <LiquidBackdrop id="hero-liquid" interactive={true} />
 
-      <h1 id="hero-title" class="v-hero-title">
-        <span>{COPY.hero.line1}</span>
-        <span>{COPY.hero.line2}</span>
-        <span class="v-hero-title-sub">{COPY.hero.line3}</span>
-      </h1>
-
-      <p class="v-hero-subline">{SITE.tagline}</p>
-
-      <div class="v-hero-actions">
-        <LabButton href="#current-experiment" label={COPY.hero.cta} variant="primary" />
-      </div>
-    </div>
-  </section>
-
-  {featuredExperiment && (
-    <section id="current-experiment" class="v-section" aria-labelledby="current-experiment-title">
-      <div class="v-container">
-        <div class="v-section-head">
-          <div class="v-section-head-main">
-            <LabLabel code="01" text={COPY.experiments.kicker} tone="neutral" />
-            <h2 id="current-experiment-title" class="v-section-title">Current Experiment</h2>
-          </div>
-          <LabButton href={url('/experiments/')} label="View all experiments" variant="secondary" size="sm" />
-        </div>
-
-        <LabGridFrame
-          code={featuredExperiment.experimentalId}
-          coordinates="SECTOR 01 · ACTIVE STUDY"
-          showGrid
-          showScanline
+        {/* Subtle geometric wireframe form study echoing IMG_1278 */}
+        <svg
+          class="v-wireframe-overlay"
+          viewBox="0 0 600 420"
+          fill="none"
+          aria-hidden="true"
+          data-active-wireframe
         >
-          <div class="v-spotlight">
-            <div class="v-spotlight-card">
-              <SpecimenCard
-                id={`featured-${featuredExperiment.id}`}
-                code={featuredExperiment.experimentalId}
-                title={featuredExperiment.title}
-                href={url(`/experiments/${featuredExperiment.id}/`)}
-                image={featuredExperiment.image}
-                alt={featuredExperiment.alt}
-                aspect="4/5"
-                status={featuredExperiment.status}
-                temp={featuredExperiment.temp}
-                eager={false}
-                ctaLabel="Inspect experiment"
-              />
+          <ellipse cx="300" cy="210" rx="190" ry="125" stroke="rgba(242,240,235,0.12)" stroke-width="0.8" />
+          <ellipse cx="300" cy="210" rx="145" ry="155" stroke="rgba(95,113,97,0.28)" stroke-width="0.8" />
+          <path d="M120 210 C190 95, 410 95, 480 210 C410 325, 190 325, 120 210 Z" stroke="rgba(193,18,31,0.34)" stroke-width="0.9" />
+          <line x1="60" y1="210" x2="540" y2="210" stroke="rgba(242,240,235,0.12)" stroke-width="0.7" />
+          <line x1="300" y1="30" x2="300" y2="390" stroke="rgba(242,240,235,0.12)" stroke-width="0.7" />
+          <circle cx="300" cy="210" r="3" fill="rgba(193,18,31,0.75)" />
+        </svg>
+
+        {/* 4 Corner Reticle Brackets */}
+        <span class="v-reticle v-reticle--tl" aria-hidden="true"></span>
+        <span class="v-reticle v-reticle--tr" aria-hidden="true"></span>
+        <span class="v-reticle v-reticle--bl" aria-hidden="true"></span>
+        <span class="v-reticle v-reticle--br" aria-hidden="true"></span>
+
+        <div class="v-field-chrome-top">
+          <div class="v-field-tags">
+            <span class="v-field-code">ENVIRONMENT_00</span>
+            <span class="v-field-sep" aria-hidden="true">/</span>
+            <span class="v-field-fig">FIG. 001 — ACTIVE FIELD</span>
+          </div>
+          <div class="v-field-right">
+            <span class="v-field-study" data-venom-glitch="FORM STUDY / 001">FORM STUDY / 001</span>
+            <span class="v-field-status">STATUS: UNRESOLVED</span>
+          </div>
+        </div>
+
+        <div class="v-field-center">
+          <h1 id="hero-title" class="v-field-h1">
+            <span>{COPY.hero.line1}</span>
+            <span>{COPY.hero.line2}</span>
+            <span class="v-field-h1-sub">{COPY.hero.line3}</span>
+          </h1>
+        </div>
+
+        <div class="v-field-lockup">
+          <div class="v-lockup-brand">
+            <p class="v-lockup-title">VENOM'S LAB</p>
+            <p class="v-lockup-motto"><em>{SITE.tagline}</em></p>
+          </div>
+
+          <div class="v-lockup-meta">
+            <div class="v-lockup-telemetry">
+              <span>SYSTEM STATUS: {config.systemStatus}</span>
+              <span aria-hidden="true">·</span>
+              <span>RESEARCH STATUS: {config.researchStatus}</span>
+              <span aria-hidden="true">·</span>
+              <span>ACCESS: GRANTED</span>
+              <span aria-hidden="true">·</span>
+              <span data-field-coords>X:0.50 Y:0.50</span>
             </div>
 
-            <div class="v-spotlight-meta">
-              <div class="v-spotlight-badges">
-                <LabLabel code={featuredExperiment.experimentalId} text={featuredExperiment.status} tone="red" live />
-                {featuredExperiment.temp && <TempBadge showCaption={true} />}
-              </div>
-              <h3 class="v-spotlight-title">{featuredExperiment.title}</h3>
-              <p class="v-spotlight-copy">
-                {COPY.experiments.headline}. Field records, methodology, and physical measurements for{' '}
-                {featuredExperiment.title} are currently in progress.
-              </p>
-              <div class="v-spotlight-actions">
-                <LabButton
-                  href={url(`/experiments/${featuredExperiment.id}/`)}
-                  label={`Inspect ${featuredExperiment.title}`}
-                  variant="primary"
-                />
-                <LabButton href={url('/experiments/')} label="View all experiments" variant="ghost" />
-              </div>
+            <div class="v-lockup-actions">
+              <button type="button" id="venom-motion-toggle" class="v-motion-btn">
+                Pause motion
+              </button>
+              <LabButton href="#os-workspace" label="[ ENTER THE LAB ]" variant="primary" />
             </div>
           </div>
-        </LabGridFrame>
-      </div>
-    </section>
-  )}
-
-  <section id="specimens-preview" class="v-section" aria-labelledby="specimens-preview-title">
-    <div class="v-container">
-      <div class="v-section-head">
-        <div class="v-section-head-main">
-          <LabLabel code="02" text={COPY.specimens.kicker} tone="neutral" />
-          <h2 id="specimens-preview-title" class="v-section-title">{COPY.specimens.title}</h2>
         </div>
-        <LabButton href={url('/specimens/')} label="View all specimens" variant="secondary" size="sm" />
-      </div>
-
-      <div class="v-grid v-grid--3">
-        {previewSpecimens.map((specimen) => (
-          <SpecimenCard
-            id={`home-${specimen.id}`}
-            code={specimen.code}
-            title={specimen.title}
-            href={url(`/specimens/${specimen.id}/`)}
-            image={specimen.image}
-            alt={specimen.alt}
-            aspect="4/5"
-            status={specimen.availabilityStatus}
-            subtitle={specimen.acquisitionNote}
-            temp={specimen.temp}
-            ctaLabel="Inspect specimen"
-          />
-        ))}
       </div>
     </div>
   </section>
 
-  <section id="observations-preview" class="v-section" aria-labelledby="observations-preview-title">
+  {/* SCREEN 2: MODULAR LAB OS DIRECTORY / DOSSIER INSPECTOR */}
+  <section id="os-workspace" class="v-os-workspace" aria-labelledby="os-workspace-title">
     <div class="v-container">
-      <div class="v-section-head">
-        <div class="v-section-head-main">
-          <LabLabel code="03" text={COPY.observations.kicker} tone="neutral" />
-          <h2 id="observations-preview-title" class="v-section-title">{COPY.observations.title}</h2>
-          <p class="v-section-lede">{COPY.observations.subtitle}</p>
+      <div class="v-workspace-head">
+        <div>
+          <span class="v-workspace-kicker" data-venom-glitch="OS_DIRECTORY // ARCHIVE_MODULES">
+            OS_DIRECTORY // ARCHIVE_MODULES
+          </span>
+          <h2 id="os-workspace-title" class="v-workspace-title">Experimental Archive Index</h2>
         </div>
-        <LabButton href={url('/observations/')} label="View all observations" variant="secondary" size="sm" />
+        <div class="v-workspace-quicklinks">
+          <a href={url('/specimens/')} class="v-quicklink">SPECIMENS ({specimens.length}) →</a>
+          <a href={url('/terminal/')} class="v-quicklink">&gt;_ LAB TERMINAL →</a>
+        </div>
       </div>
 
-      <div class="v-grid v-grid--3">
-        {previewObservations.map((obs) => (
-          <SpecimenCard
-            id={`home-${obs.id}`}
-            code={obs.code}
-            title={obs.title}
-            href={url(`/observations/#${obs.id}`)}
-            image={obs.image}
-            alt={obs.alt}
-            aspect="9/16"
-            status={obs.status}
-            subtitle={obs.timestampLabel}
-            temp={obs.temp}
-            ctaLabel="Inspect observation"
-          />
+      {/* 4 Module Switcher Tabs */}
+      <div class="v-module-tabs" role="tablist" aria-label="Archive modules">
+        {modules.map((mod, idx) => (
+          <button
+            type="button"
+            role="tab"
+            id={`os-tab-${mod.key}`}
+            class:list={['v-module-tab', { 'is-active': idx === 0 }]}
+            aria-selected={idx === 0 ? 'true' : 'false'}
+            aria-controls="os-dossier-panel"
+            data-os-tab={mod.key}
+          >
+            <span>{mod.label}</span>
+            <span class="v-module-count">{String(mod.items.length).padStart(2, '0')}</span>
+          </button>
         ))}
       </div>
-    </div>
-  </section>
 
-  <section id="theory-preview" class="v-section v-section--compact" aria-labelledby="theory-preview-title">
-    <div class="v-container">
-      <LabGridFrame code="THEORY_ARCHIVE" coordinates="STATUS · IN PROGRESS">
-        <div class="v-theory-strip">
-          <div class="v-theory-strip-body">
-            <LabLabel code="04" text={COPY.venomTheory.kicker} tone="sci" />
-            <h2 id="theory-preview-title" class="v-theory-strip-title">{COPY.venomTheory.title}</h2>
-            <p class="v-theory-strip-copy">{COPY.venomTheory.tempIntro}</p>
+      {/* 2-Pane Modular Workspace */}
+      <div class="v-workspace-grid">
+        {/* Left/Top: Directory Rows */}
+        <div class="v-directory-pane">
+          <div class="v-pane-bar">
+            <span data-directory-heading>ACTIVE RECORDS</span>
+            <a href={url('/experiments/')} class="v-pane-all" data-directory-all>
+              All Experiments →
+            </a>
           </div>
-          <LabButton href={url('/venom-theory/')} label="Open Venom Theory" variant="ghost" />
+
+          <ul class="v-directory-list" data-directory-list>
+            {expItems.map((item, idx) => (
+              <li>
+                <button
+                  type="button"
+                  class:list={['v-dir-row', { 'is-active': idx === 0 }]}
+                  data-os-row={item.id}
+                  data-os-module="experiments"
+                  aria-current={idx === 0 ? 'true' : undefined}
+                >
+                  <span class="v-dir-code">{item.code}</span>
+                  <span class="v-dir-title">{item.title}</span>
+                  <span class="v-dir-status">{item.status}</span>
+                  {item.temp && <span class="v-dir-temp">[TEMP]</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-      </LabGridFrame>
+
+        {/* Right/Bottom: Live Dossier Plate */}
+        <div
+          id="os-dossier-panel"
+          class="v-dossier-pane"
+          role="tabpanel"
+          aria-labelledby="os-tab-experiments"
+          data-os-dossier
+        >
+          {initialItem && (
+            <div class="v-dossier-inner">
+              <div class="v-dossier-media" data-dossier-media-wrap>
+                {initialItem.imageSrc && (
+                  <img
+                    src={initialItem.imageSrc}
+                    width={initialItem.imageWidth}
+                    height={initialItem.imageHeight}
+                    alt={initialItem.alt}
+                    loading="eager"
+                    decoding="async"
+                    data-dossier-img
+                  />
+                )}
+                <div class="v-dossier-temp-pin" data-dossier-temp-pin>
+                  <TempBadge compact />
+                </div>
+              </div>
+
+              <div class="v-dossier-body">
+                <div class="v-dossier-top">
+                  <span class="v-dossier-code" data-dossier-code data-venom-glitch={initialItem.code}>
+                    {initialItem.code}
+                  </span>
+                  <span class="v-dossier-status" data-dossier-status>
+                    {initialItem.status}
+                  </span>
+                </div>
+
+                <h3 class="v-dossier-title" data-dossier-title>{initialItem.title}</h3>
+                <p class="v-dossier-note" data-dossier-note>{initialItem.note}</p>
+
+                <div class="v-dossier-codeblock" data-dossier-fields>
+                  {initialItem.fields.map((f) => (
+                    <div class="v-dossier-kv">
+                      {f.symbol && <span class="v-dossier-sym">{f.symbol}</span>}
+                      <span class="v-dossier-k">{f.key}:</span>
+                      <span class="v-dossier-v">"{f.value}";</span>
+                    </div>
+                  ))}
+                </div>
+
+                <p class="v-dossier-temp-caption" data-dossier-temp-caption>
+                  Temporary placeholder — replace with Venom's work.
+                </p>
+
+                <div class="v-dossier-actions">
+                  <a href={initialItem.href} class="v-dossier-open" data-dossier-link>
+                    <span data-dossier-cta>{initialItem.ctaLabel}</span>
+                    <span aria-hidden="true">→</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   </section>
+
+  <script
+    type="application/json"
+    id="venom-os-modules-data"
+    set:html={JSON.stringify(modules).replace(/</g, '\\u003c')}
+  ></script>
 </BaseLayout>
 
-<style>
-  .v-hero {
-    position: relative;
-    overflow: hidden;
-    min-height: min(92dvh, 56rem);
-    display: flex;
-    align-items: center;
-    padding-top: calc(var(--nav-bar-h, 72px) + clamp(3rem, 7vw, 5.5rem));
-    padding-bottom: clamp(4rem, 9vw, 7rem);
-    border-bottom: 1px solid rgba(242, 240, 235, 0.08);
-  }
-  .v-hero-inner {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: clamp(1.4rem, 3vw, 2.25rem);
-  }
-  .v-hero-status-bar {
-    width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1rem;
-  }
-  .v-hero-labels {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
-  }
-  .v-motion-toggle {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0.45rem 0.95rem;
-    border-radius: 999px;
-    border: 1px solid rgba(242, 240, 235, 0.18);
-    background: rgba(11, 11, 16, 0.72);
-    color: var(--venom-muted-silver, #9A9AA0);
-    font-family: var(--venom-font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition: color 0.2s ease, border-color 0.2s ease;
-  }
-  .v-motion-toggle:hover,
-  .v-motion-toggle:focus-visible {
-    color: var(--venom-bone, #F2F0EB);
-    border-color: rgba(242, 240, 235, 0.5);
-  }
-  .v-hero-title {
-    margin: 0;
-    max-width: 18ch;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2em;
-    font-family: var(--venom-font-serif);
-    font-weight: 500;
-    font-size: clamp(2.4rem, 6.4vw, 4.75rem);
-    line-height: 1.04;
-    letter-spacing: -0.015em;
-    color: var(--venom-bone, #F2F0EB);
-  }
-  .v-hero-title-sub {
-    color: var(--venom-muted-silver, #9A9AA0);
-    font-size: 0.78em;
-    font-style: italic;
-    margin-top: 0.15em;
-  }
-  .v-hero-subline {
-    margin: 0;
-    font-family: var(--venom-font-serif);
-    font-size: clamp(1.1rem, 2.2vw, 1.4rem);
-    font-style: italic;
-    color: var(--venom-bone, #F2F0EB);
-    max-width: 42ch;
-  }
-  .v-hero-actions {
-    padding-top: 0.35rem;
+<script>
+  import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+
+  interface DossierField {
+    key: string;
+    value: string;
+    symbol?: string;
   }
 
-  .v-section {
-    scroll-margin-top: calc(var(--nav-bar-h, 72px) + 1rem);
+  interface DossierItem {
+    id: string;
+    code: string;
+    title: string;
+    status: string;
+    temp: boolean;
+    href: string;
+    ctaLabel: string;
+    note: string;
+    aspect: '4/5' | '9/16' | 'none';
+    imageSrc?: string;
+    imageWidth?: number;
+    imageHeight?: number;
+    alt?: string;
+    fields: DossierField[];
   }
-  .v-section--compact {
-    padding-block: clamp(2.5rem, 5vw, 4.5rem);
+
+  interface OsModule {
+    key: string;
+    label: string;
+    sectionHref: string;
+    sectionCta: string;
+    items: DossierItem[];
   }
-  .v-section-head {
+
+  function triggerGlitchPulse(el: HTMLElement | null) {
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.classList.remove('is-glitching');
+    void el.offsetWidth;
+    el.classList.add('is-glitching');
+    window.setTimeout(() => el.classList.remove('is-glitching'), 140);
+  }
+
+  function initOsWorkspace() {
+    const workspace = document.getElementById('os-workspace');
+    const dataEl = document.getElementById('venom-os-modules-data');
+    if (!workspace || !dataEl || workspace.dataset.osWired === '1') return;
+
+    let modules: OsModule[] = [];
+    try {
+      modules = JSON.parse(dataEl.textContent || '[]') as OsModule[];
+    } catch {
+      return;
+    }
+    if (!modules.length) return;
+
+    workspace.dataset.osWired = '1';
+    const scope = createPageScope(workspace);
+    scope.cleanup(() => {
+      delete workspace.dataset.osWired;
+    });
+
+    const tabBtns = Array.from(workspace.querySelectorAll<HTMLButtonElement>('[data-os-tab]'));
+    const dirHeading = workspace.querySelector<HTMLElement>('[data-directory-heading]');
+    const dirAll = workspace.querySelector<HTMLAnchorElement>('[data-directory-all]');
+    const dirList = workspace.querySelector<HTMLUListElement>('[data-directory-list]');
+    const dossierPanel = workspace.querySelector<HTMLElement>('[data-os-dossier]');
+    const mediaWrap = workspace.querySelector<HTMLElement>('[data-dossier-media-wrap]');
+    const imgEl = workspace.querySelector<HTMLImageElement>('[data-dossier-img]');
+    const tempPin = workspace.querySelector<HTMLElement>('[data-dossier-temp-pin]');
+    const tempCaption = workspace.querySelector<HTMLElement>('[data-dossier-temp-caption]');
+    const codeEl = workspace.querySelector<HTMLElement>('[data-dossier-code]');
+    const statusEl = workspace.querySelector<HTMLElement>('[data-dossier-status]');
+    const titleEl = workspace.querySelector<HTMLElement>('[data-dossier-title]');
+    const noteEl = workspace.querySelector<HTMLElement>('[data-dossier-note]');
+    const fieldsEl = workspace.querySelector<HTMLElement>('[data-dossier-fields]');
+    const linkEl = workspace.querySelector<HTMLAnchorElement>('[data-dossier-link]');
+    const ctaEl = workspace.querySelector<HTMLElement>('[data-dossier-cta]');
+
+    let activeModule = modules[0];
+
+    const renderDossier = (item: DossierItem) => {
+      if (codeEl) {
+        codeEl.textContent = item.code;
+        triggerGlitchPulse(codeEl);
+      }
+      if (statusEl) statusEl.textContent = item.status;
+      if (titleEl) titleEl.textContent = item.title;
+      if (noteEl) noteEl.textContent = item.note;
+      if (linkEl) linkEl.href = item.href;
+      if (ctaEl) ctaEl.textContent = item.ctaLabel;
+      if (tempPin) tempPin.hidden = !item.temp;
+      if (tempCaption) tempCaption.hidden = !item.temp;
+
+      if (mediaWrap) {
+        if (item.aspect === 'none' || !item.imageSrc) {
+          mediaWrap.hidden = true;
+        } else {
+          mediaWrap.hidden = false;
+          mediaWrap.classList.toggle('is-vertical', item.aspect === '9/16');
+          if (imgEl) {
+            imgEl.src = item.imageSrc;
+            if (item.imageWidth) imgEl.width = item.imageWidth;
+            if (item.imageHeight) imgEl.height = item.imageHeight;
+            imgEl.alt = item.alt || item.title;
+          }
+        }
+      }
+
+      if (fieldsEl) {
+        fieldsEl.replaceChildren(
+          ...item.fields.map((f) => {
+            const row = document.createElement('div');
+            row.className = 'v-dossier-kv';
+            if (f.symbol) {
+              const sym = document.createElement('span');
+              sym.className = 'v-dossier-sym';
+              sym.textContent = f.symbol;
+              row.appendChild(sym);
+            }
+            const k = document.createElement('span');
+            k.className = 'v-dossier-k';
+            k.textContent = `${f.key}:`;
+            const v = document.createElement('span');
+            v.className = 'v-dossier-v';
+            v.textContent = `"${f.value}";`;
+            row.append(k, v);
+            return row;
+          }),
+        );
+      }
+    };
+
+    const renderDirectory = (mod: OsModule) => {
+      activeModule = mod;
+      if (dirHeading) dirHeading.textContent = mod.label;
+      if (dirAll) {
+        dirAll.href = mod.sectionHref;
+        dirAll.textContent = `${mod.sectionCta} →`;
+      }
+      if (dossierPanel) dossierPanel.setAttribute('aria-labelledby', `os-tab-${mod.key}`);
+      if (!dirList) return;
+
+      const items = mod.items;
+      dirList.replaceChildren(
+        ...items.map((item, idx) => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = idx === 0 ? 'v-dir-row is-active' : 'v-dir-row';
+          btn.dataset.osRow = item.id;
+          btn.dataset.osModule = mod.key;
+          if (idx === 0) btn.setAttribute('aria-current', 'true');
+
+          const c = document.createElement('span');
+          c.className = 'v-dir-code';
+          c.textContent = item.code;
+          const t = document.createElement('span');
+          t.className = 'v-dir-title';
+          t.textContent = item.title;
+          const s = document.createElement('span');
+          s.className = 'v-dir-status';
+          s.textContent = item.status;
+          btn.append(c, t, s);
+
+          if (item.temp) {
+            const tmp = document.createElement('span');
+            tmp.className = 'v-dir-temp';
+            tmp.textContent = '[TEMP]';
+            btn.appendChild(tmp);
+          }
+          li.appendChild(btn);
+          return li;
+        }),
+      );
+
+      if (items[0]) renderDossier(items[0]);
+    };
+
+    tabBtns.forEach((btn) => {
+      scope.on(btn, 'click', () => {
+        const key = btn.dataset.osTab;
+        const found = modules.find((m) => m.key === key);
+        if (!found) return;
+        tabBtns.forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        renderDirectory(found);
+      });
+    });
+
+    if (dirList) {
+      scope.on(dirList, 'click', (event) => {
+        const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-os-row]');
+        if (!target) return;
+        const id = target.dataset.osRow;
+        const found = activeModule.items.find((i) => i.id === id);
+        if (!found) return;
+        dirList.querySelectorAll<HTMLButtonElement>('[data-os-row]').forEach((row) => {
+          const on = row === target;
+          row.classList.toggle('is-active', on);
+          if (on) row.setAttribute('aria-current', 'true');
+          else row.removeAttribute('aria-current');
+        });
+        renderDossier(found);
+      });
+    }
+
+    // Live pointer/touch coordinates + wireframe drift inside ACTIVE FIELD
+    const field = document.getElementById('active-field-viewport');
+    const coordsEl = document.querySelector<HTMLElement>('[data-field-coords]');
+    const wireframe = document.querySelector<SVGElement>('[data-active-wireframe]');
+    if (field) {
+      const updateFieldCoords = (clientX: number, clientY: number) => {
+        const rect = field.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+        if (coordsEl) {
+          coordsEl.textContent = `X:${x.toFixed(2)} Y:${y.toFixed(2)}`;
+        }
+        if (wireframe && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const dx = (x - 0.5) * 14;
+          const dy = (y - 0.5) * 10;
+          wireframe.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        }
+      };
+      scope.on(field, 'pointermove', (e) => {
+        const pe = e as PointerEvent;
+        updateFieldCoords(pe.clientX, pe.clientY);
+      }, { passive: true });
+      scope.on(field, 'pointerdown', (e) => {
+        const pe = e as PointerEvent;
+        updateFieldCoords(pe.clientX, pe.clientY);
+      }, { passive: true });
+    }
+  }
+
+  initOsWorkspace();
+  document.addEventListener('astro:page-load', initOsWorkspace);
+</script>
+
+<style>
+  .v-field-section {
+    padding-block: clamp(1rem, 3vw, 2rem) clamp(2rem, 5vw, 3.5rem);
+  }
+  .v-active-field {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    border-radius: 12px;
+    background-color: var(--venom-carbon, #0E0E0E);
+    background-image:
+      linear-gradient(to right, rgba(242, 240, 235, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242, 240, 235, 0.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+    min-height: min(76dvh, 44rem);
+    padding: clamp(1.1rem, 3vw, 2rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2rem;
+  }
+  .v-wireframe-overlay {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(88%, 620px);
+    height: auto;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.72;
+    transition: transform 240ms ease-out;
+  }
+  .v-reticle {
+    position: absolute;
+    z-index: 2;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+  }
+  .v-reticle--tl { top: 0.65rem; left: 0.65rem; border-top: 1.5px solid var(--venom-hair-red); border-left: 1.5px solid var(--venom-hair-red); }
+  .v-reticle--tr { top: 0.65rem; right: 0.65rem; border-top: 1.5px solid var(--venom-hair-red); border-right: 1.5px solid var(--venom-hair-red); }
+  .v-reticle--bl { bottom: 0.65rem; left: 0.65rem; border-bottom: 1.5px solid rgba(242, 240, 235, 0.35); border-left: 1.5px solid rgba(242, 240, 235, 0.35); }
+  .v-reticle--br { bottom: 0.65rem; right: 0.65rem; border-bottom: 1.5px solid rgba(242, 240, 235, 0.35); border-right: 1.5px solid rgba(242, 240, 235, 0.35); }
+
+  .v-field-chrome-top,
+  .v-field-center,
+  .v-field-lockup {
+    position: relative;
+    z-index: 2;
+  }
+  .v-field-chrome-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem 1rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+  }
+  .v-field-tags,
+  .v-field-right {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.75rem;
+    align-items: center;
+  }
+  .v-field-code {
+    color: var(--venom-bone);
+  }
+  .v-field-sep {
+    color: var(--venom-hair-red);
+  }
+  .v-field-fig,
+  .v-field-study {
+    color: var(--venom-muted-silver);
+  }
+  .v-field-status {
+    color: var(--venom-sci-green-ink, #829684);
+  }
+
+  .v-field-center {
+    padding-block: clamp(1rem, 4vw, 2.5rem);
+  }
+  .v-field-h1 {
+    margin: 0;
+    max-width: 19ch;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18em;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(2.1rem, 5.8vw, 4.3rem);
+    line-height: 1.04;
+    letter-spacing: -0.015em;
+    color: var(--venom-bone);
+  }
+  .v-field-h1-sub {
+    color: var(--venom-muted-silver);
+    font-size: 0.72em;
+    font-style: italic;
+    margin-top: 0.16em;
+  }
+
+  .v-field-lockup {
+    padding-top: 1rem;
+    border-top: 1px solid rgba(242, 240, 235, 0.12);
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 1.25rem;
-    margin-bottom: clamp(1.75rem, 3.5vw, 2.75rem);
   }
-  .v-section-head-main {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-  }
-  .v-section-title {
-    margin: 0;
-    font-family: var(--venom-font-serif);
-    font-weight: 500;
-    font-size: clamp(1.85rem, 4vw, 2.9rem);
-    line-height: 1.08;
-    color: var(--venom-bone, #F2F0EB);
-  }
-  .v-section-lede {
-    margin: 0;
-    max-width: 52ch;
-    color: var(--venom-muted-silver, #9A9AA0);
-    font-size: 0.96rem;
-  }
-
-  .v-spotlight {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: clamp(1.5rem, 3.5vw, 3rem);
-    align-items: center;
-  }
-  @media (min-width: 768px) {
-    .v-spotlight {
-      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    }
-  }
-  .v-spotlight-meta {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1.15rem;
-  }
-  .v-spotlight-badges {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.75rem;
-  }
-  .v-spotlight-title {
-    margin: 0;
-    font-family: var(--venom-font-serif);
-    font-weight: 500;
-    font-size: clamp(1.6rem, 3.2vw, 2.4rem);
-    line-height: 1.12;
-    color: var(--venom-bone, #F2F0EB);
-  }
-  .v-spotlight-copy {
-    margin: 0;
-    max-width: 48ch;
-    color: var(--venom-muted-silver, #9A9AA0);
-    font-size: 0.98rem;
-  }
-  .v-spotlight-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.85rem;
-    padding-top: 0.35rem;
-  }
-
-  .v-theory-strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.5rem;
-  }
-  .v-theory-strip-body {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.6rem;
-  }
-  .v-theory-strip-title {
-    margin: 0;
-    font-family: var(--venom-font-serif);
-    font-weight: 500;
-    font-size: clamp(1.5rem, 3vw, 2.1rem);
-    color: var(--venom-bone, #F2F0EB);
-  }
-  .v-theory-strip-copy {
+  .v-lockup-title {
     margin: 0;
     font-family: var(--venom-font-mono);
     font-size: 0.85rem;
-    color: var(--venom-muted-silver, #9A9AA0);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.22em;
+    color: var(--venom-bone);
+  }
+  .v-lockup-motto {
+    margin: 0.3rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.05rem, 2vw, 1.3rem);
+    color: var(--venom-bone);
+  }
+  .v-lockup-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+  @media (min-width: 860px) {
+    .v-lockup-meta {
+      align-items: flex-end;
+    }
+  }
+  .v-lockup-telemetry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.55rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-muted-silver);
+  }
+  .v-lockup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .v-motion-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 1rem;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 240, 235, 0.2);
+    background: rgba(14, 14, 18, 0.78);
+    color: var(--venom-muted-silver);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .v-motion-btn:hover,
+  .v-motion-btn:focus-visible {
+    color: var(--venom-bone);
+    border-color: var(--venom-bone);
   }
 
-  /* Ambient liquid fallback drift & motion-toggle integration */
-  :global(#hero-liquid .v-liquid-fallback) {
-    transform-origin: center;
-    animation: v-liquid-drift 16s ease-in-out infinite alternate;
+  /* ── Screen 2: Modular OS Directory ── */
+  .v-os-workspace {
+    padding-block: clamp(1.5rem, 4vw, 3rem) clamp(3rem, 6vw, 5rem);
+    scroll-margin-top: 8rem;
   }
-  :global(#hero-liquid[data-paused="true"] .v-liquid-fallback),
-  :global(html[data-venom-motion="paused"] #hero-liquid .v-liquid-fallback) {
-    animation-play-state: paused;
+  .v-workspace-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
   }
-  :global(#hero-liquid[data-paused="true"] .v-liquid-canvas) {
-    opacity: 0.35;
+  .v-workspace-kicker {
+    margin: 0 0 0.45rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-sci-green-ink, #829684);
   }
-  @keyframes v-liquid-drift {
-    0% {
-      transform: scale(1) translate3d(0, 0, 0);
+  .v-workspace-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.8rem, 3.8vw, 2.7rem);
+    font-weight: 500;
+    line-height: 1.08;
+    color: var(--venom-bone);
+  }
+  .v-workspace-quicklinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .v-quicklink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 240, 235, 0.18);
+    background: rgba(28, 28, 34, 0.55);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-decoration: none;
+    color: var(--venom-bone);
+  }
+  .v-quicklink:hover,
+  .v-quicklink:focus-visible {
+    border-color: var(--venom-hair-red);
+  }
+
+  .v-module-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .v-module-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    background: rgba(18, 18, 24, 0.72);
+    color: var(--venom-muted-silver);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-module-tab.is-active {
+    color: var(--venom-bone);
+    border-color: rgba(193, 18, 31, 0.65);
+    background: rgba(74, 14, 18, 0.34);
+  }
+  .v-module-count {
+    color: rgba(242, 240, 235, 0.5);
+  }
+  .v-module-tab.is-active .v-module-count {
+    color: var(--venom-hair-red);
+  }
+
+  .v-workspace-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+  @media (min-width: 900px) {
+    .v-workspace-grid {
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      align-items: start;
     }
-    100% {
-      transform: scale(1.06) translate3d(-1.5%, 1.5%, 0);
+  }
+
+  .v-directory-pane,
+  .v-dossier-pane {
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    border-radius: 12px;
+    background: rgba(14, 14, 18, 0.9);
+    overflow: hidden;
+  }
+  .v-pane-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+    background: rgba(28, 28, 34, 0.52);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-muted-silver);
+  }
+  .v-pane-all {
+    color: var(--venom-bone);
+    text-decoration: none;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .v-pane-all:hover,
+  .v-pane-all:focus-visible {
+    color: var(--venom-hair-red);
+  }
+
+  .v-directory-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .v-directory-list :global(li + li) {
+    border-top: 1px solid rgba(242, 240, 235, 0.08);
+  }
+  :global(.v-dir-row) {
+    width: 100%;
+    min-height: 52px;
+    padding: 0.7rem 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--venom-bone);
+    font-family: var(--venom-font-mono);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+  }
+  :global(.v-dir-row:hover),
+  :global(.v-dir-row:focus-visible) {
+    background: rgba(28, 28, 34, 0.6);
+  }
+  :global(.v-dir-row.is-active) {
+    background: rgba(74, 14, 18, 0.28);
+    box-shadow: inset 3px 0 0 var(--venom-hair-red);
+  }
+  :global(.v-dir-code) {
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    color: var(--venom-bone);
+    min-width: 7.5rem;
+  }
+  :global(.v-dir-title) {
+    font-family: var(--venom-font-serif);
+    font-size: 1.15rem;
+    color: var(--venom-bone);
+    flex: 1;
+    min-width: 8rem;
+  }
+  :global(.v-dir-status) {
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--venom-muted-silver);
+  }
+  :global(.v-dir-temp) {
+    font-size: 0.64rem;
+    color: var(--venom-aged-paper);
+  }
+
+  .v-dossier-inner {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    padding: 1.15rem;
+  }
+  @media (min-width: 560px) {
+    .v-dossier-inner {
+      grid-template-columns: minmax(0, 0.78fr) minmax(0, 1fr);
+      align-items: start;
     }
+  }
+  .v-dossier-media {
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(242, 240, 235, 0.14);
+    background: var(--venom-carbon);
+    aspect-ratio: 4 / 5;
+  }
+  .v-dossier-media.is-vertical {
+    aspect-ratio: 9 / 16;
+    max-height: 360px;
+    margin-inline: auto;
+  }
+  .v-dossier-media[hidden] {
+    display: none;
+  }
+  .v-dossier-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .v-dossier-temp-pin {
+    position: absolute;
+    top: 0.6rem;
+    left: 0.6rem;
+    z-index: 2;
+  }
+  .v-dossier-temp-pin[hidden],
+  .v-dossier-temp-caption[hidden] {
+    display: none;
+  }
+  .v-dossier-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .v-dossier-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.45rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .v-dossier-code {
+    color: var(--venom-hair-red);
+  }
+  .v-dossier-status {
+    color: var(--venom-muted-silver);
+  }
+  .v-dossier-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 500;
+    line-height: 1.12;
+  }
+  .v-dossier-note {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--venom-muted-silver);
+  }
+  .v-dossier-codeblock {
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid rgba(95, 113, 97, 0.36);
+    background: #0E0E0E;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    line-height: 1.6;
+    display: grid;
+    gap: 0.18rem;
+  }
+  :global(.v-dossier-kv) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  :global(.v-dossier-sym) {
+    color: var(--venom-hair-red);
+  }
+  :global(.v-dossier-k) {
+    color: var(--venom-bone);
+  }
+  :global(.v-dossier-v) {
+    color: var(--venom-aged-paper);
+  }
+  .v-dossier-temp-caption {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    color: var(--venom-muted-silver);
+  }
+  .v-dossier-actions {
+    padding-top: 0.35rem;
+  }
+  .v-dossier-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    padding: 0.55rem 1.15rem;
+    border-radius: 999px;
+    border: 1px solid rgba(193, 18, 31, 0.75);
+    background: rgba(74, 14, 18, 0.45);
+    color: var(--venom-bone);
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .v-dossier-open:hover,
+  .v-dossier-open:focus-visible {
+    border-color: var(--venom-bone);
   }
   @media (prefers-reduced-motion: reduce) {
-    :global(#hero-liquid .v-liquid-fallback) {
-      animation: none !important;
-      transform: none !important;
+    .v-wireframe-overlay,
+    .v-module-tab,
+    :global(.v-dir-row) {
+      transition: none;
     }
   }
 </style>

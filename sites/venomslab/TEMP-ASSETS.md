@@ -1,22 +1,22 @@
 # VENOMSLAB — Temporary Placeholder Artworks & Swap Guide
 
-All 9 artworks currently shown on the VENOMSLAB preview site are **temporary abstract liquid placeholders** generated specifically for this preview. Every placeholder carries the visible on-site label **`TEMP — PLACEHOLDER ART`** and the caption **"Temporary placeholder — replace with Venom's work."**
+All 9 artworks currently shown on the VENOMSLAB preview site are **temporary dark editorial/scientific placeholders** (glossy obsidian/oxblood fluid studies, monochrome silver procedural contour plates, clinical `FORM STUDY` wireframe grids, and muted charcoal/aged-paper notebook studies — zero neon, zero cyan, zero faces, zero stock photos). Every placeholder carries the visible on-site label **`TEMP — PLACEHOLDER ART`** and the caption **"Temporary placeholder — replace with Venom's work."**
 
 ---
 
 ## Inventory of Temporary Files (`sites/venomslab/src/assets/temp/`)
 
-| Filename | Dimensions | Aspect | Used For | Content Entry ID(s) |
+| Filename | Dimensions | Aspect | Visual Plate Style | Entry ID(s) |
 | --- | --- | --- | --- | --- |
-| `temp-specimen-01.jpg` | 1080×1350 | 4:5 portrait | Experiment 01 / Specimen 01 | `exp-001`, `spec-001` |
-| `temp-specimen-02.jpg` | 1080×1350 | 4:5 portrait | Experiment 02 / Specimen 02 | `exp-002`, `spec-002` |
-| `temp-specimen-03.jpg` | 1080×1350 | 4:5 portrait | Experiment 03 / Specimen 03 | `exp-003`, `spec-003` |
-| `temp-specimen-04.jpg` | 1080×1350 | 4:5 portrait | Experiment 04 / Specimen 04 | `exp-004`, `spec-004` |
-| `temp-specimen-05.jpg` | 1080×1350 | 4:5 portrait | Experiment 05 / Specimen 05 | `exp-005`, `spec-005` |
-| `temp-specimen-06.jpg` | 1080×1350 | 4:5 portrait | Experiment 06 / Specimen 06 | `exp-006`, `spec-006` |
-| `temp-observation-01.jpg` | 1080×1920 | 9:16 vertical | Observation 01 (Lab Note 001) | `lab-note-001` |
-| `temp-observation-02.jpg` | 1080×1920 | 9:16 vertical | Observation 02 (Lab Note 002) | `lab-note-002` |
-| `temp-observation-03.jpg` | 1080×1920 | 9:16 vertical | Observation 03 (Lab Note 003) | `lab-note-003` |
+| `temp-specimen-01.jpg` | 1080×1350 | 4:5 portrait | Glossy obsidian & deep oxblood liquid study | `exp-001`, `spec-001` |
+| `temp-specimen-02.jpg` | 1080×1350 | 4:5 portrait | Monochrome silver procedural contour lines | `exp-002`, `spec-002` |
+| `temp-specimen-03.jpg` | 1080×1350 | 4:5 portrait | Clinical `FORM STUDY` geometric wireframe & grid | `exp-003`, `spec-003` |
+| `temp-specimen-04.jpg` | 1080×1350 | 4:5 portrait | Deep plum & oxblood glossy fluid surface | `exp-004`, `spec-004` |
+| `temp-specimen-05.jpg` | 1080×1350 | 4:5 portrait | Monochrome scientific contours + crimson reticles | `exp-005`, `spec-005` |
+| `temp-specimen-06.jpg` | 1080×1350 | 4:5 portrait | Obsidian liquid fold study II | `exp-006`, `spec-006` |
+| `temp-observation-01.jpg` | 1080×1920 | 9:16 vertical | Vertical clinical wireframe & coordinate grid | `lab-note-001` |
+| `temp-observation-02.jpg` | 1080×1920 | 9:16 vertical | Muted charcoal & aged-paper notebook study grid | `lab-note-002` |
+| `temp-observation-03.jpg` | 1080×1920 | 9:16 vertical | Vertical obsidian & oxblood fluid study | `lab-note-003` |
 
 ---
 

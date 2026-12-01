@@ -2,7 +2,7 @@ import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
 
 const VERT_SRC = `attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.,1.);}`;
 
-// Viscous obsidian (#0B0B10), deep-red (#8E111E), hair-red (#C1121F), plum (#5C1A2E)
+// Viscous obsidian (#0B0B10), plum (#5C1A2E), oxblood (#4A0E12), deep-red (#8E111E), bone-silver gloss
 const FRAG_SRC = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -21,18 +21,18 @@ float m=max(min(u_res.x,u_res.y),1.);
 vec2 uv=(gl_FragCoord.xy-.5*u_res)/m,ptr=(u_pointer-.5)*(u_res/m);
 ptr.y=-ptr.y;
 vec2 d=uv-ptr;
-uv+=d*(.14*u_interact*exp(-dot(d,d)*3.1));
+uv+=d*(.18*u_interact*exp(-dot(d,d)*2.8));
 float t=u_time,h=field(uv,t),hx=field(uv+vec2(.012,0.),t),hy=field(uv+vec2(0.,.012),t);
-vec3 N=normalize(vec3((h-hx)*6.5,(h-hy)*6.5,.42));
-vec3 ob=vec3(.0431,.0431,.0627),pl=vec3(.3608,.102,.1804),dr=vec3(.5569,.0667,.1176),hr=vec3(.7569,.0706,.1216);
-float band=smoothstep(-.65,.65,h),rib=smoothstep(.2,.86,abs(sin(h*3.1+uv.y*.85-t*.22))),cr=smoothstep(.58,.96,h+.22*rib);
-vec3 col=mix(ob,pl,smoothstep(.08,.55,band)*.9);
-col=mix(col,dr,smoothstep(.32,.88,rib)*.82);
-col=mix(col,hr,cr*.72);
-vec3 L=normalize(vec3(.38+(u_pointer.x-.5)*.24*u_interact,.56-(u_pointer.y-.5)*.24*u_interact,.82));
+vec3 N=normalize(vec3((h-hx)*6.5,(h-hy)*6.5,.44));
+vec3 ob=vec3(.0431,.0431,.0627),ox=vec3(.2902,.0549,.0706),pl=vec3(.3608,.102,.1804),dr=vec3(.5569,.0667,.1176);
+float band=smoothstep(-.65,.65,h),rib=smoothstep(.25,.88,abs(sin(h*3.1+uv.y*.85-t*.22))),cr=smoothstep(.64,.97,h+.2*rib);
+vec3 col=mix(ob,ox,smoothstep(.08,.56,band)*.88);
+col=mix(col,pl,smoothstep(.28,.82,rib)*.55);
+col=mix(col,dr,cr*.62);
+vec3 L=normalize(vec3(.38+(u_pointer.x-.5)*.26*u_interact,.56-(u_pointer.y-.5)*.26*u_interact,.82));
 float ndh=max(dot(N,normalize(L+vec3(0.,0.,1.))),0.);
-col+=hr*pow(ndh,10.)*.26+vec3(.95,.88,.9)*pow(ndh,46.)*.38+pl*pow(1.-max(N.z,0.),2.8)*.34;
-col=mix(ob,col,.35+.65*smoothstep(1.35,.25,length(uv*vec2(.78,.95))));
+col+=dr*pow(ndh,12.)*.16+vec3(.78,.74,.72)*pow(ndh,42.)*.28+ox*pow(1.-max(N.z,0.),2.8)*.32;
+col=mix(ob,col,.28+.64*smoothstep(1.32,.22,length(uv*vec2(.78,.95))));
 gl_FragColor=vec4(col,1.);
 }`;
 

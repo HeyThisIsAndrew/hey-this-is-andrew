@@ -1,0 +1,316 @@
+---
+export interface OsTab {
+  code: string;
+  label: string;
+  subLabel?: string;
+  href: string;
+}
+
+interface Props {
+  homeHref: string;
+  terminalHref: string;
+  tabs: OsTab[];
+  statusText?: string;
+}
+
+const {
+  homeHref,
+  terminalHref,
+  tabs,
+  statusText = 'ONLINE',
+} = Astro.props;
+
+const normalize = (p: string) => p.replace(/\/$/, '') || '/';
+const currentPath = normalize(Astro.url.pathname);
+const homePath = normalize(homeHref);
+
+const isTabActive = (href: string) => {
+  const target = normalize(href);
+  if (target === homePath) return currentPath === homePath;
+  return currentPath === target || currentPath.startsWith(`${target}/`);
+};
+
+const isTerminalPage = currentPath === normalize(terminalHref);
+---
+
+<header class="v-os-header" id="site-header" data-home-path={homePath}>
+  <div class="v-os-bar">
+    <div class="v-container v-os-bar-inner">
+      <a href={homeHref} class="v-os-identity" aria-label="VENOM_SYSTEM home">
+        <span class="v-os-glyph" aria-hidden="true">[ ]</span>
+        <span class="v-os-title-stack">
+          <span class="v-os-name">VENOM_SYSTEM</span>
+          <span class="v-os-sub">INDEPENDENT EXPERIMENTAL ARCHIVE</span>
+        </span>
+      </a>
+
+      <div class="v-os-controls">
+        <span class="v-os-online" aria-label={`System status: ${statusText}`}>
+          <span class="v-os-online-dot" aria-hidden="true">●</span>
+          <span>{statusText}</span>
+        </span>
+
+        {isTerminalPage ? (
+          <a href="#venom-term-input" class="v-os-term-btn is-active" aria-current="page">
+            <span aria-hidden="true">&gt;_</span>
+            <span>TERMINAL</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            class="v-os-term-btn"
+            id="os-terminal-trigger"
+            data-open-terminal-drawer
+            aria-haspopup="dialog"
+            aria-controls="venom-os-drawer"
+          >
+            <span aria-hidden="true">&gt;_</span>
+            <span>TERMINAL</span>
+          </button>
+        )}
+      </div>
+    </div>
+  </div>
+
+  <nav class="v-os-nav" aria-label="VENOM_SYSTEM primary navigation">
+    <div class="v-container">
+      <ul class="v-os-tabs">
+        {tabs.map((tab) => {
+          const active = isTabActive(tab.href);
+          return (
+            <li class="v-os-tab-item">
+              <a
+                href={tab.href}
+                class:list={['v-os-tab', { 'is-active': active }]}
+                aria-current={active ? 'page' : undefined}
+              >
+                <span class="v-os-tab-main">
+                  <span class="v-os-tab-code">{tab.code}</span>
+                  <span class="v-os-tab-sep" aria-hidden="true">/</span>
+                  <span class="v-os-tab-label">{tab.label}</span>
+                </span>
+                {tab.subLabel && <span class="v-os-tab-sub">{tab.subLabel}</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  </nav>
+</header>
+
+<style>
+  .v-os-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(11, 11, 16, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+  }
+  .v-os-bar {
+    border-bottom: 1px solid rgba(242, 240, 235, 0.08);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .v-os-bar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.45rem;
+  }
+  .v-os-identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    text-decoration: none;
+    color: var(--venom-bone, #F2F0EB);
+    min-width: 0;
+  }
+  .v-os-glyph {
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    letter-spacing: -0.05em;
+    color: var(--venom-hair-red, #C1121F);
+    flex-shrink: 0;
+  }
+  .v-os-title-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+  .v-os-name {
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    color: var(--venom-bone, #F2F0EB);
+  }
+  .v-os-sub {
+    font-family: var(--venom-font-mono);
+    font-size: 0.56rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-muted-silver, #9A9AA0);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (max-width: 440px) {
+    .v-os-sub {
+      display: none;
+    }
+  }
+  .v-os-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-shrink: 0;
+  }
+  .v-os-online {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-sci-green-ink, #829684);
+  }
+  .v-os-online-dot {
+    color: var(--venom-sci-green, #5F7161);
+    font-size: 0.6rem;
+  }
+  .v-os-term-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 0.85rem;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 240, 235, 0.2);
+    background: rgba(28, 28, 34, 0.72);
+    color: var(--venom-bone, #F2F0EB);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-os-term-btn.is-active,
+  .v-os-term-btn:focus-visible {
+    border-color: var(--venom-hair-red, #C1121F);
+    background: rgba(74, 14, 18, 0.45);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-os-term-btn:hover {
+      border-color: var(--venom-hair-red, #C1121F);
+      background: rgba(74, 14, 18, 0.45);
+    }
+  }
+
+  .v-os-nav {
+    background: rgba(14, 14, 18, 0.85);
+  }
+  .v-os-tabs {
+    list-style: none;
+    margin: 0;
+    padding: 0.35rem 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    align-items: stretch;
+  }
+  .v-os-tab-item {
+    display: flex;
+  }
+  .v-os-tab {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.08rem;
+    min-height: 44px;
+    padding: 0.35rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    text-decoration: none;
+    color: var(--venom-muted-silver, #9A9AA0);
+    font-family: var(--venom-font-mono);
+    transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-os-tab-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.67rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .v-os-tab-code {
+    color: rgba(242, 240, 235, 0.5);
+  }
+  .v-os-tab-sep {
+    color: rgba(193, 18, 31, 0.65);
+  }
+  .v-os-tab-sub {
+    font-size: 0.54rem;
+    letter-spacing: 0.12em;
+    color: rgba(154, 154, 160, 0.65);
+    text-transform: uppercase;
+    line-height: 1;
+  }
+  .v-os-tab:focus-visible {
+    color: var(--venom-bone, #F2F0EB);
+    border-color: rgba(242, 240, 235, 0.3);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-os-tab:hover {
+      color: var(--venom-bone, #F2F0EB);
+      background: rgba(28, 28, 34, 0.55);
+    }
+  }
+  .v-os-tab.is-active {
+    color: var(--venom-bone, #F2F0EB);
+    border-color: rgba(193, 18, 31, 0.45);
+    background: rgba(74, 14, 18, 0.26);
+  }
+  .v-os-tab.is-active .v-os-tab-code {
+    color: var(--venom-hair-red, #C1121F);
+  }
+  .v-os-tab.is-active::after {
+    content: '';
+    position: absolute;
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.18rem;
+    height: 1.5px;
+    background: var(--venom-hair-red, #C1121F);
+  }
+  @media (min-width: 960px) {
+    .v-os-tabs {
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .v-os-tab {
+      padding: 0.4rem 0.85rem;
+    }
+    .v-os-tab-main {
+      font-size: 0.7rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .v-os-header {
+      border-bottom: 1px solid CanvasText;
+      backdrop-filter: none;
+    }
+    .v-os-tab.is-active {
+      border: 1px solid Highlight;
+    }
+  }
+</style>

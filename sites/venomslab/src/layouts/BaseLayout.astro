@@ -4,11 +4,13 @@ import '@andrew/tokens/themes/venomslab.css';
 import '@andrew/ui/venomslab/venomslab.css';
 import '../styles/theme.css';
 import '../styles/global.css';
-import Nav from '@andrew/ui/Nav.astro';
 import ChromeMeta from '@andrew/ui/ChromeMeta.astro';
 import RouteTransitions from '@andrew/ui/RouteTransitions.astro';
+import OsHeader from '@andrew/ui/venomslab/OsHeader.astro';
+import OsTerminalDrawer from '@andrew/ui/venomslab/OsTerminalDrawer.astro';
 import LabFooter from '@andrew/ui/venomslab/LabFooter.astro';
-import { SITE, NAV_LINKS, VENOM_SOCIALS, homeUrl, url } from '../data/site';
+import { OS_NAV_TABS, QUICK_SEARCH_TERMS, SITE, VENOM_SOCIALS, homeUrl, url } from '../data/site';
+import { getTerminalPayload } from '../data/content';
 
 interface Props {
   title: string;
@@ -18,6 +20,8 @@ interface Props {
 const { title, description = SITE.description } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const terminalHref = url('/terminal/');
+const { payload: terminalPayload, commandButtons } = getTerminalPayload();
 const routes = [
   homeUrl,
   url('/experiments/'),
@@ -25,7 +29,7 @@ const routes = [
   url('/research-log/'),
   url('/specimens/'),
   url('/observations/'),
-  url('/terminal/'),
+  terminalHref,
 ];
 ---
 
@@ -63,19 +67,29 @@ const routes = [
   </head>
   <body>
     <a class="v-skip-link" href="#main-content">Skip to main content</a>
-    <Nav
-      brand={{ title: SITE.name }}
+    <OsHeader
       homeHref={homeUrl}
-      homeLabel="VENOMSLAB home"
-      links={NAV_LINKS}
-      labels={{ menu: 'Menu', close: 'Close', sections: 'Primary navigation', sectionsMenu: 'Mobile navigation' }}
+      terminalHref={terminalHref}
+      tabs={OS_NAV_TABS}
+      statusText="ONLINE"
     />
     <main id="main-content" tabindex="-1">
       <slot />
     </main>
-    <LabFooter homeHref={homeUrl} socials={VENOM_SOCIALS} terminalHref={url('/terminal/')} />
+    <LabFooter homeHref={homeUrl} socials={VENOM_SOCIALS} terminalHref={terminalHref} />
+    <OsTerminalDrawer
+      terminalHref={terminalHref}
+      commandButtons={commandButtons}
+      quickSearchTerms={QUICK_SEARCH_TERMS}
+    />
+    <script
+      type="application/json"
+      id="venom-terminal-data"
+      set:html={JSON.stringify(terminalPayload).replace(/</g, '\\u003c')}
+    ></script>
     <script>
       import '../scripts/venom-motion.ts';
+      import '../scripts/venom-terminal.ts';
     </script>
   </body>
 </html>

@@ -4,7 +4,7 @@ interface Props {
   targetId?: string;
 }
 
-const { enabled, targetId = 'current-experiment' } = Astro.props;
+const { enabled, targetId = 'os-workspace' } = Astro.props;
 ---
 
 {enabled && (
@@ -18,13 +18,18 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
   >
     <div class="v-door-panel v-door-panel--left" aria-hidden="true"></div>
     <div class="v-door-panel v-door-panel--right" aria-hidden="true"></div>
+    <span class="v-door-reticle v-door-reticle--tl" aria-hidden="true"></span>
+    <span class="v-door-reticle v-door-reticle--tr" aria-hidden="true"></span>
+    <span class="v-door-reticle v-door-reticle--bl" aria-hidden="true"></span>
+    <span class="v-door-reticle v-door-reticle--br" aria-hidden="true"></span>
+
     <div class="v-door-core">
       <div class="v-door-log">
         <p style="--line-delay: 0ms">VENOM_SYSTEM</p>
-        <p style="--line-delay: 45ms">INITIALIZING ENVIRONMENT…</p>
-        <p style="--line-delay: 90ms">ESTABLISHING CONNECTION…</p>
-        <p style="--line-delay: 135ms">LOADING EXPERIMENTAL ARCHIVE…</p>
-        <p class="v-door-granted" style="--line-delay: 185ms">ACCESS GRANTED.</p>
+        <p style="--line-delay: 220ms">INITIALIZING ENVIRONMENT…</p>
+        <p style="--line-delay: 440ms">ESTABLISHING CONNECTION…</p>
+        <p style="--line-delay: 680ms">LOADING EXPERIMENTAL ARCHIVE…</p>
+        <p class="v-door-granted" style="--line-delay: 940ms">ACCESS GRANTED.</p>
       </div>
       <div class="v-door-identity">
         <p class="v-door-brand">VENOM'S LAB</p>
@@ -35,7 +40,7 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
           <span>RESEARCH STATUS: ONGOING</span>
         </p>
         <p class="v-door-motto"><em>An ongoing study of the impossible.</em></p>
-        <button type="button" class="v-door-enter" id="venom-door-enter">[ ENTER THE LAB ]</button>
+        <button type="button" class="v-door-enter" id="venom-door-enter">[ SKIP / ENTER ]</button>
       </div>
     </div>
   </div>
@@ -90,6 +95,7 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     let autoTimer = 0;
     let finishTimer = 0;
     let dismissed = false;
+    let openedAt = 0;
 
     const clearTimers = () => {
       window.clearTimeout(autoTimer);
@@ -129,13 +135,14 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       markSeen();
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       el.classList.add('is-parting');
-      finishTimer = scope.timeout(finish, reduced ? 40 : 330);
+      finishTimer = scope.timeout(finish, reduced ? 40 : 350);
     };
 
     const play = (forced: boolean) => {
       if (el.dataset.doorPlaying === '1') return;
       clearTimers();
       dismissed = false;
+      openedAt = performance.now();
       el.dataset.doorPlaying = '1';
       if (forced) {
         try {
@@ -146,8 +153,9 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       el.classList.remove('is-parting');
       el.hidden = false;
       restartCoreAnimations();
-      const durationMs = forced ? 900 : 520;
-      autoTimer = scope.timeout(dismiss, durationMs);
+      // Calm, museum-grade ~1.8s progressive reveal + 350ms parting (~2.15s total),
+      // instantly skippable on first tap, click, Escape, or scroll.
+      autoTimer = scope.timeout(dismiss, 1800);
     };
 
     const checkUrlForce = () => {
@@ -182,13 +190,13 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       if (event.key === 'Escape' && el.dataset.doorPlaying === '1') dismiss();
     });
     scope.on(window, 'wheel', () => {
-      if (el.dataset.doorPlaying === '1') dismiss();
+      if (el.dataset.doorPlaying === '1' && performance.now() - openedAt > 250) dismiss();
     }, { passive: true });
     scope.on(window, 'touchmove', () => {
-      if (el.dataset.doorPlaying === '1') dismiss();
+      if (el.dataset.doorPlaying === '1' && performance.now() - openedAt > 250) dismiss();
     }, { passive: true });
     scope.on(window, 'scroll', () => {
-      if (el.dataset.doorPlaying === '1') dismiss();
+      if (el.dataset.doorPlaying === '1' && performance.now() - openedAt > 250) dismiss();
     }, { passive: true });
 
     scope.on(window, 'venom:replay-intro', () => {
@@ -197,7 +205,6 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
       play(true);
     });
 
-    // Determine initial playback on load/navigation
     const forced = el.dataset.forceIntro === '1' || checkUrlForce();
     let seen = false;
     try {
@@ -243,46 +250,30 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     width: 50%;
     z-index: 1;
     will-change: transform;
-    transition: transform 330ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
     backface-visibility: hidden;
+    background-image:
+      linear-gradient(to right, rgba(242, 240, 235, 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242, 240, 235, 0.028) 1px, transparent 1px);
+    background-size: 32px 32px;
   }
   .v-door-panel--left {
     left: 0;
-    background:
-      radial-gradient(120% 70% at 100% 35%, rgba(193, 18, 31, 0.28), transparent 62%),
-      radial-gradient(90% 80% at 85% 75%, rgba(74, 14, 18, 0.45), transparent 70%),
-      linear-gradient(115deg, #0b0b10 0%, #141016 58%, #220b10 100%);
-    box-shadow: inset -1px 0 0 rgba(193, 18, 31, 0.72), inset -16px 0 40px rgba(142, 17, 30, 0.24);
+    background-color: #0B0B10;
+    background-image:
+      linear-gradient(to right, rgba(242, 240, 235, 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242, 240, 235, 0.028) 1px, transparent 1px),
+      radial-gradient(110% 70% at 100% 45%, rgba(74, 14, 18, 0.42), transparent 64%);
+    box-shadow: inset -1px 0 0 rgba(193, 18, 31, 0.55);
   }
   .v-door-panel--right {
     right: 0;
-    background:
-      radial-gradient(120% 70% at 0% 35%, rgba(193, 18, 31, 0.28), transparent 62%),
-      radial-gradient(90% 80% at 15% 75%, rgba(74, 14, 18, 0.45), transparent 70%),
-      linear-gradient(245deg, #0b0b10 0%, #141016 58%, #220b10 100%);
-    box-shadow: inset 1px 0 0 rgba(193, 18, 31, 0.72), inset 16px 0 40px rgba(142, 17, 30, 0.24);
-  }
-  .v-door-panel--left::after,
-  .v-door-panel--right::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: linear-gradient(
-      to bottom,
-      transparent 0%,
-      rgba(193, 18, 31, 0.35) 18%,
-      rgba(193, 18, 31, 0.95) 50%,
-      rgba(193, 18, 31, 0.35) 82%,
-      transparent 100%
-    );
-  }
-  .v-door-panel--left::after {
-    right: 0;
-  }
-  .v-door-panel--right::after {
-    left: 0;
+    background-color: #0B0B10;
+    background-image:
+      linear-gradient(to right, rgba(242, 240, 235, 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242, 240, 235, 0.028) 1px, transparent 1px),
+      radial-gradient(110% 70% at 0% 45%, rgba(74, 14, 18, 0.42), transparent 64%);
+    box-shadow: inset 1px 0 0 rgba(193, 18, 31, 0.55);
   }
   .v-door-intro.is-parting .v-door-panel--left {
     transform: translate3d(-100%, 0, 0);
@@ -290,14 +281,26 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
   .v-door-intro.is-parting .v-door-panel--right {
     transform: translate3d(100%, 0, 0);
   }
+  .v-door-reticle {
+    position: absolute;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+  }
+  .v-door-reticle--tl { top: 1rem; left: 1rem; border-top: 1.5px solid rgba(193, 18, 31, 0.7); border-left: 1.5px solid rgba(193, 18, 31, 0.7); }
+  .v-door-reticle--tr { top: 1rem; right: 1rem; border-top: 1.5px solid rgba(193, 18, 31, 0.7); border-right: 1.5px solid rgba(193, 18, 31, 0.7); }
+  .v-door-reticle--bl { bottom: 1rem; left: 1rem; border-bottom: 1.5px solid rgba(242, 240, 235, 0.3); border-left: 1.5px solid rgba(242, 240, 235, 0.3); }
+  .v-door-reticle--br { bottom: 1rem; right: 1rem; border-bottom: 1.5px solid rgba(242, 240, 235, 0.3); border-right: 1.5px solid rgba(242, 240, 235, 0.3); }
+
   .v-door-core {
     position: relative;
-    z-index: 2;
+    z-index: 3;
     max-width: 34rem;
     width: 100%;
     text-align: center;
     font-family: var(--venom-font-mono);
-    transition: opacity 200ms ease, transform 220ms ease;
+    transition: opacity 220ms ease, transform 220ms ease;
     will-change: opacity, transform;
   }
   .v-door-intro.is-parting .v-door-core {
@@ -305,14 +308,14 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     transform: translate3d(0, -8px, 0) scale(0.985);
   }
   .v-door-log p {
-    margin: 0.2rem 0;
-    font-size: 0.72rem;
+    margin: 0.24rem 0;
+    font-size: 0.74rem;
     letter-spacing: 0.14em;
     color: var(--venom-muted-silver, #9A9AA0);
     opacity: 0;
   }
   .v-door-intro.is-animating .v-door-log p {
-    animation: v-door-line-in 140ms ease forwards;
+    animation: v-door-line-in 240ms ease forwards;
     animation-delay: var(--line-delay, 0ms);
   }
   .v-door-granted {
@@ -322,12 +325,12 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
     opacity: 0;
   }
   .v-door-intro.is-animating .v-door-identity {
-    animation: v-door-identity-in 180ms ease 190ms forwards;
+    animation: v-door-identity-in 280ms ease 1080ms forwards;
   }
   .v-door-brand {
-    margin: 1.25rem 0 0.25rem;
+    margin: 1.35rem 0 0.25rem;
     font-family: var(--venom-font-serif);
-    font-size: clamp(1.85rem, 5vw, 2.35rem);
+    font-size: clamp(1.9rem, 5vw, 2.45rem);
     letter-spacing: 0.08em;
     color: var(--venom-bone, #F2F0EB);
   }
@@ -348,20 +351,20 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
   .v-door-motto {
     color: var(--venom-bone, #F2F0EB);
     font-family: var(--venom-font-serif);
-    font-size: 1rem;
-    margin-top: 0.55rem;
+    font-size: 1.05rem;
+    margin-top: 0.6rem;
   }
   .v-door-enter {
-    margin-top: 1.25rem;
+    margin-top: 1.35rem;
     min-height: 44px;
     min-width: 44px;
     padding: 0.65rem 1.4rem;
     border-radius: 999px;
-    border: 1px solid rgba(193, 18, 31, 0.85);
-    background: linear-gradient(135deg, rgba(142, 17, 30, 0.55), rgba(92, 26, 46, 0.55));
+    border: 1px solid rgba(193, 18, 31, 0.8);
+    background: rgba(74, 14, 18, 0.55);
     color: var(--venom-bone, #F2F0EB);
     font-family: var(--venom-font-mono);
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     letter-spacing: 0.14em;
     cursor: pointer;
     transition: border-color 0.2s ease, background-color 0.2s ease;
@@ -369,7 +372,7 @@ const { enabled, targetId = 'current-experiment' } = Astro.props;
   .v-door-enter:hover,
   .v-door-enter:focus-visible {
     border-color: var(--venom-bone, #F2F0EB);
-    background: linear-gradient(135deg, rgba(193, 18, 31, 0.65), rgba(92, 26, 46, 0.75));
+    background: rgba(142, 17, 30, 0.6);
   }
   @keyframes v-door-line-in {
     from {
