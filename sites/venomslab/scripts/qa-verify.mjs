@@ -441,16 +441,25 @@ try {
         const l02 = await page.evaluate(() => {
           const card = document.querySelector('#floor-02 .v-archival-card');
           const r = card?.getBoundingClientRect();
+          const badge = document.querySelector('#floor-02 .v-obs-item--0 .v-plate-frame .v-plate-badge');
+          const br = badge?.getBoundingClientRect();
+          const overlapsBadge = Boolean(
+            r && br && !(r.right <= br.left + 1 || r.left >= br.right - 1 || r.bottom <= br.top + 1 || r.top >= br.bottom - 1)
+          );
           const reticle = document.querySelector('[data-stage-reticle]');
           const st = card ? getComputedStyle(card) : null;
           return {
             visible: Boolean(r && r.top >= 45 && r.top < 760),
+            overlapsBadge,
             bg: st?.backgroundColor ?? '',
             color: st?.color ?? '',
             reticle: reticle ? getComputedStyle(reticle).transform : '',
             readout: document.querySelector('[data-hud-mobile-readout]')?.textContent?.trim() ?? '',
           };
         });
+        if (l02.overlapsBadge) {
+          results.collisions.push('mobile-390-l02: .v-archival-card overlaps .v-plate-badge');
+        }
         l02CardVisibleInViewport = l02.visible;
         paperBg = l02.bg;
         paperColor = l02.color;
@@ -546,10 +555,52 @@ try {
     const topDepth = await page.locator('[data-hud-depth]').textContent();
     const morphDesktop = [await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1))];
     results.collisions.push(...(await checkDesktopHudCollisions(page, 'desktop-1440-l00')));
+
+    // Desktop symmetric centering guard on L-00, L-01, L-04 (1440x900)
+    const centering1440 = await page.evaluate(() => {
+      const checkSym = (sel, label) => {
+        const el = document.querySelector(sel);
+        if (!el) return `${label}: missing element ${sel}`;
+        const r = el.getBoundingClientRect();
+        const leftGutter = r.left;
+        const rightGutter = window.innerWidth - r.right;
+        return Math.abs(leftGutter - rightGutter) <= 4
+          ? null
+          : `${label}: asymmetric centering left=${leftGutter.toFixed(1)} right=${rightGutter.toFixed(1)}`;
+      };
+      return [
+        checkSym('#floor-00 > .v-container', 'desktop-1440-l00'),
+        checkSym('#floor-01 > .v-container', 'desktop-1440-l01'),
+        checkSym('#floor-04 .v-specimens-viewport', 'desktop-1440-l04'),
+      ].filter(Boolean);
+    });
+    results.collisions.push(...centering1440);
+
+    // Above-the-fold CTA visibility on 1440x900
+    const l00Ctas1440 = await page.evaluate(() => {
+      const dock = document.getElementById('venom-terminal-dock')?.getBoundingClientRect();
+      const btns = Array.from(document.querySelectorAll('#floor-00 .v-btn-emerald, #floor-00 .v-btn-outline'));
+      return btns.map((b) => {
+        const r = b.getBoundingClientRect();
+        const maxBottom = dock ? dock.top - 4 : window.innerHeight;
+        return {
+          text: b.textContent?.trim(),
+          ok: r.top >= 0 && r.bottom <= maxBottom,
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          maxBottom: Math.round(maxBottom),
+        };
+      });
+    });
+    for (const c of l00Ctas1440) {
+      if (!c.ok) results.collisions.push(`desktop-1440-l00 CTA "${c.text}" clipped above fold: ${JSON.stringify(c)}`);
+    }
+
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass5-desktop-1440-l00.png') });
 
     for (const k of [1, 2, 3, 4, 5]) {
       await page.locator(`.v-hud-rail [data-floor-jump="floor-0${k}"]`).click();
+      await page.mouse.move(16, 16);
       await page.waitForFunction(
         (code) => document.querySelector('[data-hud-code]')?.textContent?.trim() === code,
         `L-0${k}`,
@@ -573,9 +624,75 @@ try {
       topCode: topCode?.trim(),
       topDepth: topDepth?.trim(),
       bottomDepth: bottomDepth?.trim(),
+      symmetricCenter1440: centering1440.length === 0,
+      l00CtasAboveFold1440: l00Ctas1440.every((c) => c.ok),
     };
     results.morphAccuracy.desktop = morphDesktop;
     await ctx.close();
+  }
+
+  // 5c. LAPTOP 1280x720 + COMPACT MOBILE 375x667 ABOVE-THE-FOLD HERO FIT & CENTERING
+  {
+    // Laptop 1280x720
+    const lCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: false });
+    const lPage = await lCtx.newPage();
+    await lPage.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await lPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+    await lPage.waitForTimeout(400);
+    results.collisions.push(...(await checkDesktopHudCollisions(lPage, 'desktop-1280-l00')));
+    const laptopCheck = await lPage.evaluate(() => {
+      const dock = document.getElementById('venom-terminal-dock')?.getBoundingClientRect();
+      const maxBottom = dock ? dock.top - 4 : window.innerHeight;
+      const container = document.querySelector('#floor-00 > .v-container')?.getBoundingClientRect();
+      const leftGutter = container ? container.left : 0;
+      const rightGutter = container ? window.innerWidth - container.right : 0;
+      const btns = Array.from(document.querySelectorAll('#floor-00 .v-btn-emerald, #floor-00 .v-btn-outline'));
+      const ctas = btns.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { text: b.textContent?.trim(), ok: r.top >= 0 && r.bottom <= maxBottom, bottom: Math.round(r.bottom), maxBottom: Math.round(maxBottom) };
+      });
+      return {
+        symmetric: Math.abs(leftGutter - rightGutter) <= 4,
+        leftGutter: Math.round(leftGutter),
+        rightGutter: Math.round(rightGutter),
+        ctas,
+      };
+    });
+    if (!laptopCheck.symmetric) {
+      results.collisions.push(`desktop-1280-l00 asymmetric centering: left=${laptopCheck.leftGutter} right=${laptopCheck.rightGutter}`);
+    }
+    for (const c of laptopCheck.ctas) {
+      if (!c.ok) results.collisions.push(`desktop-1280-l00 CTA "${c.text}" clipped above fold: ${JSON.stringify(c)}`);
+    }
+    await lPage.screenshot({ path: path.join(SHOT_DIR, 'pass5-desktop-1280-l00.png') });
+    await lCtx.close();
+
+    // Compact iPhone SE 375x667 + standard mobile 390x844 L-00 CTA check
+    for (const mvp of [
+      { name: 'mobile-375', width: 375, height: 667, shot: 'pass5-mobile-375-l00.png' },
+      { name: 'mobile-390', width: 390, height: 844, shot: null },
+    ]) {
+      const mCtx = await browser.newContext({ viewport: { width: mvp.width, height: mvp.height }, hasTouch: true });
+      const mPage = await mCtx.newPage();
+      await mPage.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+      await mPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+      await mPage.waitForTimeout(400);
+      results.collisions.push(...(await checkMobileDockAndCollisions(mPage, `${mvp.name}-l00-fit`)));
+      const ctaCheck = await mPage.evaluate(() => {
+        const dock = document.getElementById('venom-terminal-dock')?.getBoundingClientRect();
+        const maxBottom = dock ? dock.top - 4 : window.innerHeight;
+        const btns = Array.from(document.querySelectorAll('#floor-00 .v-btn-emerald, #floor-00 .v-btn-outline'));
+        return btns.map((b) => {
+          const r = b.getBoundingClientRect();
+          return { text: b.textContent?.trim(), ok: r.top >= 0 && r.bottom <= maxBottom, bottom: Math.round(r.bottom), maxBottom: Math.round(maxBottom) };
+        });
+      });
+      for (const c of ctaCheck) {
+        if (!c.ok) results.collisions.push(`${mvp.name}-l00 CTA "${c.text}" clipped above fold: ${JSON.stringify(c)}`);
+      }
+      if (mvp.shot) await mPage.screenshot({ path: path.join(SHOT_DIR, mvp.shot) });
+      await mCtx.close();
+    }
   }
 
   // 6. Standalone /terminal/ checks (mobile tap + desktop keyboard)

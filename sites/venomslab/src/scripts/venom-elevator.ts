@@ -55,6 +55,7 @@ uniform float uVelocity;
 uniform vec2 uPointer;
 uniform float uInteract;
 uniform vec2 uResolution;
+uniform float uMobile;
 
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -76,6 +77,7 @@ float fbm(vec2 p) {
   float a = 0.5;
   mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
   for (int i = 0; i < 4; i++) {
+    if (i == 3 && uMobile > 0.5) break;
     v += a * noise(p);
     p = rot * p * 2.02;
     a *= 0.5;
@@ -546,7 +548,7 @@ function initVenomElevator(): void {
         antialias: true,
         powerPreference: 'high-performance',
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.24;
       renderer.setClearColor(0x090e0c, 1);
@@ -571,6 +573,7 @@ function initVenomElevator(): void {
           uPointer: { value: ptrVec },
           uInteract: { value: 0.25 },
           uResolution: { value: new Vector2(window.innerWidth, window.innerHeight) },
+          uMobile: { value: isMobile ? 1.0 : 0.0 },
         },
       });
       const bgMesh = new Mesh(bgGeo, liquidBgMat);
@@ -691,7 +694,7 @@ function initVenomElevator(): void {
           trefoilPts.push(new Vector3(r * Math.cos(u), r * Math.sin(u) * 0.96 + 0.04, 0.16 * Math.sin(3 * u)));
         }
         const trefoilCurve = new CatmullRomCurve3(trefoilPts, true);
-        const outerGeo = new TubeGeometry(trefoilCurve, 150, 0.24, 24, true);
+        const outerGeo = new TubeGeometry(trefoilCurve, isMobile ? 96 : 150, 0.24, isMobile ? 18 : 24, true);
         disposables.push(outerGeo);
 
         const outerMat = makeMat({
@@ -712,7 +715,7 @@ function initVenomElevator(): void {
         // Sculpted 3D DNA strands (smooth TubeGeometry ribbons — zero 1px lines)
         const strandAPts: Vector3[] = [];
         const strandBPts: Vector3[] = [];
-        const dnaSteps = 96;
+        const dnaSteps = isMobile ? 72 : 96;
         const upAxis = new Vector3(0, 1, 0);
         const rungMat = makeMat({
           color: 0x008f65,
@@ -750,8 +753,8 @@ function initVenomElevator(): void {
           }
         }
 
-        const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts, true), 160, 0.02, 10, true);
-        const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts, true), 160, 0.02, 10, true);
+        const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts, true), isMobile ? 100 : 160, 0.02, 10, true);
+        const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts, true), isMobile ? 100 : 160, 0.02, 10, true);
         disposables.push(strandGeoA, strandGeoB);
 
         const strandMat = makeMat({
@@ -949,12 +952,14 @@ function initVenomElevator(): void {
         if (!renderer || !camera) return;
         const w = Math.max(1, window.innerWidth);
         const h = Math.max(1, window.innerHeight);
-        const pr = Math.min(window.devicePixelRatio || 1, 2);
+        const mobileViewport = w < 768;
+        const pr = Math.min(window.devicePixelRatio || 1, mobileViewport ? 1.5 : 2);
         renderer.setPixelRatio(pr);
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         liquidBgMat?.uniforms.uResolution.value.set(w, h);
+        if (liquidBgMat) liquidBgMat.uniforms.uMobile.value = mobileViewport ? 1.0 : 0.0;
       };
 
       resizeStage();
@@ -1229,14 +1234,14 @@ function initVenomElevator(): void {
       const kf = lerpKeyframes(smoothMorph);
       const isPortrait = camera.aspect < 0.85;
       const portraitPullback = isPortrait ? (0.85 - camera.aspect) * 3.8 : 0;
-      const l00PortraitLift = isPortrait ? 0.56 * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.85)) : 0;
+      const l00Lift = (isPortrait ? 0.56 : 0.34) * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.85));
 
       camera.position.set(
         kf.camX + (smoothPtrX - 0.5) * 0.22 * smoothInteract,
         kf.camY - (smoothPtrY - 0.5) * 0.16 * smoothInteract,
         kf.camZ + portraitPullback,
       );
-      camera.lookAt(0, (kf.orgY + l00PortraitLift) * 0.35, 0);
+      camera.lookAt(0, (kf.orgY + l00Lift) * 0.35, 0);
 
       // Dynamic liquid background update
       if (liquidBgMat) {
@@ -1305,7 +1310,7 @@ function initVenomElevator(): void {
       const ptrYaw = (smoothPtrX - 0.5) * 0.42 * smoothInteract;
       const ptrPitch = (smoothPtrY - 0.5) * 0.26 * smoothInteract;
 
-      organismRoot.position.set(isPortrait ? 0 : kf.orgX, kf.orgY + l00PortraitLift, kf.orgZ);
+      organismRoot.position.set(isPortrait ? 0 : kf.orgX, kf.orgY + l00Lift, kf.orgZ);
       organismRoot.scale.setScalar(kf.scale);
       organismRoot.rotation.set(Math.sin(elapsed * 0.22) * 0.1 * (1 - vWeight * 0.72) + ptrPitch, rotSpin + ptrYaw, 0);
 
