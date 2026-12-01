@@ -144,7 +144,7 @@ const stateOf = (i: number, n: number) =>
           <h3 class="all-grid-section-title" id={`gear-all-${sec.slug}`} data-align-logo>{sec.title}</h3>
           <div class="all-grid-cards">
             {sec.items.map((it) => (
-              <article class="all-grid-card" data-search={it.search} data-chip={sec.chipKey}>
+              <article class="all-grid-card" data-search={it.search} data-chip={sec.chipKey} data-gear-item={gearItemId(it.name)}>
                 <div class="all-card-img-wrap">
                   {it.src ? (
                     <img src={it.src} alt={it.name} class="all-card-img" loading="lazy" decoding="async" />
@@ -1646,6 +1646,15 @@ const stateOf = (i: number, n: number) =>
       on(window, 'resize', setNavHeight, { passive: true });
 
       const sections = Array.from(root.querySelectorAll<HTMLElement>('.gear-accordion-section'));
+
+      // The address bar names the product on screen (#gear-item-<slug>, the
+      // hash openFor below honors), so it can be copied and shared. Replaced,
+      // never pushed: browsing the deck is not a trail of history entries.
+      // history.state is passed through, it is the ClientRouter's.
+      const showInUrl = (itemId?: string) => {
+        if (!itemId || location.hash === `#${itemId}`) return;
+        history.replaceState(history.state, '', `${location.pathname}${location.search}#${itemId}`);
+      };
       const decks = new Map<HTMLElement, { refresh: () => void; show: (index: number) => void }>();
 
       sections.forEach((s) => {
@@ -1836,6 +1845,7 @@ const stateOf = (i: number, n: number) =>
           if (index === active || !visible.includes(index)) return;
           active = index;
           render(focusThumb);
+          showInUrl(cards[index]?.id);
         };
         const step = (dir: 1 | -1, focusThumb = false) => {
           if (visible.length < 2) return;
@@ -2078,19 +2088,38 @@ const stateOf = (i: number, n: number) =>
       const gridCount = document.querySelector('[data-grid-count]');
       let gridOpen = false;
 
-      allToggle?.addEventListener('click', () => {
-        if (!allView || !deckView) return;
-        gridOpen = !gridOpen;
+      const setGrid = (open: boolean): Promise<unknown> => {
+        if (!allView || !deckView || !allToggle) return Promise.resolve();
+        gridOpen = open;
         allToggle.setAttribute('aria-expanded', String(gridOpen));
         allToggle.textContent = gridOpen ? 'Deck view' : 'Show all products';
-        void setDisclosureOpen(deckView, !gridOpen);
-        void setDisclosureOpen(allView, gridOpen).then(() => {
-          // The category chips were hidden until now: line them up with the logo.
-          window.dispatchEvent(new Event('andrew:align-to-logo'));
-        });
+        const settled = Promise.all([
+          setDisclosureOpen(deckView, !gridOpen),
+          setDisclosureOpen(allView, gridOpen).then(() => {
+            // The category chips were hidden until now: line them up with the logo.
+            window.dispatchEvent(new Event('andrew:align-to-logo'));
+          }),
+        ]);
         if (!gridOpen) sections.forEach((section) => {
           if (section.classList.contains('is-expanded')) decks.get(section)?.refresh();
         });
+        return settled;
+      };
+
+      allToggle?.addEventListener('click', () => {
+        // Back in the deck, the product the address bar names is the one in
+        // front (picked in the grid, or the deeplink the page opened on).
+        void setGrid(!gridOpen).then(() => {
+          if (!gridOpen && targetFor(location.hash)?.card) openFor(location.hash, true);
+        });
+      });
+
+      // Show all: picking a product's tile (not one of its store links) puts
+      // it in the address bar, and the deck shows it on the way back.
+      allView?.addEventListener('click', (e) => {
+        const tile = (e.target as Element | null)?.closest?.<HTMLElement>('.all-grid-card');
+        if (!tile || (e.target as Element).closest('a')) return;
+        showInUrl(tile.dataset.gearItem);
       });
 
       function apply() {
@@ -2167,7 +2196,12 @@ const stateOf = (i: number, n: number) =>
       const openFor = (hash: string, instant: boolean) => {
         const t = targetFor(hash);
         if (!t) return;
-        if (gridOpen) allToggle?.click();
+        // From Show all: the deck comes back first, then the section opens
+        // and scrolls, measured against the settled layout.
+        if (gridOpen) {
+          void setGrid(false).then(() => openFor(hash, instant));
+          return;
+        }
         if (t.section.hidden || t.card?.classList.contains('is-filtered-out')) reset?.click();
         if (instant) {
           const quiet = sections.flatMap((s) =>
@@ -2183,8 +2217,12 @@ const stateOf = (i: number, n: number) =>
         }
         if (t.card) decks.get(t.section)?.show(Number(t.card.dataset.index));
       };
+      // A reload keeps a product deeplink (#gear-item-...): the product stays
+      // in front, as on a fresh open. A section hash on reload is still
+      // dropped by the layout, which starts a reload at the top.
       const arrival = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
-      if (location.hash && !(arrival?.type === 'reload' && !document.documentElement.dataset.pageTransition)) {
+      const reloaded = arrival?.type === 'reload' && !document.documentElement.dataset.pageTransition;
+      if (location.hash && (!reloaded || targetFor(location.hash)?.card)) {
         openFor(location.hash, true);
       }
       on(window, 'hashchange', () => openFor(location.hash, false));

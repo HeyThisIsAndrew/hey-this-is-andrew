@@ -413,7 +413,11 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
         if (window.location.hash) {
           const target = getTargetElement(window.location.hash);
           const navEntry = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
-          if (navEntry?.type === 'reload' && !document.documentElement.dataset.pageTransition) {
+          // A /gear/ product deeplink (#gear-item-..., a deck card) names the
+          // product on screen, not a place on the page: a reload keeps it and
+          // lands on it, as a fresh open does.
+          const isProductLink = Boolean(target?.closest('.deck-card'));
+          if (navEntry?.type === 'reload' && !document.documentElement.dataset.pageTransition && !isProductLink) {
             if (!target?.closest('expand-section')) history.replaceState(history.state, '', location.pathname + location.search);
           } else if (target) {
             scrollToTarget(target, false, window.location.hash, true);
