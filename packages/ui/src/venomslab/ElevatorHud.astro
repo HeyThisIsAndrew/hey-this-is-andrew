@@ -1,0 +1,442 @@
+---
+export interface ElevatorFloor {
+  index: number;
+  code: string;
+  depth: string;
+  label: string;
+  targetId: string;
+}
+
+interface Props {
+  floors: ElevatorFloor[];
+}
+
+const { floors } = Astro.props;
+const initialFloor = floors[0] ?? { index: 0, code: 'L-00', depth: '000m', label: 'SURFACE ENTRY', targetId: 'floor-00' };
+---
+
+<aside class="v-hud-wrap" id="venom-elevator-hud" data-elevator-hud aria-label="Lab elevator depth controls">
+  {/* Desktop vertical shaft rail */}
+  <div class="v-hud-rail">
+    <div class="v-hud-readout">
+      <span class="v-hud-code" data-hud-code>{initialFloor.code}</span>
+      <span class="v-hud-slash" aria-hidden="true">//</span>
+      <span class="v-hud-depth" data-hud-depth>{initialFloor.depth}</span>
+    </div>
+
+    <div class="v-hud-body">
+      <div class="v-hud-shaft" aria-hidden="true">
+        <div class="v-hud-ticks" data-hud-ticks></div>
+        <span class="v-hud-indicator" data-hud-indicator></span>
+      </div>
+
+      <nav class="v-hud-stops" aria-label="Elevator floors">
+        {floors.map((floor, idx) => (
+          <button
+            type="button"
+            class:list={['v-hud-stop', { 'is-active': idx === 0 }]}
+            data-floor-jump={floor.targetId}
+            data-floor-index={floor.index}
+            aria-current={idx === 0 ? 'location' : undefined}
+            aria-label={`Descend to ${floor.code} (${floor.depth}): ${floor.label}`}
+          >
+            <span class="v-hud-stop-code">{floor.code}</span>
+            <span class="v-hud-stop-label">{floor.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  </div>
+
+  {/* Mobile compact floating depth pill + expandable floor switcher */}
+  <div class="v-hud-mobile">
+    <div id="v-hud-mobile-panel" class="v-hud-mobile-panel" hidden>
+      <div class="v-hud-mobile-panel-head">
+        <span>ELEVATOR SHAFT</span>
+        <span>SELECT FLOOR</span>
+      </div>
+      <div class="v-hud-mobile-list">
+        {floors.map((floor, idx) => (
+          <button
+            type="button"
+            class:list={['v-hud-mobile-stop', { 'is-active': idx === 0 }]}
+            data-floor-jump={floor.targetId}
+            data-floor-index={floor.index}
+            aria-current={idx === 0 ? 'location' : undefined}
+          >
+            <span class="v-hud-stop-code">{floor.code}</span>
+            <span class="v-hud-mobile-sep" aria-hidden="true">//</span>
+            <span class="v-hud-mobile-depth">{floor.depth}</span>
+            <span class="v-hud-mobile-name">{floor.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="v-hud-pill"
+      data-hud-pill-toggle
+      aria-expanded="false"
+      aria-controls="v-hud-mobile-panel"
+      aria-label="Open elevator floor selector"
+    >
+      <span class="v-hud-pill-dot" aria-hidden="true"></span>
+      <span class="v-hud-pill-text" data-hud-mobile-readout>{initialFloor.code} // {initialFloor.depth}</span>
+      <span class="v-hud-pill-bar" aria-hidden="true">
+        <span class="v-hud-pill-fill" data-hud-mobile-bar></span>
+      </span>
+    </button>
+  </div>
+</aside>
+
+<style>
+  .v-hud-wrap {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+  }
+
+  /* ── Desktop Rail (>= 1024px) ─────────────────────────────────────────── */
+  .v-hud-rail {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .v-hud-wrap {
+      right: clamp(0.75rem, 1.5vw, 1.5rem);
+      top: 54%;
+      transform: translateY(-50%);
+    }
+
+    .v-hud-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.7rem;
+      pointer-events: auto;
+      padding: 0.75rem 0.7rem;
+      border-radius: 10px;
+      border: 1px solid rgba(242, 240, 235, 0.12);
+      background: rgba(11, 11, 16, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        inset 0 1px 0 rgba(242, 240, 235, 0.08),
+        0 16px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .v-hud-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--venom-font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.14em;
+      color: var(--venom-bone, #F2F0EB);
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .v-hud-code {
+      color: var(--venom-hair-red, #C1121F);
+      font-weight: 500;
+      transition: transform 130ms ease, text-shadow 130ms ease;
+    }
+
+    .v-hud-code.is-pulsing {
+      transform: translate3d(1.5px, 0, 0);
+      text-shadow: 1px 0 rgba(193, 18, 31, 0.65);
+    }
+
+    .v-hud-slash {
+      color: rgba(154, 154, 160, 0.5);
+    }
+
+    .v-hud-depth {
+      font-variant-numeric: tabular-nums;
+      color: var(--venom-bone, #F2F0EB);
+      min-width: 4.5ch;
+      text-align: right;
+    }
+
+    .v-hud-body {
+      display: flex;
+      align-items: stretch;
+      gap: 0.55rem;
+    }
+
+    .v-hud-shaft {
+      position: relative;
+      width: 14px;
+      border-left: 1px solid rgba(242, 240, 235, 0.16);
+      border-right: 1px solid rgba(242, 240, 235, 0.08);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .v-hud-ticks {
+      position: absolute;
+      inset: -40px 0;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(242, 240, 235, 0.24) 0px,
+        rgba(242, 240, 235, 0.24) 1px,
+        transparent 1px,
+        transparent 12px
+      );
+      opacity: 0.55;
+      will-change: transform;
+    }
+
+    .v-hud-indicator {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 16px;
+      border-top: 2px solid var(--venom-hair-red, #C1121F);
+      background: linear-gradient(
+        to bottom,
+        rgba(193, 18, 31, 0.42),
+        transparent
+      );
+      will-change: transform;
+    }
+
+    .v-hud-stops {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .v-hud-stop {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.45rem;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0.25rem 0.45rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--venom-muted-silver, #9A9AA0);
+      font-family: var(--venom-font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.1em;
+      text-align: right;
+      cursor: pointer;
+      transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .v-hud-stop-label {
+      max-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      opacity: 0;
+      transition: max-width 0.25s ease, opacity 0.2s ease;
+    }
+
+    .v-hud-rail:hover .v-hud-stop-label,
+    .v-hud-rail:focus-within .v-hud-stop-label {
+      max-width: 11.5rem;
+      opacity: 1;
+    }
+
+    .v-hud-stop-code {
+      color: inherit;
+      flex-shrink: 0;
+    }
+
+    .v-hud-stop.is-active {
+      color: var(--venom-bone, #F2F0EB);
+      border-color: rgba(193, 18, 31, 0.45);
+      background: rgba(74, 14, 18, 0.34);
+    }
+
+    .v-hud-stop.is-active .v-hud-stop-code {
+      color: var(--venom-hair-red, #C1121F);
+    }
+
+    .v-hud-stop:hover,
+    .v-hud-stop:focus-visible {
+      color: var(--venom-bone, #F2F0EB);
+      border-color: rgba(242, 240, 235, 0.24);
+      background: rgba(28, 28, 34, 0.65);
+    }
+  }
+
+  /* ── Mobile Compact Pill (< 1024px) ───────────────────────────────────── */
+  .v-hud-mobile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+    pointer-events: auto;
+  }
+
+  @media (max-width: 1023.98px) {
+    .v-hud-wrap {
+      right: 0.85rem;
+      bottom: calc(0.85rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .v-hud-mobile {
+      display: none;
+    }
+  }
+
+  .v-hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.45rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid rgba(193, 18, 31, 0.55);
+    background: rgba(11, 11, 16, 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--venom-bone, #F2F0EB);
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  .v-hud-pill-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--venom-hair-red, #C1121F);
+    flex-shrink: 0;
+  }
+
+  .v-hud-pill-bar {
+    position: relative;
+    width: 28px;
+    height: 2px;
+    background: rgba(242, 240, 235, 0.18);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .v-hud-pill-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--venom-hair-red, #C1121F);
+    transform-origin: left center;
+    transform: scaleX(0.08);
+  }
+
+  .v-hud-mobile-panel {
+    width: min(17.5rem, calc(100vw - 1.7rem));
+    padding: 0.65rem;
+    border-radius: 10px;
+    border: 1px solid rgba(242, 240, 235, 0.18);
+    background: rgba(11, 11, 16, 0.95);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.78);
+  }
+
+  .v-hud-mobile-panel[hidden] {
+    display: none;
+  }
+
+  .v-hud-mobile-panel-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--venom-font-mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-muted-silver, #9A9AA0);
+    padding: 0.15rem 0.35rem 0.45rem;
+    border-bottom: 1px solid rgba(242, 240, 235, 0.1);
+    margin-bottom: 0.35rem;
+  }
+
+  .v-hud-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .v-hud-mobile-stop {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    width: 100%;
+    padding: 0.35rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--venom-muted-silver, #9A9AA0);
+    font-family: var(--venom-font-mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.08em;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .v-hud-mobile-stop.is-active {
+    color: var(--venom-bone, #F2F0EB);
+    border-color: rgba(193, 18, 31, 0.45);
+    background: rgba(74, 14, 18, 0.34);
+  }
+
+  .v-hud-mobile-stop.is-active .v-hud-stop-code {
+    color: var(--venom-hair-red, #C1121F);
+  }
+
+  .v-hud-mobile-sep {
+    color: rgba(154, 154, 160, 0.5);
+  }
+
+  .v-hud-mobile-depth {
+    min-width: 4.5ch;
+    color: var(--venom-bone, #F2F0EB);
+  }
+
+  .v-hud-mobile-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .v-hud-code,
+    .v-hud-stop,
+    .v-hud-stop-label {
+      transition: none;
+    }
+    .v-hud-code.is-pulsing {
+      transform: none;
+      text-shadow: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .v-hud-rail,
+    .v-hud-pill,
+    .v-hud-mobile-panel {
+      border: 1px solid CanvasText;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+    .v-hud-stop.is-active,
+    .v-hud-mobile-stop.is-active {
+      border: 1px solid Highlight;
+    }
+  }
+</style>

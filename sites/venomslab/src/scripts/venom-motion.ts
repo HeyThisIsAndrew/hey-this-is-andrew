@@ -508,6 +508,11 @@ function mountVenomMotion(force = false): void {
     onSync: (fn) => syncCallbacks.add(fn),
   };
 
+  const syncPausedAttr = () => {
+    document.documentElement.dataset.venomMotionPaused = userPaused ? '1' : '0';
+  };
+  syncPausedAttr();
+
   const toggleBtn = document.getElementById('venom-motion-toggle');
   if (toggleBtn) {
     const syncToggleLabel = () => {
@@ -521,8 +526,12 @@ function mountVenomMotion(force = false): void {
     syncToggleLabel();
     scope.on(toggleBtn, 'click', () => {
       userPaused = !userPaused;
+      syncPausedAttr();
       syncToggleLabel();
       notifySync();
+      window.dispatchEvent(
+        new CustomEvent('venom:motion-pause-change', { detail: { paused: userPaused } }),
+      );
     });
   }
 

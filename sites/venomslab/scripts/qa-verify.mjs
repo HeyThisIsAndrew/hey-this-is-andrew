@@ -8,6 +8,7 @@ const require = createRequire(path.resolve(path.dirname(new URL(import.meta.url)
 const { chromium } = require('@playwright/test');
 
 const SITE_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const REPO_ROOT = path.resolve(SITE_DIR, '../..');
 const DIST_DIR = path.join(SITE_DIR, 'dist');
 const SHOT_DIR = '/Users/thisisandrew/.gemini/antigravity/brain/df34d290-68a2-4eb2-943b-1615a7eae896/screenshots';
 const PORT = 4399;
@@ -29,7 +30,7 @@ const ROUTES = [
   '/styleguide/',
 ];
 
-const FORBIDDEN_PATTERNS = [
+const GLOBAL_FORBIDDEN_PATTERNS = [
   /more than art, this is observation/i,
   /where theories are tested/i,
   /the anatomy of a dream/i,
@@ -42,6 +43,11 @@ const FORBIDDEN_PATTERNS = [
   /marvel/i,
   /2ec4b6/i,
   /accent-temp/i,
+];
+
+// Scoped strictly to dist/*.html, dist/*.css, and Venomslab source files
+// so vendor Three.js Color.js CSS keyword maps don't trigger false positives.
+const PALETTE_FORBIDDEN_PATTERNS = [
   /\baqua\b/i,
   /\bteal\b/i,
   /\bcyan\b/i,
@@ -61,41 +67,65 @@ async function waitForServer(url, timeoutMs = 15000) {
   throw new Error(`Preview server did not start within ${timeoutMs}ms`);
 }
 
-function auditDistHtml() {
+function collectFiles(dir, exts) {
   const files = [];
-  function walk(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
+  if (!fs.existsSync(dir)) return files;
+  function walk(cur) {
+    for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
+      const full = path.join(cur, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.html') || entry.name.endsWith('.css') || entry.name.endsWith('.js') || entry.name.endsWith('.mjs')) {
-        files.push(full);
-      }
+      else if (exts.some((ext) => entry.name.endsWith(ext))) files.push(full);
     }
   }
-  walk(DIST_DIR);
+  walk(dir);
+  return files;
+}
+
+function auditDistHtml() {
+  const distFiles = collectFiles(DIST_DIR, ['.html', '.css', '.js', '.mjs']);
+  const sourceFiles = [
+    ...collectFiles(path.join(SITE_DIR, 'src'), ['.astro', '.ts', '.css', '.json']),
+    ...collectFiles(path.join(REPO_ROOT, 'packages/ui/src/venomslab'), ['.astro', '.ts', '.css']),
+    path.join(REPO_ROOT, 'packages/tokens/themes/venomslab.css'),
+  ].filter((f) => fs.existsSync(f));
 
   const failures = [];
-  for (const file of files) {
+  for (const file of distFiles) {
     const content = fs.readFileSync(file, 'utf8');
     const rel = path.relative(DIST_DIR, file);
-    for (const pat of FORBIDDEN_PATTERNS) {
-      if (pat.test(content)) failures.push(`Forbidden pattern ${pat} found in ${rel}`);
+    for (const pat of GLOBAL_FORBIDDEN_PATTERNS) {
+      if (pat.test(content)) failures.push(`Forbidden pattern ${pat} found in dist/${rel}`);
+    }
+    if (file.endsWith('.html') || file.endsWith('.css')) {
+      for (const pat of PALETTE_FORBIDDEN_PATTERNS) {
+        if (pat.test(content)) failures.push(`Palette violation ${pat} found in dist/${rel}`);
+      }
     }
     if (file.endsWith('.html')) {
       const stripped = content.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
       for (const label of FORBIDDEN_NAV_LABELS) {
         const re = new RegExp(`>${label}<`, 'i');
-        if (re.test(stripped)) failures.push(`Forbidden label "${label}" found in ${rel}`);
+        if (re.test(stripped)) failures.push(`Forbidden label "${label}" found in dist/${rel}`);
       }
     }
   }
-  return { count: files.length, failures };
+
+  for (const file of sourceFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(REPO_ROOT, file);
+    for (const pat of PALETTE_FORBIDDEN_PATTERNS) {
+      if (pat.test(content)) failures.push(`Palette violation ${pat} found in ${rel}`);
+    }
+  }
+
+  return { distCount: distFiles.length, sourceCount: sourceFiles.length, failures };
 }
 
 const results = {
   htmlAudit: auditDistHtml(),
   routes: {},
-  homeOs: {},
+  elevatorMobile: {},
+  elevatorDesktop: {},
   drawer: {},
   terminal: {},
   replay: {},
@@ -109,7 +139,7 @@ const results = {
 const server = spawn(
   'pnpm',
   ['--filter', 'venomslab', 'exec', 'astro', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--ignore-lock'],
-  { cwd: path.resolve(SITE_DIR, '../..'), stdio: 'pipe' }
+  { cwd: REPO_ROOT, stdio: 'pipe' }
 );
 
 let browser;
@@ -117,7 +147,7 @@ try {
   await waitForServer(`${BASE_URL}/`);
   browser = await chromium.launch({ headless: true });
 
-  // 1. Mobile homepage transfer size
+  // 1. Mobile homepage transfer size (< 2 MB target)
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
@@ -139,14 +169,14 @@ try {
     await ctx.close();
   }
 
-  // 2. Boot intro: readable (~1.8–2.5s auto-dismiss) + instant skip + screenshot
+  // 2. Boot intro: architectural elevator gate + readable (~2.2s) + instant skip + screenshot
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
     await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
     const doorVisibleInitial = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
     await page.waitForTimeout(1180);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass2-mobile-door-intro.png') });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-door-intro.png') });
     const stillVisibleAt1200ms = await page.locator('#venom-door-intro').evaluate((el) => !el.hidden);
     const startSkip = Date.now();
     await page.locator('#venom-door-enter').tap();
@@ -156,7 +186,6 @@ try {
     await page.reload({ waitUntil: 'networkidle' });
     const doorHiddenOnReload = await page.locator('#venom-door-intro').evaluate((el) => el.hidden);
 
-    // Also measure natural auto-dismiss duration via ?intro=1
     const autoStart = Date.now();
     await page.goto(`${BASE_URL}/?intro=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 3500 });
@@ -183,8 +212,10 @@ try {
     const page = await ctx.newPage();
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     const doorHiddenReduced = await page.locator('#venom-door-intro').evaluate((el) => el.hidden);
-    const canvasHidden = await page.locator('.v-liquid-canvas').evaluate((el) => getComputedStyle(el).display === 'none');
-    results.reducedMotion = { doorHiddenReduced, canvasHidden };
+    const canvasHidden = await page.locator('.v-stage-canvas').evaluate((el) => getComputedStyle(el).display === 'none');
+    const floor00Visible = await page.locator('#floor-00').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
+    const floor04Visible = await page.locator('#floor-04').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
+    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor04Visible };
     await ctx.close();
   }
 
@@ -221,28 +252,65 @@ try {
     await ctx.close();
   }
 
-  // 5. Homepage OS Workspace + Top Bar >_ TERMINAL Drawer (mobile 390px)
+  // 5. Pass 3 Mobile Elevator, WebGL Stage, Parallax, Inline Terminal & Drawer (390px)
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
     await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(350);
 
-    const hasThreeCardGrid = (await page.locator('.v-grid--3').count()) > 0;
-    const hasActiveField = (await page.locator('#active-field-viewport').count()) === 1;
-    const hasOsTabs = (await page.locator('.v-os-tab').count()) === 5;
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l00.png') });
 
-    // Switch module tabs & tap dossier row
-    await page.locator('[data-os-tab="specimens"]').tap();
-    await page.locator('[data-os-row="spec-002"]').tap();
-    const specimenTitle = await page.locator('[data-dossier-title]').textContent();
-    const specimenLink = await page.locator('[data-dossier-link]').getAttribute('href');
+    const stageCheck = await page.evaluate(() => {
+      const canvas = document.querySelector('#venom-elevator-stage canvas.v-stage-canvas');
+      const rect = canvas?.getBoundingClientRect();
+      const f00 = document.getElementById('floor-00')?.getBoundingClientRect();
+      return {
+        hasWebglStageCanvas: Boolean(canvas && rect && rect.width > 0 && rect.height > 0),
+        canvasReady: Boolean(canvas?.classList.contains('is-ready')),
+        noBoxedHero: document.querySelectorAll('#active-field-viewport').length === 0 && Boolean(f00 && f00.width >= window.innerWidth - 2),
+        noSaasDashboard: document.querySelectorAll('.v-workspace-grid').length === 0 && document.querySelectorAll('.v-grid--3').length === 0,
+        fiveFloors: [0, 1, 2, 3, 4].every((i) => Boolean(document.getElementById(`floor-0${i}`))),
+        initialReadout: document.querySelector('[data-hud-mobile-readout]')?.textContent?.trim(),
+        parallaxMidBefore: getComputedStyle(document.querySelector('[data-parallax-mid]')).transform,
+      };
+    });
 
-    await page.locator('[data-os-tab="observations"]').tap();
-    const obsTitle = await page.locator('[data-dossier-title]').textContent();
+    // Jump to L-01 via mobile HUD pill
+    await page.locator('[data-hud-pill-toggle]').tap();
+    await page.locator('#v-hud-mobile-panel [data-floor-jump="floor-01"]').tap();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l01.png') });
 
-    await page.locator('[data-os-tab="theories"]').tap();
-    const theoryTitle = await page.locator('[data-dossier-title]').textContent();
+    const midParallaxDuringL01 = await page.evaluate(
+      () => getComputedStyle(document.querySelector('[data-parallax-mid]')).transform,
+    );
+    const l01Readout = await page.locator('[data-hud-mobile-readout]').textContent();
+
+    // Scroll to L-02 and L-03 for mobile visual captures
+    await page.locator('#floor-02').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l02.png') });
+
+    await page.locator('#floor-03').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l03.png') });
+
+    // Jump to L-04 via mobile HUD pill & test inline terminal
+    await page.locator('[data-hud-pill-toggle]').tap();
+    await page.locator('#v-hud-mobile-panel [data-floor-jump="floor-04"]').tap();
+    await page.waitForTimeout(750);
+    await page.locator('#venom-home-terminal [data-term-cmd="IDENTIFY SUBJECT"]').tap();
+    await page.waitForTimeout(200);
+    const inlineTermText = await page.locator('#venom-home-terminal [data-term-output]').textContent();
+    const l04Readout = await page.locator('[data-hud-mobile-readout]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-mobile-390-l04.png') });
+
+    // Scroll right to bottom to confirm depth counter reaches -480m
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+    await page.waitForTimeout(250);
+    const bottomReadout = await page.locator('[data-hud-mobile-readout]').textContent();
 
     // Open >_ TERMINAL drawer from persistent OS top bar
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -251,22 +319,76 @@ try {
     await page.locator('#venom-os-drawer [data-term-cmd="LIST EXPERIMENTS"]').tap();
     await page.locator('#venom-os-drawer [data-term-cmd="IDENTIFY SUBJECT"]').tap();
     const drawerText = await page.locator('#venom-os-drawer [data-term-output]').textContent();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass2-mobile-drawer.png') });
     await page.locator('#venom-os-drawer .v-os-drawer-close').tap();
 
-    results.homeOs = {
-      hasThreeCardGrid,
-      hasActiveField,
-      hasOsTabs,
-      specimenTitle: specimenTitle?.trim(),
-      specimenLink,
-      obsTitle: obsTitle?.trim(),
-      theoryTitle: theoryTitle?.trim(),
+    results.elevatorMobile = {
+      ...stageCheck,
+      parallaxActive: stageCheck.parallaxMidBefore !== midParallaxDuringL01,
+      l01Readout: l01Readout?.trim(),
+      l04Readout: l04Readout?.trim(),
+      bottomReadout: bottomReadout?.trim(),
+      inlineTerminalWorks: Boolean(inlineTermText?.includes('SUBJECT IDENTIFIED: VENOM')),
     };
     results.drawer = {
       drawerOpen: drawerOpen === 1,
-      hasExperiments: drawerText?.includes('EXP_001 — Experiment 01'),
-      hasSubject: drawerText?.includes('SUBJECT IDENTIFIED: VENOM'),
+      hasExperiments: Boolean(drawerText?.includes('EXP_001 — Experiment 01')),
+      hasSubject: Boolean(drawerText?.includes('SUBJECT IDENTIFIED: VENOM')),
+    };
+    await ctx.close();
+  }
+
+  // 5b. Pass 3 Desktop Elevator, Depth Rail & Lenis Floor Jumps (1440px)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(350);
+
+    const topDepth = await page.locator('[data-hud-depth]').textContent();
+    const topCode = await page.locator('[data-hud-code]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l00.png') });
+
+    // Jump to L-01 via desktop HUD rail
+    await page.locator('.v-hud-rail [data-floor-jump="floor-01"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-01',
+      null,
+      { timeout: 4000 },
+    );
+    await page.waitForTimeout(600);
+    const l01Depth = await page.locator('[data-hud-depth]').textContent();
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l01.png') });
+
+    // Jump to L-02
+    await page.locator('.v-hud-rail [data-floor-jump="floor-02"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-02',
+      null,
+      { timeout: 4000 },
+    );
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l02.png') });
+
+    // Jump to L-04 via desktop HUD rail
+    await page.locator('.v-hud-rail [data-floor-jump="floor-04"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-hud-code]')?.textContent?.trim() === 'L-04',
+      null,
+      { timeout: 4000 },
+    );
+    await page.waitForTimeout(650);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass3-desktop-1440-l04.png') });
+
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+    await page.waitForTimeout(250);
+    const bottomDepth = await page.locator('[data-hud-depth]').textContent();
+
+    results.elevatorDesktop = {
+      topCode: topCode?.trim(),
+      topDepth: topDepth?.trim(),
+      l01Depth: l01Depth?.trim(),
+      bottomDepth: bottomDepth?.trim(),
     };
     await ctx.close();
   }
@@ -283,8 +405,6 @@ try {
     await mPage.locator('#venom-terminal [data-term-cmd="SEARCH ARCHIVE"]').tap();
     await mPage.locator('#venom-terminal [data-term-search="EXP"]').tap();
     const mobileOutput = await mPage.locator('#venom-term-output').textContent();
-    await mPage.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await mPage.screenshot({ path: path.join(SHOT_DIR, 'pass2-mobile-terminal.png'), fullPage: true });
 
     await mPage.locator('#venom-terminal [data-term-cmd="OPEN THEORY_001"]').tap();
     await mPage.waitForURL((u) => u.pathname === '/venom-theory/theory-001/', { timeout: 5000 });
@@ -323,7 +443,6 @@ try {
     await dPage.locator('#venom-term-input').fill('HELP');
     await dPage.locator('#venom-term-input').press('Enter');
     const desktopOutput = await dPage.locator('#venom-term-output').textContent();
-    await dPage.screenshot({ path: path.join(SHOT_DIR, 'pass2-desktop-terminal.png'), fullPage: true });
     results.terminal.desktop = {
       unknownError: desktopOutput?.includes('UNKNOWN COMMAND — TYPE HELP'),
       inlineSearchMatch: desktopOutput?.includes('VENOM THEORY_001'),
@@ -332,7 +451,7 @@ try {
     await dCtx.close();
   }
 
-  // 7. Route matrix across 390, 430, 768, 1440 + visual screenshots
+  // 7. Route matrix across 390, 430, 768, 1440
   const viewports = [
     { name: 'mobile-390', width: 390, height: 844, hasTouch: true },
     { name: 'mobile-430', width: 430, height: 932, hasTouch: true },
@@ -400,13 +519,6 @@ try {
       };
       errors.length = 0;
       failedReqs.length = 0;
-
-      if (vp.name === 'mobile-390' || vp.name === 'desktop-1440') {
-        const slug = route === '/' ? 'home' : route.replace(/^\/|\/$/g, '').replace(/\//g, '_');
-        if (['home', 'experiments', 'experiments_exp-001', 'specimens'].includes(slug)) {
-          await page.screenshot({ path: path.join(SHOT_DIR, `pass2-${vp.name}-${slug}.png`), fullPage: true });
-        }
-      }
     }
 
     if (vp.name === 'desktop-1440') {
