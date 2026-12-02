@@ -7,6 +7,7 @@ import {
   CatmullRomCurve3,
   CylinderGeometry,
   DirectionalLight,
+  EquirectangularReflectionMapping,
   Float32BufferAttribute,
   Group,
   HemisphereLight,
@@ -15,6 +16,7 @@ import {
   MeshPhysicalMaterial,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
   PointLight,
   Points,
   PointsMaterial,
@@ -22,6 +24,7 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  SRGBColorSpace,
   TorusGeometry,
   TorusKnotGeometry,
   TubeGeometry,
@@ -90,10 +93,10 @@ void main() {
   vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
   vec2 ptr = (vec2(uPointer.x, 1.0 - uPointer.y) - 0.5) * vec2(aspect, 1.0);
 
-  // Subtle viscous pointer deflection & wave
+  // Reactive viscous pointer deflection & wave
   vec2 delta = p - ptr;
   float dist = length(delta);
-  p += normalize(delta + 0.0001) * (0.09 * uInteract * exp(-dist * dist * 3.8));
+  p += normalize(delta + 0.0001) * (0.16 * uInteract * exp(-dist * dist * 3.8));
 
   float t = uTime * 0.11 + clamp(uVelocity, -1.5, 1.5) * 0.08;
   vec2 q = vec2(fbm(p * 1.45 + vec2(t, -t * 0.7)), fbm(p * 1.55 + vec2(-t * 0.6, t * 0.9)));
@@ -101,6 +104,9 @@ void main() {
   float f = fbm(p * 1.7 + 1.35 * r);
 
   float caustic = smoothstep(0.62, 0.92, f + 0.18 * (1.0 - abs(q.x - q.y)));
+  float velFringe = min(0.024, abs(uVelocity) * 0.011);
+  float causticHi = smoothstep(0.62, 0.92, fbm((p + vec2(velFringe, 0.0)) * 1.7 + 1.35 * r) + 0.18 * (1.0 - abs(q.x - q.y)));
+  float causticLo = smoothstep(0.62, 0.92, fbm((p - vec2(velFringe, 0.0)) * 1.7 + 1.35 * r) + 0.18 * (1.0 - abs(q.x - q.y)));
 
   vec3 carbon = vec3(0.0353, 0.0549, 0.0471);       // #090E0C
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
@@ -115,8 +121,10 @@ void main() {
 
   vec3 col = mix(carbon, blackEmerald, smoothstep(0.22, 0.72, f));
   col = mix(col, impEmerald * 0.58, smoothstep(0.50, 0.88, r.x) * 0.62);
-  col += venomEmerald * caustic * 0.24;
-  col += biolum * pow(caustic, 3.2) * 0.14;
+  col += venomEmerald * caustic * 0.26;
+  col += biolum * pow(caustic, 3.2) * 0.15;
+  col += gold * max(0.0, causticHi - caustic) * 0.42;
+  col += oxblood * max(0.0, causticLo - caustic) * 0.30;
 
   // Symbolic floor undertones
   col = mix(col, oxblood * 0.34, sOxblood * smoothstep(0.42, 0.85, q.y) * 0.55);
@@ -151,7 +159,63 @@ function createBokehSporeTexture(): CanvasTexture | null {
   return tex;
 }
 
-// ── Closed Tapered Sculptural Tube Builder (for L-04 Mutating V) ───────────
+// ── Procedural Studio Softbox Environment Map (Async PMREM Reflection Rig) ──
+function createStudioEnvTexture(): CanvasTexture | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#090E0C';
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Subtle Black Emerald horizon band
+  const horizon = ctx.createLinearGradient(0, 42, 0, 96);
+  horizon.addColorStop(0, 'rgba(7, 28, 21, 0)');
+  horizon.addColorStop(0.5, 'rgba(7, 28, 21, 0.92)');
+  horizon.addColorStop(1, 'rgba(9, 14, 12, 0)');
+  ctx.fillStyle = horizon;
+  ctx.fillRect(0, 42, 256, 54);
+
+  const paintSoftbox = (
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    rot: number,
+    inner: string,
+    mid: string,
+  ) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.scale(1, ry / Math.max(1, rx));
+    const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.42, mid);
+    g.addColorStop(1, 'rgba(9, 14, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // 4 curved studio softbox strips
+  paintSoftbox(128, 18, 86, 14, 0, 'rgba(229, 225, 214, 0.95)', 'rgba(229, 225, 214, 0.28)'); // Overhead Ivory
+  paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(69, 214, 160, 0.92)', 'rgba(69, 214, 160, 0.24)'); // Upper-left Bioluminescence
+  paintSoftbox(204, 78, 60, 16, 0.24, 'rgba(0, 143, 101, 0.88)', 'rgba(7, 92, 66, 0.28)');     // Lower-right Venom Emerald
+  paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(179, 154, 112, 0.72)', 'rgba(179, 154, 112, 0.16)'); // Antique Gold rim
+
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.mapping = EquirectangularReflectionMapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ── Closed Tapered Sculptural Tube Builder (for L-00 Monolithic V) ─────────
 function buildTaperedVTube(curve: CatmullRomCurve3, tubularSegs: number, radialSegs: number): {
   geometry: BufferGeometry;
   tipStart: Vector3;
@@ -167,8 +231,10 @@ function buildTaperedVTube(curve: CatmullRomCurve3, tubularSegs: number, radialS
   const indices: number[] = [];
 
   const getRadius = (t: number) => {
-    const centerDist = Math.abs(t - 0.5) * 2.0; // 0 at V apex, 1 at top tips
-    return 0.145 + 0.075 * Math.pow(centerDist, 1.15) - 0.025 * Math.exp(-centerDist * centerDist * 10);
+    const d = Math.abs(t - 0.5) * 2.0; // 0 at V apex, 1 at top tips
+    const shoulder = Math.exp(-Math.pow((d - 0.82) / 0.22, 2)) * 0.044;
+    const tipTaper = Math.max(0, d - 0.84) * 0.09;
+    return 0.145 + 0.072 * Math.pow(d, 0.9) + shoulder - tipTaper;
   };
 
   const vertex = new Vector3();
@@ -253,12 +319,12 @@ interface FloorKeyframe {
 }
 
 const KEYFRAMES: FloorKeyframe[] = [
-  { camX: 0, camY: 0, camZ: 5.25, orgX: 0, orgY: 0.08, orgZ: 0, scale: 1.0, rotYBias: 0 },
-  { camX: 0.16, camY: -0.04, camZ: 5.05, orgX: 0.42, orgY: 0.04, orgZ: 0.06, scale: 1.05, rotYBias: 0.45 },
-  { camX: -0.14, camY: 0.05, camZ: 5.15, orgX: -0.34, orgY: 0.02, orgZ: 0.0, scale: 1.03, rotYBias: 1.15 },
-  { camX: 0.12, camY: 0.0, camZ: 5.3, orgX: 0.38, orgY: 0.0, orgZ: -0.12, scale: 1.05, rotYBias: 1.9 },
-  { camX: 0, camY: 0.02, camZ: 5.08, orgX: 0.16, orgY: -0.06, orgZ: 0.04, scale: 1.02, rotYBias: 0.0 },
-  { camX: 0, camY: -0.06, camZ: 5.35, orgX: 0.18, orgY: -0.12, orgZ: -0.1, scale: 1.08, rotYBias: 3.1 },
+  { camX: 0, camY: 0, camZ: 5.10, orgX: 0, orgY: 0.08, orgZ: 0, scale: 1.24, rotYBias: 0 },
+  { camX: 0.18, camY: -0.04, camZ: 4.15, orgX: 0.44, orgY: 0.04, orgZ: 0.06, scale: 1.06, rotYBias: 0.48 },
+  { camX: -0.16, camY: 0.05, camZ: 5.35, orgX: -0.36, orgY: 0.02, orgZ: 0.0, scale: 1.04, rotYBias: 1.15 },
+  { camX: 0.14, camY: 0.0, camZ: 4.35, orgX: 0.38, orgY: 0.0, orgZ: -0.12, scale: 1.06, rotYBias: 1.9 },
+  { camX: -0.06, camY: 0.02, camZ: 4.90, orgX: 0.14, orgY: -0.04, orgZ: 0.04, scale: 1.08, rotYBias: 0.6 },
+  { camX: 0, camY: -0.06, camZ: 5.60, orgX: 0.18, orgY: -0.10, orgZ: -0.1, scale: 1.12, rotYBias: 3.1 },
 ];
 
 const FLOOR_META = [
@@ -325,7 +391,9 @@ function initVenomElevator(): void {
   const hudIndicator = hud?.querySelector<HTMLElement>('[data-hud-indicator]') ?? null;
   const hudShaftTrack = hud?.querySelector<HTMLElement>('.v-hud-shaft') ?? null;
   const hudMobileReadout = hud?.querySelector<HTMLElement>('[data-hud-mobile-readout]') ?? null;
-  const hudMobileBar = hud?.querySelector<HTMLElement>('[data-hud-mobile-bar]') ?? null;
+  const hudMobileSlashes = Array.from(hud?.querySelectorAll<HTMLElement>('[data-hud-mobile-slashes] > span') ?? []);
+  const hudTickerSlashes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud-ticker-slashes] > span'));
+  const hudTickerFrame = document.querySelector<HTMLElement>('[data-hud-ticker-frame]');
   const pillToggle = hud?.querySelector<HTMLButtonElement>('[data-hud-pill-toggle]') ?? null;
   const mobilePanel = document.getElementById('v-hud-mobile-panel');
   const stopButtons = Array.from(document.querySelectorAll<HTMLElement>('[data-floor-jump]'));
@@ -422,7 +490,19 @@ function initVenomElevator(): void {
 
     if (hudDepth) hudDepth.textContent = depthStr;
     if (hudMobileReadout) hudMobileReadout.textContent = `${FLOOR_META[floorIdx].code} · ${depthStr}`;
-    if (hudMobileBar) hudMobileBar.style.transform = `scaleX(${Math.max(0.08, domMorph / 5.0).toFixed(3)})`;
+    const ratio = MathUtils.clamp(domMorph / 5.0, 0, 1);
+    if (hudMobileSlashes.length) {
+      const litMobile = Math.max(1, Math.round(ratio * hudMobileSlashes.length));
+      hudMobileSlashes.forEach((s, i) => s.classList.toggle('is-lit', i < litMobile));
+    }
+    if (hudTickerSlashes.length) {
+      const litDesktop = Math.max(1, Math.round(ratio * hudTickerSlashes.length));
+      hudTickerSlashes.forEach((s, i) => s.classList.toggle('is-lit', i < litDesktop));
+    }
+    if (hudTickerFrame) {
+      const frameIdx = Math.min(64, Math.max(0, Math.round(ratio * 64)));
+      hudTickerFrame.textContent = `${String(frameIdx).padStart(2, '0')}/64 · ${depthStr}`;
+    }
     if (hudTicks) {
       hudTicks.style.transform = `translate3d(0, ${((domMorph / 5.0) * -42).toFixed(1)}px, 0)`;
     }
@@ -532,8 +612,9 @@ function initVenomElevator(): void {
   let organismRoot: Group | null = null;
   let rimLight: PointLight | null = null;
   let dynamicAccentLight: PointLight | null = null;
-  let state0Geo: BufferGeometry | null = null;
-  let state0BasePos: Float32Array | null = null;
+  const state0Geos: { geo: BufferGeometry; base: Float32Array }[] = [];
+  let state4Geo: BufferGeometry | null = null;
+  let state4BasePos: Float32Array | null = null;
   let cellOrganellesGroup: Group | null = null;
   const states: StateBundle[] = [];
   const sporePlanes: { points: Points; speed: number; baseY: Float32Array; mat: PointsMaterial }[] = [];
@@ -603,6 +684,7 @@ function initVenomElevator(): void {
         { z: -3.8, count: isMobile ? 36 : 70, color: 0x008f65, size: 0.11, opacity: 0.55, speed: 0.24 },
         { z: -1.4, count: isMobile ? 42 : 80, color: 0x45d6a0, size: 0.085, opacity: 0.72, speed: 0.52 },
         { z: 1.25, count: isMobile ? 26 : 50, color: 0xb39a70, size: 0.072, opacity: 0.52, speed: 0.85 },
+        { z: 2.4, count: isMobile ? 16 : 30, color: 0x45d6a0, size: 0.14, opacity: 0.38, speed: 1.6 },
       ];
 
       for (const cfg of planeConfigs) {
@@ -657,30 +739,50 @@ function initVenomElevator(): void {
         return { mat, baseOpacity: params.opacity ?? 1 };
       };
 
-      // ── STATE 0 (L-00): Unidentified Organic Bio-Fluid Sphere ────────────
+      // ── STATE 0 (L-00): Monolithic Liquid-Glass 3D "V" ───────────────────
       {
         const group = new Group();
-        const geo = new SphereGeometry(1.06, isMobile ? 48 : 64, isMobile ? 36 : 48);
-        state0Geo = geo;
-        const pos = geo.attributes.position as Float32BufferAttribute;
-        state0BasePos = new Float32Array(pos.array.length);
-        state0BasePos.set(pos.array as Float32Array);
-        disposables.push(geo);
+        const vCurve = new CatmullRomCurve3([
+          new Vector3(-0.88, 0.96, 0.08),
+          new Vector3(-0.64, 0.24, -0.05),
+          new Vector3(-0.34, -0.54, 0.04),
+          new Vector3(0.0, -0.90, 0.10),
+          new Vector3(0.34, -0.54, 0.04),
+          new Vector3(0.64, 0.24, -0.05),
+          new Vector3(0.88, 0.96, 0.08),
+        ]);
+        const vTube = buildTaperedVTube(vCurve, isMobile ? 96 : 140, isMobile ? 22 : 30);
+        const capAGeo = new SphereGeometry(vTube.tipRadius, isMobile ? 20 : 28, isMobile ? 16 : 22);
+        capAGeo.translate(vTube.tipStart.x, vTube.tipStart.y, vTube.tipStart.z);
+        const capBGeo = new SphereGeometry(vTube.tipRadius, isMobile ? 20 : 28, isMobile ? 16 : 22);
+        capBGeo.translate(vTube.tipEnd.x, vTube.tipEnd.y, vTube.tipEnd.z);
 
-        const body = makeMat({
+        for (const geo of [vTube.geometry, capAGeo, capBGeo]) {
+          const pos = geo.attributes.position as Float32BufferAttribute;
+          const base = new Float32Array(pos.array.length);
+          base.set(pos.array as Float32Array);
+          state0Geos.push({ geo, base });
+          disposables.push(geo);
+        }
+
+        const vMat = makeMat({
           color: 0x071c15,
           emissive: 0x042b1d,
-          emissiveIntensity: 0.65,
-          roughness: 0.08,
-          metalness: 0.16,
+          emissiveIntensity: 0.42,
+          roughness: 0.05,
+          metalness: 0.34,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.05,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 2.35,
+          iridescence: 0.35,
+          iridescenceIOR: 1.35,
           transparent: true,
-          opacity: 0.95,
-        }, [0.271, 0.839, 0.627], 1.95);
-        group.add(new Mesh(geo, body.mat));
+          opacity: 0.97,
+        }, [0.271, 0.839, 0.627], 1.65);
+
+        group.add(new Mesh(vTube.geometry, vMat.mat), new Mesh(capAGeo, vMat.mat), new Mesh(capBGeo, vMat.mat));
         organismRoot.add(group);
-        states.push({ group, materials: [body] });
+        states.push({ group, materials: [vMat] });
       }
 
       // ── STATE 1 (L-01): Bio-Fluid Trefoil + Sculpted 3D DNA Helix ───────
@@ -700,14 +802,16 @@ function initVenomElevator(): void {
         const outerMat = makeMat({
           color: 0x075c42,
           emissive: 0x042d1f,
-          emissiveIntensity: 0.55,
-          roughness: 0.1,
-          metalness: 0.12,
+          emissiveIntensity: 0.52,
+          roughness: 0.07,
+          metalness: 0.22,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.06,
-          envMapIntensity: 2.1,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 2.25,
+          iridescence: 0.28,
+          iridescenceIOR: 1.35,
           transparent: true,
-          opacity: 0.54,
+          opacity: 0.56,
           depthWrite: false,
         });
         group.add(new Mesh(outerGeo, outerMat.mat));
@@ -792,13 +896,15 @@ function initVenomElevator(): void {
           color: 0x075c42,
           emissive: 0x04281d,
           emissiveIntensity: 0.45,
-          roughness: 0.07,
-          metalness: 0.08,
+          roughness: 0.06,
+          metalness: 0.16,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.05,
-          envMapIntensity: 2.3,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 2.35,
+          iridescence: 0.25,
+          iridescenceIOR: 1.32,
           transparent: true,
-          opacity: 0.34,
+          opacity: 0.36,
           depthWrite: false,
         });
         group.add(new Mesh(membraneGeo, membraneMat.mat));
@@ -872,11 +978,14 @@ function initVenomElevator(): void {
         const knotMat = makeMat({
           color: 0x071c15,
           emissive: 0x3b131b,
-          emissiveIntensity: 0.45,
-          roughness: 0.09,
-          metalness: 0.24,
+          emissiveIntensity: 0.42,
+          roughness: 0.06,
+          metalness: 0.3,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.05,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 2.25,
+          iridescence: 0.28,
+          iridescenceIOR: 1.35,
           transparent: true,
           opacity: 0.96,
         }, [0.58, 0.22, 0.28], 1.85);
@@ -886,42 +995,34 @@ function initVenomElevator(): void {
         states.push({ group, materials: [knotMat] });
       }
 
-      // ── STATE 4 (L-04): Closed Sculptural Organic V + Antique Gold Rim ───
+      // ── STATE 4 (L-04): Organic Bio-Fluid Sphere + Antique Gold Rim ──────
       {
         const group = new Group();
-        const vCurve = new CatmullRomCurve3([
-          new Vector3(-0.74, 0.88, 0.04),
-          new Vector3(-0.42, 0.02, -0.05),
-          new Vector3(0.0, -0.92, 0.06),
-          new Vector3(0.42, 0.02, -0.05),
-          new Vector3(0.74, 0.88, 0.04),
-        ]);
-        const vTube = buildTaperedVTube(vCurve, 120, 28);
-        const capGeo = new SphereGeometry(vTube.tipRadius, 24, 20);
-        disposables.push(vTube.geometry, capGeo);
+        const geo = new SphereGeometry(1.06, isMobile ? 48 : 64, isMobile ? 36 : 48);
+        state4Geo = geo;
+        const pos = geo.attributes.position as Float32BufferAttribute;
+        state4BasePos = new Float32Array(pos.array.length);
+        state4BasePos.set(pos.array as Float32Array);
+        disposables.push(geo);
 
-        const vMat = makeMat({
+        const sphereMat = makeMat({
           color: 0x075c42,
           emissive: 0x162b1c,
-          emissiveIntensity: 0.4,
-          roughness: 0.08,
-          metalness: 0.22,
+          emissiveIntensity: 0.38,
+          roughness: 0.05,
+          metalness: 0.28,
           clearcoat: 1.0,
           clearcoatRoughness: 0.04,
+          envMapIntensity: 2.2,
+          iridescence: 0.3,
+          iridescenceIOR: 1.35,
           transparent: true,
-          opacity: 0.97,
-        }, [0.702, 0.604, 0.439], 1.75);
-
-        const vMesh = new Mesh(vTube.geometry, vMat.mat);
-        const capA = new Mesh(capGeo, vMat.mat);
-        capA.position.copy(vTube.tipStart);
-        const capB = new Mesh(capGeo, vMat.mat);
-        capB.position.copy(vTube.tipEnd);
-        group.add(vMesh, capA, capB);
-
+          opacity: 0.96,
+        }, [0.702, 0.604, 0.439], 1.85);
+        group.add(new Mesh(geo, sphereMat.mat));
         group.visible = false;
         organismRoot.add(group);
-        states.push({ group, materials: [vMat] });
+        states.push({ group, materials: [sphereMat] });
       }
 
       // ── STATE 5 (L-05): The Singularity Liquid Portal ───────────────────
@@ -933,12 +1034,14 @@ function initVenomElevator(): void {
         const singMat = makeMat({
           color: 0x071c15,
           emissive: 0x053a28,
-          emissiveIntensity: 0.65,
-          roughness: 0.07,
-          metalness: 0.32,
+          emissiveIntensity: 0.58,
+          roughness: 0.05,
+          metalness: 0.34,
           clearcoat: 1.0,
           clearcoatRoughness: 0.04,
           envMapIntensity: 2.4,
+          iridescence: 0.32,
+          iridescenceIOR: 1.35,
           transparent: true,
           opacity: 0.96,
         });
@@ -966,6 +1069,25 @@ function initVenomElevator(): void {
       renderer.render(scene, camera);
       canvas.classList.add('is-ready');
 
+      // Asynchronous procedural PMREM studio reflections deferred past initial paint
+      requestAnimationFrame(() => {
+        if (scope.signal.aborted || !renderer || !scene) return;
+        scope.timeout(() => {
+          if (scope.signal.aborted || !renderer || !scene) return;
+          const envTex = createStudioEnvTexture();
+          if (!envTex) return;
+          try {
+            const pmrem = new PMREMGenerator(renderer);
+            pmrem.compileEquirectangularShader();
+            const envRT = pmrem.fromEquirectangular(envTex);
+            scene.environment = envRT.texture;
+            disposables.push(envRT);
+            pmrem.dispose();
+          } catch {}
+          envTex.dispose();
+        }, 120);
+      });
+
       scope.on(window, 'resize', resizeStage, { passive: true });
       canvas.addEventListener(
         'webglcontextlost',
@@ -991,13 +1113,13 @@ function initVenomElevator(): void {
         setupThreeStage();
       };
       const obs = new MutationObserver(() => {
-        if (doorEl.hidden || doorEl.classList.contains('is-parting')) {
+        if (doorEl.hidden) {
           startOnce();
         }
       });
-      obs.observe(doorEl, { attributes: true, attributeFilter: ['hidden', 'class'] });
+      obs.observe(doorEl, { attributes: true, attributeFilter: ['hidden'] });
       scope.cleanup(() => obs.disconnect());
-      scope.timeout(startOnce, 2400);
+      scope.timeout(startOnce, 2800);
     } else {
       scope.timeout(setupThreeStage, 16);
     }
@@ -1011,6 +1133,7 @@ function initVenomElevator(): void {
   let targetInteract = 0.28;
   let smoothInteract = 0.28;
   let smoothVelocity = 0;
+  let smoothSkew = 0;
   let lastScrollY = window.scrollY;
   let elapsed = 0;
 
@@ -1084,35 +1207,36 @@ function initVenomElevator(): void {
       });
     }
 
-    // Layers 3 & 4: Staggered Parallax & Tactile Archival Paper Counter-Drift
+    // Layers 3 & 4: Bold Active Theory-Tier Parallax & Tactile Archival Paper 3D Drift
     const mm = gsap.matchMedia();
     mm.add('(min-width: 768px)', () => {
       gsap.utils.toArray<HTMLElement>('[data-parallax-slow]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: -4 }, {
-          yPercent: 4,
+        gsap.fromTo(el, { yPercent: -10 }, {
+          yPercent: 10,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
       });
       gsap.utils.toArray<HTMLElement>('[data-parallax-mid]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: 8 }, {
-          yPercent: -8,
+        gsap.fromTo(el, { yPercent: 18 }, {
+          yPercent: -18,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
       });
       gsap.utils.toArray<HTMLElement>('[data-parallax-fast]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: 14 }, {
-          yPercent: -14,
+        gsap.fromTo(el, { yPercent: 28 }, {
+          yPercent: -28,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
       });
       gsap.utils.toArray<HTMLElement>('[data-parallax-paper]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: 10, rotationX: 3, rotationY: -2 }, {
-          yPercent: -10,
-          rotationX: -2,
-          rotationY: 2,
+        gsap.fromTo(el, { yPercent: 22, rotationX: 6, rotationY: -4, transformPerspective: 1100 }, {
+          yPercent: -22,
+          rotationX: -4,
+          rotationY: 4,
+          transformPerspective: 1100,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
@@ -1121,26 +1245,46 @@ function initVenomElevator(): void {
 
     mm.add('(max-width: 767.98px)', () => {
       gsap.utils.toArray<HTMLElement>('[data-parallax-slow]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: -2 }, {
-          yPercent: 2,
+        gsap.fromTo(el, { yPercent: -6 }, {
+          yPercent: 6,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
       });
       gsap.utils.toArray<HTMLElement>('[data-parallax-mid]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: 4 }, {
-          yPercent: -4,
+        gsap.fromTo(el, { yPercent: 12 }, {
+          yPercent: -12,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
       });
       gsap.utils.toArray<HTMLElement>('[data-parallax-fast], [data-parallax-paper]').forEach((el) => {
-        gsap.fromTo(el, { yPercent: 6 }, {
-          yPercent: -6,
+        gsap.fromTo(el, { yPercent: 18 }, {
+          yPercent: -18,
           ease: 'none',
           scrollTrigger: { trigger: el.closest('[data-floor-index]') || el, start: 'top bottom', end: 'bottom top', scrub: true },
         });
       });
+    });
+
+    // Masked editorial serif headline reveals
+    gsap.utils.toArray<HTMLElement>('.v-chamber-title').forEach((title) => {
+      gsap.fromTo(
+        title,
+        { clipPath: 'inset(0 0 100% 0)', y: 18 },
+        {
+          clipPath: 'inset(0 0 0% 0)',
+          y: 0,
+          duration: 0.7,
+          ease: 'power3.out',
+          clearProps: 'clipPath',
+          scrollTrigger: {
+            trigger: title,
+            start: 'top 92%',
+            once: true,
+          },
+        },
+      );
     });
 
     // Floor -04 Specimens Horizontal Drift (Desktop >= 900px)
@@ -1211,6 +1355,8 @@ function initVenomElevator(): void {
     if (stage) stage.dataset.morphState = smoothMorph.toFixed(2);
 
     smoothVelocity += (targetVel - smoothVelocity) * damp;
+    smoothSkew += (MathUtils.clamp(smoothVelocity * 0.9, -1.8, 1.8) - smoothSkew) * damp;
+    shaft.style.setProperty('--v-scroll-skew', `${smoothSkew.toFixed(3)}deg`);
     smoothPtrX += (targetPtrX - smoothPtrX) * damp;
     smoothPtrY += (targetPtrY - smoothPtrY) * damp;
     smoothInteract += (targetInteract - smoothInteract) * damp;
@@ -1234,14 +1380,21 @@ function initVenomElevator(): void {
       const kf = lerpKeyframes(smoothMorph);
       const isPortrait = camera.aspect < 0.85;
       const portraitPullback = isPortrait ? (0.85 - camera.aspect) * 3.8 : 0;
-      const l00Lift = (isPortrait ? 0.56 : 0.34) * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.85));
+      const l00Lift = (isPortrait ? 0.50 : 0.28) * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.85));
+
+      const targetFov = 44 + Math.min(4.5, Math.abs(smoothVelocity) * 2.2);
+      if (Math.abs(camera.fov - targetFov) > 0.02) {
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
+      }
 
       camera.position.set(
-        kf.camX + (smoothPtrX - 0.5) * 0.22 * smoothInteract,
-        kf.camY - (smoothPtrY - 0.5) * 0.16 * smoothInteract,
+        kf.camX + (smoothPtrX - 0.5) * 0.72 * smoothInteract,
+        kf.camY - (smoothPtrY - 0.5) * 0.45 * smoothInteract,
         kf.camZ + portraitPullback,
       );
       camera.lookAt(0, (kf.orgY + l00Lift) * 0.35, 0);
+      camera.rotation.z += -(smoothPtrX - 0.5) * 0.035 * smoothInteract;
 
       // Dynamic liquid background update
       if (liquidBgMat) {
@@ -1262,17 +1415,44 @@ function initVenomElevator(): void {
         rimLight.position.set(-2.8 + (smoothPtrX - 0.5) * 2.2 * smoothInteract, 2.0 - (smoothPtrY - 0.5) * 1.6 * smoothInteract, 2.8);
       }
 
-      // Smooth organic lobe ripple on State 0 when active
-      if (state0Geo && state0BasePos && smoothMorph < 1.15) {
-        const pos = state0Geo.attributes.position as Float32BufferAttribute;
+      // Subtle seamless spatial liquid-breathing on State 0 Monolithic "V"
+      if (state0Geos.length && smoothMorph < 1.15) {
+        const ptrPushX = (smoothPtrX - 0.5) * 0.12 * smoothInteract;
+        const ptrPushY = (smoothPtrY - 0.5) * 0.1 * smoothInteract;
+        const t = elapsed * 1.25;
+        for (const item of state0Geos) {
+          const pos = item.geo.attributes.position as Float32BufferAttribute;
+          const arr = pos.array as Float32Array;
+          const base = item.base;
+          for (let i = 0; i < pos.count; i += 1) {
+            const bx = base[i * 3];
+            const by = base[i * 3 + 1];
+            const bz = base[i * 3 + 2];
+            const disp =
+              1 +
+              0.045 * Math.sin(bx * 2.6 + t) * Math.cos(by * 2.4 - t * 0.85) +
+              0.025 * Math.cos(bz * 3.1 + t * 0.7) +
+              (bx * ptrPushX - by * ptrPushY);
+            arr[i * 3] = bx * disp;
+            arr[i * 3 + 1] = by * disp;
+            arr[i * 3 + 2] = bz * disp;
+          }
+          pos.needsUpdate = true;
+          item.geo.computeVertexNormals();
+        }
+      }
+
+      // Organic bio-fluid lobe ripple on State 4 (L-04) when active
+      if (state4Geo && state4BasePos && smoothMorph > 2.85 && smoothMorph < 4.95) {
+        const pos = state4Geo.attributes.position as Float32BufferAttribute;
         const arr = pos.array as Float32Array;
         const ptrPushX = (smoothPtrX - 0.5) * 0.28 * smoothInteract;
         const ptrPushY = (smoothPtrY - 0.5) * 0.24 * smoothInteract;
         const t = elapsed * 1.35;
         for (let i = 0; i < pos.count; i += 1) {
-          const bx = state0BasePos[i * 3];
-          const by = state0BasePos[i * 3 + 1];
-          const bz = state0BasePos[i * 3 + 2];
+          const bx = state4BasePos[i * 3];
+          const by = state4BasePos[i * 3 + 1];
+          const bz = state4BasePos[i * 3 + 2];
           const disp =
             1 +
             0.14 * Math.sin(bx * 2.4 + t) * Math.cos(by * 2.2 - t * 0.85) +
@@ -1283,7 +1463,7 @@ function initVenomElevator(): void {
           arr[i * 3 + 2] = bz * disp;
         }
         pos.needsUpdate = true;
-        state0Geo.computeVertexNormals();
+        state4Geo.computeVertexNormals();
       }
 
       if (cellOrganellesGroup) {
@@ -1304,15 +1484,17 @@ function initVenomElevator(): void {
         }
       }
 
-      // Slow steady rotation, softening during State 4 (Mutating V) so V stays clear
-      const vWeight = Math.max(0, 1 - Math.abs(smoothMorph - 4.0) * 1.35);
-      const rotSpin = elapsed * 0.18 * (1 - vWeight * 0.88) + kf.rotYBias;
-      const ptrYaw = (smoothPtrX - 0.5) * 0.42 * smoothInteract;
-      const ptrPitch = (smoothPtrY - 0.5) * 0.26 * smoothInteract;
+      // Monolithic V stays heroically forward-facing on L-00 (sway ±0.22 rad)
+      const vWeight = Math.max(0, 1 - smoothMorph * 1.35);
+      const l00Sway = Math.sin(elapsed * 0.55) * 0.22 * vWeight;
+      const rotSpin = elapsed * 0.18 * (1 - vWeight) + l00Sway + kf.rotYBias;
+      const ptrYaw = (smoothPtrX - 0.5) * 0.48 * smoothInteract;
+      const ptrPitch = (smoothPtrY - 0.5) * 0.28 * smoothInteract;
+      const heroMobileScale = isPortrait ? 1 - 0.129 * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.85)) : 1;
 
       organismRoot.position.set(isPortrait ? 0 : kf.orgX, kf.orgY + l00Lift, kf.orgZ);
-      organismRoot.scale.setScalar(kf.scale);
-      organismRoot.rotation.set(Math.sin(elapsed * 0.22) * 0.1 * (1 - vWeight * 0.72) + ptrPitch, rotSpin + ptrYaw, 0);
+      organismRoot.scale.setScalar(kf.scale * heroMobileScale);
+      organismRoot.rotation.set(Math.sin(elapsed * 0.22) * 0.09 * (1 - vWeight * 0.72) + ptrPitch, rotSpin + ptrYaw, 0);
 
       // Layer 0b Spores: drift upward on scroll + spiral inward at Singularity (L-05)
       const singularityPull = MathUtils.smoothstep(smoothMorph, 4.1, 5.0);
@@ -1341,8 +1523,9 @@ function initVenomElevator(): void {
   window.addEventListener('venom:motion-pause-change', syncPauseState, { signal: scope.signal });
   scope.on(document, 'visibilitychange', syncPauseState);
   scope.on(motionQuery, 'change', () => {
-    if (motionQuery.matches && canvas) {
-      canvas.classList.remove('is-ready');
+    if (motionQuery.matches) {
+      shaft.style.setProperty('--v-scroll-skew', '0deg');
+      if (canvas) canvas.classList.remove('is-ready');
       glitchOverlay?.classList.remove('is-pulsing');
     }
   });

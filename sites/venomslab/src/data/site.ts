@@ -17,11 +17,11 @@ export const SITE = {
 };
 
 export const OS_NAV_TABS = [
-  { code: '00', label: 'THE LAB', href: homeUrl },
   { code: '01', label: 'EXPERIMENTS', href: url('/experiments/') },
-  { code: '02', label: 'VENOM THEORIES', href: url('/venom-theory/') },
-  { code: '03', label: 'OBSERVATIONS', subLabel: 'LAB NOTES', href: url('/observations/') },
-  { code: '04', label: 'RESEARCH LOG', subLabel: 'THE SUBJECT', href: url('/research-log/') },
+  { code: '02', label: 'THEORIES', href: url('/venom-theory/') },
+  { code: '03', label: 'OBSERVATIONS', href: url('/observations/') },
+  { code: '04', label: 'SPECIMENS', href: url('/specimens/') },
+  { code: '05', label: 'RESEARCH LOG', href: url('/research-log/') },
 ];
 
 export const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];

@@ -204,3 +204,25 @@ See **[TEMP-ASSETS.md](./TEMP-ASSETS.md)** for the full inventory and instructio
 4. **Subpage Symbolic Color Enforcement & Legacy Purge ([`LabLabel.astro`](../../packages/ui/src/venomslab/LabLabel.astro), [`SpecimenCard.astro`](../../packages/ui/src/venomslab/SpecimenCard.astro), [`venomslab.css`](../../packages/tokens/themes/venomslab.css)):** Added semantic `ivory` tone, enforced `emerald` (Experiments), `gold` (Specimens), `oxblood` (Venom Theories / unresolved), and `ivory` (Observations) across all subpages, and purged all legacy `--venom-bone`, `--venom-muted-silver`, `tone="plum"`, `tone="red"`, and crimson alpha rules.
 5. **Hardened Playwright Verification ([`qa-verify.mjs`](scripts/qa-verify.mjs)):** Added 6-floor & subpage screenshots, HUD/dock bounding-box collision checks, `L-02` Archival Paper viewport visibility, DOM-anchored morph accuracy (`±0.35`), and symbolic `tone` assertions (`failures: []`, exit code `0`).
 
+---
+
+## 12. Pass 6 Changelog (Active Theory-Tier Parallax, Monolithic 3D "V" Hero & Transparent Spatial HUD)
+
+### Summary of Pass 6 Changes
+1. **Monolithic Liquid-Glass 3D "V" Hero (`L-00`) & Async Studio `PMREMGenerator` ([`venom-elevator.ts`](src/scripts/venom-elevator.ts)):**
+   - Promoted the sculpted biological `V` to **State 0 (`L-00`)** at heroic scale (`1.24` desktop / `1.08` mobile) with softened apex curvature, seamless locally translated hemispherical caps with shared spatial liquid-breathing vertex undulation, forward-facing sway (`±0.22 rad`), and Bioluminescence Fresnel rim (`1.65`). Swapped the organic bio-fluid sphere to **State 4 (`L-04`)** with Antique Gold (`#B39A70`) Fresnel highlights (`1.85`).
+   - Added an asynchronous procedural `256×128` studio softbox reflection map baked via `PMREMGenerator` (`scene.environment = envRT.texture`, `120ms` after first paint & deferred behind `LabDoorIntro.hidden`) with `MeshPhysicalMaterial` `iridescence: 0.25..0.35` and `envMapIntensity: 2.2..2.4` for crisp wet-glass reflections with zero startup block.
+2. **Active Theory-Tier 3D Camera Depth, Fluid Shader & Multi-Speed DOM Parallax ([`venom-elevator.ts`](src/scripts/venom-elevator.ts), [`index.astro`](src/pages/index.astro)):**
+   - Boosted orbital camera pointer sway (`±0.72` / `±0.45`), subtle camera roll, scroll-velocity FOV breathing (`44°..48.5°`), dramatic Z-axis dolly across `L-00..L-05` (`5.10` → `4.15` → `5.35` → `4.35` → `4.90` → `5.60`), a 4th near-lens bokeh spore layer (`z: +2.4`), and palette-locked scroll-velocity chromatic dispersion in `LIQUID_BG_FRAG`.
+   - Removed horizontal `border-top` lines between floors for a seamless vertical descent; scaled GSAP parallax to `±10%` / `±18%` / `±28%` desktop (`±6%` / `±12%` / `±18%` mobile), added 3D Archival Paper perspective float, `--v-scroll-skew` plate weighting (`±1.8deg`), and masked `.v-chamber-title` serif reveals (disabled under `prefers-reduced-motion`).
+3. **Single-Row 56px Transparent Header, Borderless Hero & Kinetic Slash Ticker ([`OsHeader.astro`](../../packages/ui/src/venomslab/OsHeader.astro), [`ElevatorHud.astro`](../../packages/ui/src/venomslab/ElevatorHud.astro), [`site.ts`](src/data/site.ts), [`global.css`](src/styles/global.css)):**
+   - Collapsed `OsHeader.astro` into a 56px transparent fixed top bar with a geometric `V` mark + `V_SYSTEM // 001`, 5 inline uppercase hairline navigation links (`EXPERIMENTS`, `THEORIES`, `OBSERVATIONS`, `SPECIMENS`, `RESEARCH LOG`), `● ONLINE`, and `>_ TERMINAL` (`INDEX` drawer toggle on `< 960px`). Added `56px` subpage top offset cleanly in [`global.css`](src/styles/global.css).
+   - Removed the dark box around `.v-entry-lockup` on `L-00` in favor of borderless typography and CTAs floating over a soft bottom scrim (`symmetricCenter1440: true`, above-the-fold across `1440×900`, `1280×720`, `390×844`, and `375×667`).
+   - Added a desktop kinetic slash progress ticker (`00/64 · 000m` → `64/64 · -500m`) centered in the bottom dock lane and a compact 5-slash mobile readout pill.
+
+### Verified Pass 6 Metrics
+- **`pnpm --filter venomslab check`:** `0` errors, `0` warnings (`5` hints across `24` files).
+- **`pnpm --filter venomslab build`:** `21` static pages built in `482ms`.
+- **`pnpm --filter @andrew/ui test`:** `18/18` passing.
+- **`node sites/venomslab/scripts/qa-verify.mjs`:** Exited `0` (`failures: []`, `collisions: []`, `brokenImgs: []`, `missingAlt: 0`) across all `11` routes × `4` viewports + `1280×720` laptop & `375×667` compact mobile checks; mobile homepage transfer **`1,412,072 bytes` (`~1.35 MB`)**; desktop header **`56px`** (`borderlessLockup: true`); `doorIntro` (`stillVisibleAt1050ms: true`, `skipDurationMs: 569`, `autoDurationMs: 2474`, `doorHiddenOnReload: true`).
+
