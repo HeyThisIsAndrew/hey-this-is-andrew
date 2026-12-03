@@ -76,12 +76,50 @@ const homeTerminalCommands = [
   'VIEW LAB_NOTES',
   'REPLAY INTRO',
 ];
+
+const worldDataPayload = {
+  experiments: featuredExperiments.map((exp) => ({
+    id: exp.id,
+    code: exp.experimentalId,
+    title: exp.title,
+    href: exp.href,
+    src: exp.img.src,
+    width: exp.img.width,
+    height: exp.img.height,
+    temp: Boolean(exp.temp),
+  })),
+  observations: observationPlates.map((obs) => ({
+    id: obs.id,
+    code: obs.code,
+    title: obs.title,
+    href: obs.href,
+    src: obs.img.src,
+    width: obs.img.width,
+    height: obs.img.height,
+    temp: Boolean(obs.temp),
+  })),
+  specimens: specimenPlates.map((spec) => ({
+    id: spec.id,
+    code: spec.code,
+    title: spec.title,
+    href: spec.href,
+    src: spec.img.src,
+    width: spec.img.width,
+    height: spec.img.height,
+    temp: Boolean(spec.temp),
+  })),
+};
 ---
 
 <BaseLayout title="VENOMSLAB — V_SYSTEM // 001" description={SITE.description}>
   <LabDoorIntro enabled={config.intro_door} targetId="floor-01" />
   <VenomElevatorStage />
   <ElevatorHud floors={ELEVATOR_FLOORS} />
+  <script
+    type="application/json"
+    id="venom-world-data"
+    set:html={JSON.stringify(worldDataPayload).replace(/</g, '\\u003c')}
+  ></script>
 
   <div class="v-elevator-shaft" id="venom-elevator-shaft" data-elevator-shaft>
     {/* FLOOR 00 // 000m — SURFACE ENTRY (Mobile-First IMG_1284 Clarity) */}
@@ -1309,9 +1347,7 @@ const homeTerminalCommands = [
     flex-direction: column;
     border-radius: 10px;
     border: 1px solid rgba(7, 92, 66, 0.68);
-    background: rgba(9, 14, 12, 0.92);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(9, 14, 12, 0.88);
     overflow: hidden;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
   }
@@ -1472,6 +1508,217 @@ const homeTerminalCommands = [
       clip-path: none !important;
       opacity: 1 !important;
       transition: none !important;
+    }
+  }
+
+  /* ── PASS 7 SPATIAL EDGE-ANCHORED 3D WORLD MODE (html.v-world-3d) ──────── */
+  :global(html.v-world-3d) .v-floor:not(.v-floor--entry) {
+    pointer-events: none;
+  }
+
+  :global(html.v-world-3d) .v-floor:not(.v-floor--entry):not(.v-floor--sublevel) {
+    min-height: 172svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  :global(html.v-world-3d) .v-floor--sublevel {
+    min-height: 120svh;
+  }
+
+  :global(html.v-world-3d) .v-floor a,
+  :global(html.v-world-3d) .v-floor button,
+  :global(html.v-world-3d) .v-floor input,
+  :global(html.v-world-3d) .v-archival-card,
+  :global(html.v-world-3d) .v-theory-anomaly,
+  :global(html.v-world-3d) .v-home-terminal,
+  :global(html.v-world-3d) .v-exp-plate,
+  :global(html.v-world-3d) .v-obs-item,
+  :global(html.v-world-3d) .v-spec-drift-item {
+    pointer-events: auto;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-exp-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    max-width: min(100%, 22.5rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-exp-plate--1,
+  :global(html.v-world-3d) .v-floor--experiments .v-exp-plate--2 {
+    margin-top: 0;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-link {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid rgba(7, 92, 66, 0.56);
+    background: rgba(7, 28, 21, 0.74);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-corner {
+    display: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-badge {
+    left: 0.25rem;
+    top: 0.25rem;
+    transform: scale(0.68);
+    transform-origin: top left;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-callout {
+    margin-top: 0;
+    padding: 0.25rem 0 0.25rem 0.65rem;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-title {
+    font-size: 1.05rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-collage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    max-width: min(100%, 22.5rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item--1,
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item--2 {
+    margin-top: 0;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-plate {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-paper {
+    margin-bottom: 0;
+    padding: 0.75rem 0.9rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-obs-plate {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item--0 .v-plate-frame--vertical {
+    aspect-ratio: 16 / 9;
+    max-width: 15rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-plate-frame--vertical {
+    order: -1;
+    aspect-ratio: 4 / 5;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-obs-paper-body,
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-archival-divider,
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-archival-sig {
+    display: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-plate-badge {
+    left: 0.25rem;
+    top: 0.25rem;
+    transform: scale(0.68);
+    transform-origin: top left;
+  }
+
+  :global(html.v-world-3d) .v-floor--theory .v-theory-anomaly {
+    max-width: min(100%, 27rem);
+    background: rgba(9, 14, 12, 0.76);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens {
+    justify-content: flex-start;
+    padding-block: clamp(4rem, 7vw, 6rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-specimens-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    width: min(100%, 25.5rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-drift-item {
+    flex: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-plate {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: 8px;
+    border: 1px solid rgba(179, 154, 112, 0.35);
+    background: rgba(7, 28, 21, 0.74);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-plate .v-plate-badge {
+    left: 0.2rem;
+    top: 0.2rem;
+    transform: scale(0.58);
+    transform-origin: top left;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-meta {
+    margin-top: 0;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-title {
+    font-size: 0.92rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-note {
+    display: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--sublevel .v-home-terminal {
+    background: rgba(9, 14, 12, 0.78);
+  }
+
+  @media (max-width: 767.98px) {
+    :global(html.v-world-3d) .v-floor:not(.v-floor--entry):not(.v-floor--sublevel) {
+      padding-top: clamp(3.3rem, 5vw, 4.1rem);
+      padding-bottom: 5.5rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-chamber-header {
+      margin-bottom: 0.6rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-obs-collage {
+      gap: 0.45rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-obs-item--0 .v-plate-frame--vertical {
+      max-width: 9.25rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-obs-paper {
+      padding: 0.5rem 0.72rem;
     }
   }
 </style>

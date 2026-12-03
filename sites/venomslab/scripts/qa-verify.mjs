@@ -350,7 +350,8 @@ try {
     const canvasHidden = await page.locator('.v-stage-canvas').evaluate((el) => getComputedStyle(el).display === 'none');
     const floor00Visible = await page.locator('#floor-00').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
     const floor05Visible = await page.locator('#floor-05').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
-    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible };
+    const world3dDisabled = await page.evaluate(() => !document.documentElement.classList.contains('v-world-3d'));
+    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible, world3dDisabled };
     await ctx.close();
   }
 
@@ -420,7 +421,7 @@ try {
     await page.waitForTimeout(120);
     const coordXAfterTap = await page.locator('[data-coord-x]').textContent();
     results.collisions.push(...(await checkMobileDockAndCollisions(page, 'mobile-390-l00')));
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass6-mobile-390-l00.png') });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-mobile-390-l00.png') });
 
     const floorMorphMobile = [mobileInit.morph0];
     let l02CardVisibleInViewport = false;
@@ -476,7 +477,7 @@ try {
       }
 
       results.collisions.push(...(await checkMobileDockAndCollisions(page, `mobile-390-l0${k}`)));
-      await page.screenshot({ path: path.join(SHOT_DIR, `pass6-mobile-390-l0${k}.png`) });
+      await page.screenshot({ path: path.join(SHOT_DIR, `pass7-mobile-390-l0${k}.png`) });
     }
 
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
@@ -489,18 +490,18 @@ try {
     await page.locator('#venom-os-drawer [data-term-cmd="LIST EXPERIMENTS"]').tap();
     await page.locator('#venom-os-drawer [data-term-cmd="IDENTIFY SUBJECT"]').tap();
     const drawerText = await page.locator('#venom-os-drawer [data-term-output]').textContent();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass6-mobile-390-drawer.png') });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-mobile-390-drawer.png') });
     await page.locator('#venom-os-drawer .v-os-drawer-close').tap();
 
     // Capture all mobile subpages + verify symbolic tones
     const subpages = [
-      { route: '/experiments/', shot: 'pass6-mobile-390-experiments.png', name: 'experiments' },
-      { route: '/venom-theory/', shot: 'pass6-mobile-390-venom-theory.png', name: 'venomTheory' },
-      { route: '/observations/', shot: 'pass6-mobile-390-observations.png', name: 'observations' },
-      { route: '/specimens/', shot: 'pass6-mobile-390-specimens.png', name: 'specimens' },
-      { route: '/research-log/', shot: 'pass6-mobile-390-research-log.png', name: 'researchLog' },
-      { route: '/terminal/', shot: 'pass6-mobile-390-terminal.png', name: 'terminal' },
-      { route: '/styleguide/', shot: 'pass6-mobile-390-styleguide.png', name: 'styleguide' },
+      { route: '/experiments/', shot: 'pass7-mobile-390-experiments.png', name: 'experiments' },
+      { route: '/venom-theory/', shot: 'pass7-mobile-390-venom-theory.png', name: 'venomTheory' },
+      { route: '/observations/', shot: 'pass7-mobile-390-observations.png', name: 'observations' },
+      { route: '/specimens/', shot: 'pass7-mobile-390-specimens.png', name: 'specimens' },
+      { route: '/research-log/', shot: 'pass7-mobile-390-research-log.png', name: 'researchLog' },
+      { route: '/terminal/', shot: 'pass7-mobile-390-terminal.png', name: 'terminal' },
+      { route: '/styleguide/', shot: 'pass7-mobile-390-styleguide.png', name: 'styleguide' },
     ];
     for (const sp of subpages) {
       await page.goto(`${BASE_URL}${sp.route}`, { waitUntil: 'networkidle' });
@@ -565,6 +566,14 @@ try {
       };
     });
     const morphDesktop = [await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1))];
+    const topWorldStats = await page.evaluate(() => {
+      const stage = document.getElementById('venom-elevator-stage');
+      return {
+        world3dActive: document.documentElement.classList.contains('v-world-3d'),
+        cameraYTop: Number(stage?.dataset.cameraY ?? 999),
+        artworkPlanes: Number(stage?.dataset.artworkPlanes ?? 0),
+      };
+    });
     results.collisions.push(...(await checkDesktopHudCollisions(page, 'desktop-1440-l00')));
 
     // Desktop symmetric centering guard on L-00, L-01, L-04 (1440x900)
@@ -607,7 +616,7 @@ try {
       if (!c.ok) results.collisions.push(`desktop-1440-l00 CTA "${c.text}" clipped above fold: ${JSON.stringify(c)}`);
     }
 
-    await page.screenshot({ path: path.join(SHOT_DIR, 'pass6-desktop-1440-l00.png') });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-desktop-1440-l00.png') });
 
     for (const k of [1, 2, 3, 4, 5]) {
       await page.locator(`.v-hud-rail [data-floor-jump="floor-0${k}"]`).click();
@@ -624,13 +633,16 @@ try {
       }
       morphDesktop.push(await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1)));
       results.collisions.push(...(await checkDesktopHudCollisions(page, `desktop-1440-l0${k}`)));
-      await page.screenshot({ path: path.join(SHOT_DIR, `pass6-desktop-1440-l0${k}.png`) });
+      await page.screenshot({ path: path.join(SHOT_DIR, `pass7-desktop-1440-l0${k}.png`) });
     }
 
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(400);
     const bottomDepth = await page.locator('[data-hud-depth]').textContent();
     const bottomTicker = await page.locator('[data-hud-ticker-frame]').textContent();
+    const cameraYBottom = await page.evaluate(() =>
+      Number(document.getElementById('venom-elevator-stage')?.dataset.cameraY ?? 999)
+    );
 
     results.desktopPass5 = {
       topCode: topCode?.trim(),
@@ -642,6 +654,10 @@ try {
       bottomTicker: bottomTicker?.trim(),
       symmetricCenter1440: centering1440.length === 0,
       l00CtasAboveFold1440: l00Ctas1440.every((c) => c.ok),
+      world3dActive: topWorldStats.world3dActive,
+      cameraYTop: topWorldStats.cameraYTop,
+      cameraYBottom,
+      artworkPlanes: topWorldStats.artworkPlanes,
     };
     results.morphAccuracy.desktop = morphDesktop;
     await ctx.close();
@@ -680,12 +696,12 @@ try {
     for (const c of laptopCheck.ctas) {
       if (!c.ok) results.collisions.push(`desktop-1280-l00 CTA "${c.text}" clipped above fold: ${JSON.stringify(c)}`);
     }
-    await lPage.screenshot({ path: path.join(SHOT_DIR, 'pass6-desktop-1280-l00.png') });
+    await lPage.screenshot({ path: path.join(SHOT_DIR, 'pass7-desktop-1280-l00.png') });
     await lCtx.close();
 
     // Compact iPhone SE 375x667 + standard mobile 390x844 L-00 CTA check
     for (const mvp of [
-      { name: 'mobile-375', width: 375, height: 667, shot: 'pass6-mobile-375-l00.png' },
+      { name: 'mobile-375', width: 375, height: 667, shot: 'pass7-mobile-375-l00.png' },
       { name: 'mobile-390', width: 390, height: 844, shot: null },
     ]) {
       const mCtx = await browser.newContext({ viewport: { width: mvp.width, height: mvp.height }, hasTouch: true });
@@ -802,7 +818,15 @@ try {
         }
         window.scrollTo({ top: 0, behavior: 'instant' });
       });
-      await page.waitForLoadState('networkidle');
+      await page.waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll('img'))
+            .filter((i) => !i.closest('dialog:not([open])') && i.loading !== 'lazy')
+            .every((i) => i.complete),
+        null,
+        { timeout: 10000 },
+      ).catch(() => {});
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(150);
 
       const metrics = await page.evaluate(() => {
@@ -871,6 +895,11 @@ try {
   if (results.desktopPass5.topTicker !== '00/64 · 000m' || results.desktopPass5.bottomTicker !== '64/64 · -500m') {
     F.push(`Kinetic slash ticker mismatch: top=${results.desktopPass5.topTicker} bottom=${results.desktopPass5.bottomTicker}`);
   }
+  if (!results.desktopPass5.world3dActive) F.push('html.v-world-3d is not active on /');
+  if (!results.reducedMotion.world3dDisabled) F.push('html.v-world-3d should be disabled under reduced motion');
+  if (!(results.desktopPass5.cameraYTop > -5)) F.push(`Expected cameraYTop > -5, got ${results.desktopPass5.cameraYTop}`);
+  if (!(results.desktopPass5.cameraYBottom < -95)) F.push(`Expected cameraYBottom < -95, got ${results.desktopPass5.cameraYBottom}`);
+  if ((results.desktopPass5.artworkPlanes ?? 0) < 12) F.push(`Expected >= 12 artworkPlanes, got ${results.desktopPass5.artworkPlanes}`);
 
   for (const [k, v] of results.morphAccuracy.mobile.entries()) {
     if (Math.abs(v - k) > 0.35) F.push(`Mobile L-0${k} morphState=${v} drifted > 0.35`);
