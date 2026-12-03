@@ -1536,6 +1536,10 @@ function initVenomElevator(): void {
   const dnaPrevBtn = dnaPanel?.querySelector<HTMLButtonElement>('[data-dna-prev]') ?? null;
   const dnaNextBtn = dnaPanel?.querySelector<HTMLButtonElement>('[data-dna-next]') ?? null;
   const dnaPillBtns = Array.from(dnaPanel?.querySelectorAll<HTMLButtonElement>('[data-dna-pill]') ?? []);
+  const dnaDecryptOverlay = document.getElementById('v-dna-decrypt-overlay');
+  const dnaDecryptStageEl = dnaDecryptOverlay?.querySelector<HTMLElement>('[data-dna-decrypt-stage]') ?? null;
+  const dnaDecryptLogEl = dnaDecryptOverlay?.querySelector<HTMLElement>('[data-dna-decrypt-log]') ?? null;
+  const dnaCancelBtn = dnaDecryptOverlay?.querySelector<HTMLButtonElement>('[data-dna-cancel]') ?? null;
 
   let lastDnaLabel = '';
   let lastDnaTelemetryAt = 0;
@@ -1543,6 +1547,10 @@ function initVenomElevator(): void {
   let dnaDragStartX = 0;
   let dnaLastDragX = 0;
   let dnaDragDistance = 0;
+  let dnaTransitionActive = false;
+  let dnaTransitionTl: gsap.core.Timeline | null = null;
+  const dnaCamFly = { mix: 0, x: 0, y: -29, z: 4, lookX: 0, lookY: -29, lookZ: -2 };
+  const dnaTargetVec = new Vector3();
 
   const syncDnaTelemetryUi = (force = false) => {
     if (!dnaNavRig || !dnaPanel) return;
@@ -1576,36 +1584,175 @@ function initVenomElevator(): void {
     }
   };
 
+  const abortDnaTransition = () => {
+    const wasActive = dnaTransitionActive || Boolean(dnaTransitionTl);
+    if (dnaTransitionTl) {
+      dnaTransitionTl.kill();
+      dnaTransitionTl = null;
+    }
+    dnaTransitionActive = false;
+    if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = true;
+    if (dnaDecryptLogEl) dnaDecryptLogEl.textContent = '';
+    if (dnaNavRig) {
+      dnaNavRig.setDimOthers(null, 0);
+      dnaNavRig.setModuleStatusOverride(null);
+      dnaNavRig.clearModuleHover();
+      const total = dnaNavRig.getModuleCount();
+      for (let i = 0; i < total; i += 1) {
+        dnaNavRig.setDecryptionProgress(i, 0);
+      }
+    }
+    if (dnaCamFly.mix > 0.001) {
+      gsap.to(dnaCamFly, { mix: 0, duration: 0.35, ease: 'power2.out', overwrite: true });
+    }
+    if (wasActive) syncDnaTelemetryUi(true);
+  };
+
+  const launchDnaFlythrough = (modIdx: number) => {
+    const cfg = dnaNavRig?.getModuleByIndex(modIdx);
+    if (!dnaNavRig || !cfg?.href) return;
+    if (motionQuery.matches) {
+      window.location.assign(cfg.href);
+      return;
+    }
+
+    abortDnaTransition();
+    dnaTransitionActive = true;
+    const lines: string[] = [];
+    const pushStage = (stageLabel: string, nextLines: string[]) => {
+      if (!dnaTransitionActive) return;
+      if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = stageLabel;
+      lines.push(...nextLines);
+      if (dnaDecryptLogEl) dnaDecryptLogEl.textContent = lines.join('\n');
+      syncDnaTelemetryUi(true);
+    };
+
+    if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = false;
+
+    const tl = gsap.timeline();
+    dnaTransitionTl = tl;
+
+    // STAGE 01: REQUEST RECEIVED
+    tl.call(() => {
+      dnaNavRig?.setModuleStatusOverride('ALIGNING');
+      dnaNavRig?.setDimOthers(modIdx, 1.0);
+      dnaNavRig?.triggerModuleHover(modIdx);
+      pushStage('STAGE_01 // REQUEST RECEIVED', [`> module.request(${cfg.label})`]);
+    }, [], 0);
+
+    // STAGE 02: AXIS ALIGNMENT
+    tl.call(() => {
+      dnaNavRig?.alignModuleForEntry(modIdx);
+      pushStage('STAGE_02 // AXIS ALIGNMENT', [
+        '> neural.connection.establish()',
+        '> motor.axis.align()',
+      ]);
+    }, [], 0.18);
+
+    // STAGE 03: DECRYPTION
+    tl.call(() => {
+      dnaNavRig?.setModuleStatusOverride('DECRYPTING');
+      dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: false });
+      pushStage('STAGE_03 // DECRYPTION', [
+        '> rotation.lock()',
+        '> archive.decrypt()',
+      ]);
+    }, [], 0.42);
+
+    // STAGE 04: MATERIAL TRANSFORMATION
+    tl.call(() => {
+      dnaNavRig?.setDecryptionProgress(modIdx, 1.0);
+      dnaNavRig?.setModuleStatusOverride('GRANTED');
+      pushStage('STAGE_04 // MATERIAL TRANSFORMATION', ['> access.granted = true']);
+    }, [], 0.78);
+
+    // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the unlocked glass panel)
+    tl.call(() => {
+      if (!dnaTransitionActive || !dnaNavRig) return;
+      dnaNavRig.getWorldTargetForModule(modIdx, dnaTargetVec);
+      dnaCamFly.x = dnaTargetVec.x;
+      dnaCamFly.y = dnaTargetVec.y;
+      dnaCamFly.z = dnaTargetVec.z + 0.55;
+      dnaCamFly.lookX = dnaTargetVec.x;
+      dnaCamFly.lookY = dnaTargetVec.y;
+      dnaCamFly.lookZ = dnaTargetVec.z - 2.2;
+      if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = 'STAGE_05 // ENVIRONMENTAL TRANSITION';
+    }, [], 1.0);
+    tl.to(dnaCamFly, { mix: 1, duration: 0.55, ease: 'power3.inOut' }, 1.0);
+
+    // STAGE 06: CONTENT RECONSTRUCTION
+    tl.call(() => {
+      if (!dnaTransitionActive || scope.signal.aborted) return;
+      if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = 'STAGE_06 // CONTENT RECONSTRUCTION';
+      window.location.assign(cfg.href);
+    }, [], 1.58);
+  };
+
+  if (dnaCancelBtn) {
+    scope.on(dnaCancelBtn, 'click', () => abortDnaTransition());
+  }
+  scope.on(window, 'keydown', (e) => {
+    if (e.key === 'Escape' && dnaTransitionActive) {
+      e.preventDefault();
+      abortDnaTransition();
+    }
+  });
+  scope.cleanup(() => {
+    dnaTransitionTl?.kill();
+    dnaTransitionTl = null;
+    dnaScramble.cancel();
+  });
+
+  if (dnaEnterLink) {
+    scope.on(dnaEnterLink, 'click', (e) => {
+      if (!dnaNavRig || motionQuery.matches) return;
+      e.preventDefault();
+      launchDnaFlythrough(dnaNavRig.getTelemetry().activeIndex);
+    });
+  }
+
   if (dnaPrevBtn) {
     scope.on(dnaPrevBtn, 'click', () => {
+      if (dnaTransitionActive) abortDnaTransition();
       dnaNavRig?.spinBySteps(-1);
       syncDnaTelemetryUi(true);
     });
   }
   if (dnaNextBtn) {
     scope.on(dnaNextBtn, 'click', () => {
+      if (dnaTransitionActive) abortDnaTransition();
       dnaNavRig?.spinBySteps(1);
       syncDnaTelemetryUi(true);
     });
   }
   for (const pill of dnaPillBtns) {
     scope.on(pill, 'click', () => {
+      if (dnaTransitionActive) abortDnaTransition();
       const idx = Number(pill.dataset.dnaPill ?? 0);
       dnaNavRig?.focusModule(idx);
       dnaNavRig?.triggerModuleHover(idx);
       syncDnaTelemetryUi(true);
+      const cfg = dnaNavRig?.getModuleByIndex(idx);
+      if (cfg) {
+        dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: motionQuery.matches });
+      }
     });
   }
   if (dnaPanel) {
     scope.on(dnaPanel, 'keydown', (e) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
+        if (dnaTransitionActive) abortDnaTransition();
         dnaNavRig?.spinBySteps(-1);
         syncDnaTelemetryUi(true);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
+        if (dnaTransitionActive) abortDnaTransition();
         dnaNavRig?.spinBySteps(1);
         syncDnaTelemetryUi(true);
+      } else if (e.key === 'Enter' && e.target === dnaPanel && dnaNavRig) {
+        e.preventDefault();
+        launchDnaFlythrough(dnaNavRig.getTelemetry().activeIndex);
       }
     });
   }
@@ -1705,7 +1852,15 @@ function initVenomElevator(): void {
       const modIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
       const modCfg = modIdx >= 0 ? dnaNavRig.getModuleByIndex(modIdx) : undefined;
       if (modCfg?.href) {
-        window.location.href = modCfg.href;
+        const isTouch = window.matchMedia('(hover: none)').matches;
+        if (isTouch && dnaNavRig.getTelemetry().hoveredIndex !== modIdx) {
+          dnaNavRig.focusModule(modIdx);
+          dnaNavRig.triggerModuleHover(modIdx);
+          syncDnaTelemetryUi(true);
+          dnaScramble.decode(dnaVisualLabel, modCfg.label, { reducedMotion: motionQuery.matches });
+        } else {
+          launchDnaFlythrough(modIdx);
+        }
         return;
       }
     }
@@ -1911,9 +2066,23 @@ function initVenomElevator(): void {
       const camPosX = kf.camX * xScale + (smoothPtrX - 0.5) * 1.1 * smoothInteract;
       const camPosY = kf.camY + l00PortraitOffset - (smoothPtrY - 0.5) * 0.65 * smoothInteract;
       const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph);
-      camera.position.set(camPosX, camPosY, camPosZ);
-      camera.lookAt(kf.lookX * xScale, kf.lookY + l00PortraitOffset, kf.lookZ);
-      camera.rotation.z += -(smoothPtrX - 0.5) * 0.045 * smoothInteract;
+      const flyMix = dnaCamFly.mix;
+      if (flyMix > 0.001) {
+        camera.position.set(
+          MathUtils.lerp(camPosX, dnaCamFly.x, flyMix),
+          MathUtils.lerp(camPosY, dnaCamFly.y, flyMix),
+          MathUtils.lerp(camPosZ, dnaCamFly.z, flyMix),
+        );
+        camera.lookAt(
+          MathUtils.lerp(kf.lookX * xScale, dnaCamFly.lookX, flyMix),
+          MathUtils.lerp(kf.lookY + l00PortraitOffset, dnaCamFly.lookY, flyMix),
+          MathUtils.lerp(kf.lookZ, dnaCamFly.lookZ, flyMix),
+        );
+      } else {
+        camera.position.set(camPosX, camPosY, camPosZ);
+        camera.lookAt(kf.lookX * xScale, kf.lookY + l00PortraitOffset, kf.lookZ);
+      }
+      camera.rotation.z += -(smoothPtrX - 0.5) * 0.045 * smoothInteract * (1 - flyMix);
 
       if (stage) {
         stage.dataset.cameraY = camPosY.toFixed(2);

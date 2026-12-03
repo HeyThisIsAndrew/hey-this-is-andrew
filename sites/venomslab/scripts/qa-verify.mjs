@@ -645,6 +645,7 @@ try {
     await page.locator('[data-os-menu-toggle]').click();
     if (await page.locator('#v-os-nav-panel a:visible').count() !== 6) results.failures.push('Desktop index must expose six sections');
     await page.keyboard.press('Escape');
+    let dnaTransitionCheck = null;
     for (const k of [1, 2, 3, 4, 5]) {
       await page.locator(`.v-hud-rail [data-floor-jump="floor-0${k}"]`).click();
       await page.mouse.move(16, 16);
@@ -662,6 +663,28 @@ try {
         await page.waitForFunction(() => !document.documentElement.classList.contains('lenis-scrolling'), null, { timeout: 4500 });
         const heroBottom = await page.locator('.v-entry-lockup').evaluate(el => el.getBoundingClientRect().bottom);
         if (heroBottom > 1) results.collisions.push(`L-00 lockup still visible at L-01 (bottom ${heroBottom}px)`);
+
+        // P0 #3: pill focus scramble (clean SR label), 6-stage decrypt overlay, and Esc abort
+        await page.locator('[data-dna-pill="1"]').click();
+        await page.waitForTimeout(120);
+        const srLabel = (await page.locator('[data-dna-sr-label]').textContent())?.trim() ?? '';
+        await page.locator('[data-dna-enter]').click();
+        await page.waitForTimeout(260);
+        const overlayOpen = await page.locator('#v-dna-decrypt-overlay').evaluate((el) => !el.hidden);
+        const decryptLog = (await page.locator('[data-dna-decrypt-log]').textContent()) ?? '';
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(180);
+        const overlayHiddenAfterEsc = await page.locator('#v-dna-decrypt-overlay').evaluate((el) => el.hidden);
+        const stayedOnHome = await page.evaluate(() => window.location.pathname === '/');
+        dnaTransitionCheck = {
+          srLabel,
+          overlayOpen,
+          hasRequestLog: decryptLog.includes('module.request('),
+          overlayHiddenAfterEsc,
+          stayedOnHome,
+        };
+        await page.locator('[data-dna-pill="0"]').click();
+        await page.waitForTimeout(160);
       }
       morphDesktop.push(await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1)));
       results.collisions.push(...(await checkDesktopHudCollisions(page, `desktop-1440-l0${k}`)));
@@ -691,6 +714,7 @@ try {
       cameraYBottom,
       artworkPlanes: topWorldStats.artworkPlanes,
       dnaModules: topWorldStats.dnaModules,
+      dnaTransitionCheck,
     };
     results.morphAccuracy.desktop = morphDesktop;
 
@@ -952,6 +976,17 @@ try {
   if (!(results.desktopPass5.cameraYBottom < -95)) F.push(`Expected cameraYBottom < -95, got ${results.desktopPass5.cameraYBottom}`);
   if ((results.desktopPass5.artworkPlanes ?? 0) < 12) F.push(`Expected >= 12 artworkPlanes, got ${results.desktopPass5.artworkPlanes}`);
   if ((results.desktopPass5.dnaModules ?? 0) !== 6) F.push(`Expected dnaModules === 6, got ${results.desktopPass5.dnaModules}`);
+  const dtc = results.desktopPass5.dnaTransitionCheck;
+  if (
+    !dtc ||
+    dtc.srLabel !== 'VENOM THEORIES — NEURAL NETWORK' ||
+    !dtc.overlayOpen ||
+    !dtc.hasRequestLog ||
+    !dtc.overlayHiddenAfterEsc ||
+    !dtc.stayedOnHome
+  ) {
+    F.push(`DNA 6-stage transition/abort check failed: ${JSON.stringify(dtc)}`);
+  }
 
   for (const [k, v] of results.morphAccuracy.mobile.entries()) {
     if (Math.abs(v - k) > 0.35) F.push(`Mobile L-0${k} morphState=${v} drifted > 0.35`);
