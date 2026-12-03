@@ -1,0 +1,259 @@
+---
+import { Image } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, url } from '../../data/site';
+import { getExperimentById, getObservations, getTheoryById } from '../../data/content';
+
+const observations = getObservations();
+---
+
+<BaseLayout
+  title={`${COPY.observations.title} — VENOMSLAB`}
+  description={COPY.observations.subtitle}
+>
+  <header class="v-page-header">
+    <div class="v-container">
+      <LabLabel text={COPY.observations.kicker} tone="ivory" live />
+      <h1 class="v-page-title">{COPY.observations.title}</h1>
+      <p class="v-page-lede">{COPY.observations.subtitle}</p>
+    </div>
+  </header>
+
+  <section class="v-container v-observations-section" aria-label="Lab notes and observation records">
+    <div class="v-grid v-grid--3">
+      {observations.map((entry, index) => {
+        const relatedExperiments = entry.relatedExperimentIds
+          .map((id) => getExperimentById(id))
+          .filter((e): e is NonNullable<typeof e> => Boolean(e));
+        const relatedTheories = entry.relatedTheoryIds
+          .map((id) => getTheoryById(id))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+        return (
+          <article id={entry.id} class="v-observation-entry">
+            <LabGridFrame
+              code={entry.code}
+              coordinates={`${COPY.observations.entryStatus} / ${entry.timestampLabel}`}
+            >
+              <div class="v-observation-inner">
+                <div class="v-observation-header">
+                  <p class="v-observation-line">
+                    <span>{entry.code}</span>
+                    <span aria-hidden="true">/</span>
+                    <span>{COPY.observations.entryStatus}</span>
+                    <span aria-hidden="true">/</span>
+                    <span>{entry.timestampLabel}</span>
+                  </p>
+                  {entry.temp && <TempBadge showCaption />}
+                </div>
+
+                <a href={url(`/lab-notes/${entry.id}/`)} class="v-aspect-9-16 v-still-frame">
+                  {'remote' in entry.image ? (
+                    <img
+                      src={entry.image.src}
+                      width={entry.image.width}
+                      height={entry.image.height}
+                      alt={entry.alt}
+                      loading={index < 2 ? 'eager' : 'lazy'}
+                      decoding="async"
+                    />
+                  ) : (
+                    <Image
+                      src={entry.image}
+                      widths={[480, 760]}
+                      sizes="(max-width: 639px) 92vw, (max-width: 1023px) 44vw, 380px"
+                      alt={entry.alt}
+                      loading={index < 2 ? 'eager' : 'lazy'}
+                      decoding="async"
+                    />
+                  )}
+                </a>
+
+                <h2 class="v-observation-title">
+                  <a href={url(`/lab-notes/${entry.id}/`)} class="v-title-link">
+                    {entry.title}
+                  </a>
+                </h2>
+
+                <LabCodeBlock
+                  headerComment={`src/data/observations.json -> ${entry.id}`}
+                  structName={entry.code}
+                  fields={[
+                    { key: 'note_id', value: entry.code, symbol: 'Λ' },
+                    { key: 'state', value: COPY.observations.entryStatus, symbol: '∂' },
+                    { key: 'timestamp', value: entry.timestampLabel, symbol: '∂' },
+                    {
+                      key: 'linked_records',
+                      value:
+                        [
+                          ...relatedExperiments.map((e) => e.experimentalId),
+                          ...relatedTheories.map((t) => t.code),
+                        ].join(' × ') || null,
+                      symbol: '×',
+                    },
+                  ]}
+                />
+
+                {entry.note && (
+                  <div class="v-archival-card">
+                    <div class="v-archival-card-head">
+                      <span class="v-archival-id">{entry.code}</span>
+                      <span class="v-archival-status">UNRESOLVED</span>
+                    </div>
+                    <p class="v-observation-note">{entry.note}</p>
+                    <hr class="v-archival-divider" />
+                    <p class="v-archival-sig">
+                      {entry.handwrittenAnnotation || 'Further investigation required. — V.'}
+                    </p>
+                  </div>
+                )}
+
+                {!entry.note && entry.handwrittenAnnotation && (
+                  <p class="v-observation-hand">{entry.handwrittenAnnotation}</p>
+                )}
+
+                <div class="v-observation-links">
+                  <a href={url(`/lab-notes/${entry.id}/`)} class="v-obs-link">
+                    <span>Open {entry.code} dossier</span>
+                    <span aria-hidden="true">→</span>
+                  </a>
+                  {relatedExperiments.map((exp) => (
+                    <a href={url(`/experiments/${exp.id}/`)} class="v-obs-link">
+                      <span>{exp.experimentalId} — {exp.title}</span>
+                      <span aria-hidden="true">→</span>
+                    </a>
+                  ))}
+                  {relatedTheories.map((theory) => (
+                    <a href={url(`/venom-theory/${theory.id}/`)} class="v-obs-link">
+                      <span>{theory.code}</span>
+                      <span aria-hidden="true">→</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </LabGridFrame>
+          </article>
+        );
+      })}
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .v-observation-entry {
+    scroll-margin-top: 6rem;
+    display: flex;
+    flex-direction: column;
+  }
+  .v-observation-entry :global(.v-grid-frame) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .v-observation-entry :global(.v-frame-content) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .v-observation-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+    flex: 1;
+  }
+  .v-observation-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .v-observation-line {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-aspect-9-16 {
+    aspect-ratio: 9 / 16;
+  }
+  .v-still-frame {
+    display: block;
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(7, 92, 66, 0.45);
+    background: var(--venom-black-emerald, #071C15);
+  }
+  .v-still-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .v-observation-title {
+    margin: 0.1rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-size: 1.4rem;
+    font-weight: 500;
+    color: var(--venom-ivory);
+  }
+  .v-title-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .v-title-link:hover,
+  .v-title-link:focus-visible {
+    text-decoration: underline;
+  }
+  .v-observation-note {
+    margin: 0.45rem 0 0;
+    font-family: var(--venom-font-sans);
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--venom-carbon, #090E0C);
+  }
+  .v-observation-hand {
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    border-left: 2px solid var(--venom-oxblood, #652B35);
+    background: rgba(205, 200, 184, 0.08);
+    font-family: var(--venom-font-hand);
+    font-size: 1.25rem;
+    line-height: 1.35;
+    color: var(--venom-archival-paper, #CDC8B8);
+  }
+  .v-observation-links {
+    margin-top: auto;
+    padding-top: 0.4rem;
+    display: grid;
+    gap: 0.45rem;
+  }
+  .v-obs-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-height: 44px;
+    padding: 0.45rem 0.8rem;
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.55);
+    background: rgba(7, 28, 21, 0.72);
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    color: var(--venom-ivory);
+  }
+  .v-obs-link:hover,
+  .v-obs-link:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+  }
+</style>

@@ -43,6 +43,9 @@ export interface TermSpec {
 export interface TerminalPayload {
   homeUrl: string;
   researchLogUrl: string;
+  archiveUrl?: string;
+  acquisitionsUrl?: string;
+  labNotesUrl?: string;
   theoryRoute: string;
   experiments: TermExp[];
   theories: TermTheory[];
@@ -220,6 +223,8 @@ export function mountVenomTerminal(root: HTMLElement, payload: TerminalPayload):
           ['LIST EXPERIMENTS', 'List staged experiments from archive'],
           ['OPEN THEORY_001', 'Open Venom Theory 001 document'],
           ['VIEW LAB_NOTES', 'List lab notes / observations'],
+          ['OPEN ARCHIVE', 'Open searchable Archive Index'],
+          ['OPEN ACQUISITIONS', 'Open Acquisitions / Specimens'],
           ['SEARCH ARCHIVE', 'Search real archive titles & IDs'],
           ['IDENTIFY SUBJECT', 'Display Research Log subject record'],
           ['ENTER THE LAB', 'Return to main laboratory (/)'],
@@ -267,6 +272,22 @@ export function mountVenomTerminal(root: HTMLElement, payload: TerminalPayload):
           );
         }
       });
+    },
+    'OPEN ARCHIVE': () => {
+      const target = payload.archiveUrl || '/archive/';
+      appendBlock((w) => {
+        w.appendChild(el('p', 'v-term-comment', `// ROUTING TO ${target}`));
+      });
+      closeParentDialogIfAny();
+      window.location.assign(target);
+    },
+    'OPEN ACQUISITIONS': () => {
+      const target = payload.acquisitionsUrl || '/acquisitions/';
+      appendBlock((w) => {
+        w.appendChild(el('p', 'v-term-comment', `// ROUTING TO ${target}`));
+      });
+      closeParentDialogIfAny();
+      window.location.assign(target);
     },
     'SEARCH ARCHIVE': () => {
       setSearchMode(true);

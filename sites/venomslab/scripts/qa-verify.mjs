@@ -23,6 +23,12 @@ const ROUTES = [
   '/experiments/exp-001/',
   '/venom-theory/',
   '/venom-theory/theory-001/',
+  '/lab-notes/',
+  '/lab-notes/lab-note-001/',
+  '/archive/',
+  '/the-subject/',
+  '/acquisitions/',
+  '/acquisitions/spec-001/',
   '/research-log/',
   '/specimens/',
   '/specimens/spec-001/',
@@ -497,6 +503,10 @@ try {
     const subpages = [
       { route: '/experiments/', shot: 'pass7-mobile-390-experiments.png', name: 'experiments' },
       { route: '/venom-theory/', shot: 'pass7-mobile-390-venom-theory.png', name: 'venomTheory' },
+      { route: '/lab-notes/', shot: 'pass7-mobile-390-lab-notes.png', name: 'labNotes' },
+      { route: '/archive/', shot: 'pass7-mobile-390-archive.png', name: 'archive' },
+      { route: '/the-subject/', shot: 'pass7-mobile-390-the-subject.png', name: 'theSubject' },
+      { route: '/acquisitions/', shot: 'pass7-mobile-390-acquisitions.png', name: 'acquisitions' },
       { route: '/observations/', shot: 'pass7-mobile-390-observations.png', name: 'observations' },
       { route: '/specimens/', shot: 'pass7-mobile-390-specimens.png', name: 'specimens' },
       { route: '/research-log/', shot: 'pass7-mobile-390-research-log.png', name: 'researchLog' },
@@ -660,6 +670,24 @@ try {
       artworkPlanes: topWorldStats.artworkPlanes,
     };
     results.morphAccuracy.desktop = morphDesktop;
+
+    // 6-tab single-row check + Archive interactive test on desktop 1440
+    await page.goto(`${BASE_URL}/archive/`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-desktop-1440-archive.png') });
+    const archiveInitialText = await page.locator('[data-archive-count]').textContent();
+    await page.locator('[data-archive-search]').fill('THEORY_001');
+    await page.waitForTimeout(100);
+    const archiveFilteredText = await page.locator('[data-archive-count]').textContent();
+    await page.locator('[data-archive-search]').fill('');
+    await page.locator('[data-archive-view="visual"]').click();
+    const archiveVisualVisible = await page.locator('[data-archive-panel="visual"]').isVisible();
+    results.archivePage = {
+      archiveInitialText: archiveInitialText?.trim(),
+      archiveFilteredText: archiveFilteredText?.trim(),
+      archiveVisualVisible,
+    };
+
     await ctx.close();
   }
 
@@ -911,12 +939,19 @@ try {
   const st = results.subpageTones;
   if (!st.experiments?.emerald || st.experiments?.oxblood > 0) F.push(`Experiments symbolic tone mismatch: ${JSON.stringify(st.experiments)}`);
   if (!st.specimens?.gold || st.specimens?.oxblood > 0) F.push(`Specimens symbolic tone mismatch: ${JSON.stringify(st.specimens)}`);
+  if (!st.acquisitions?.gold || st.acquisitions?.oxblood > 0) F.push(`Acquisitions symbolic tone mismatch: ${JSON.stringify(st.acquisitions)}`);
   if (!st.venomTheory?.oxblood) F.push(`Venom Theory missing oxblood: ${JSON.stringify(st.venomTheory)}`);
   if (!st.observations?.ivory) F.push(`Observations missing ivory: ${JSON.stringify(st.observations)}`);
+  if (!st.labNotes?.ivory) F.push(`Lab Notes missing ivory: ${JSON.stringify(st.labNotes)}`);
+  if (!st.theSubject?.emerald) F.push(`The Subject missing emerald: ${JSON.stringify(st.theSubject)}`);
+  if (!st.archive?.emerald) F.push(`The Archive missing emerald: ${JSON.stringify(st.archive)}`);
+  if (!results.archivePage?.archiveFilteredText?.includes('1 OF') || !results.archivePage?.archiveVisualVisible) {
+    F.push(`Archive search/view toggle failed: ${JSON.stringify(results.archivePage)}`);
+  }
 
-  for (const [r, vps] of Object.entries(results.routes)) {
+      for (const [r, vps] of Object.entries(results.routes)) {
     for (const [vp, m] of Object.entries(vps)) {
-      if (m.status !== 200 || m.overflow || m.brokenImgs.length || m.missingAlt || m.errorsCount || m.failedReqsCount) {
+      if (m.status !== 200 || m.overflow || m.brokenImgs.length || m.missingAlt || m.errorsCount || m.failedReqsCount || m.osTabsCount !== 6) {
         F.push(`Route failure ${r} @ ${vp}: ${JSON.stringify(m)}`);
       }
     }

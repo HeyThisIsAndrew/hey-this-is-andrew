@@ -18,10 +18,11 @@ export const SITE = {
 
 export const OS_NAV_TABS = [
   { code: '01', label: 'EXPERIMENTS', href: url('/experiments/') },
-  { code: '02', label: 'THEORIES', href: url('/venom-theory/') },
-  { code: '03', label: 'OBSERVATIONS', href: url('/observations/') },
-  { code: '04', label: 'SPECIMENS', href: url('/specimens/') },
-  { code: '05', label: 'RESEARCH LOG', href: url('/research-log/') },
+  { code: '02', label: 'VENOM THEORIES', href: url('/venom-theory/') },
+  { code: '03', label: 'LAB NOTES', href: url('/lab-notes/') },
+  { code: '04', label: 'THE ARCHIVE', href: url('/archive/') },
+  { code: '05', label: 'THE SUBJECT', href: url('/the-subject/') },
+  { code: '06', label: 'ACQUISITIONS', href: url('/acquisitions/') },
 ];
 
 export const QUICK_SEARCH_TERMS = ['EXP', 'THEORY', 'LAB_NOTE', 'SPECIMEN'];
@@ -34,27 +35,33 @@ export const NAV_LINKS: NavItem[] = [
     subsections: [],
   },
   {
-    label: 'Venom Theory',
+    label: 'Venom Theories',
     href: url('/venom-theory/'),
     section: 'venom-theory',
     subsections: [],
   },
   {
-    label: 'Research Log',
-    href: url('/research-log/'),
-    section: 'research-log',
+    label: 'Lab Notes',
+    href: url('/lab-notes/'),
+    section: 'lab-notes',
     subsections: [],
   },
   {
-    label: 'Specimens',
-    href: url('/specimens/'),
-    section: 'specimens',
+    label: 'The Archive',
+    href: url('/archive/'),
+    section: 'archive',
     subsections: [],
   },
   {
-    label: 'Observations',
-    href: url('/observations/'),
-    section: 'observations',
+    label: 'The Subject',
+    href: url('/the-subject/'),
+    section: 'the-subject',
+    subsections: [],
+  },
+  {
+    label: 'Acquisitions',
+    href: url('/acquisitions/'),
+    section: 'acquisitions',
     subsections: [],
   },
 ];
@@ -127,9 +134,19 @@ export const COPY = {
     title: 'Specimens',
     availabilityNote: 'Limited print — details on request',
   },
+  acquisitions: {
+    kicker: 'The Preservation Chamber',
+    title: 'Acquisitions',
+    subtitle: 'Limited print — details on request',
+  },
+  archive: {
+    kicker: 'The Index',
+    title: 'The Archive',
+    subtitle: 'Indexed experimental records across artworks, Venom theories, lab notes, and specimens.',
+  },
   observations: {
     kicker: 'Lab Notes',
-    title: 'Observations',
+    title: 'Lab Notes',
     subtitle: 'Behind the scenes, sketches, and process documentation.',
     entryStatus: 'OBSERVATION RECORDED',
   },

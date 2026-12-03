@@ -237,6 +237,10 @@ export function getObservations(): ObservationRecord[] {
     }));
 }
 
+export function getObservationById(id: string): ObservationRecord | undefined {
+  return getObservations().find((obs) => obs.id === id);
+}
+
 export function getTerminalPayload() {
   const experiments = getExperiments();
   const theories = getTheories();
@@ -248,7 +252,10 @@ export function getTerminalPayload() {
   return {
     payload: {
       homeUrl,
-      researchLogUrl: url('/research-log/'),
+      researchLogUrl: url('/the-subject/'),
+      archiveUrl: url('/archive/'),
+      acquisitionsUrl: url('/acquisitions/'),
+      labNotesUrl: url('/lab-notes/'),
       theoryRoute,
       experiments: experiments.map((exp) => ({
         id: exp.id,
@@ -276,7 +283,7 @@ export function getTerminalPayload() {
         timestampLabel: obs.timestampLabel,
         entryStatus: COPY.observations.entryStatus,
         temp: obs.temp,
-        href: url(`/observations/#${obs.id}`),
+        href: url(`/lab-notes/${obs.id}/`),
       })),
       specimens: specimens.map((spec) => ({
         id: spec.id,
@@ -284,7 +291,7 @@ export function getTerminalPayload() {
         title: spec.title,
         status: spec.availabilityStatus,
         temp: spec.temp,
-        href: url(`/specimens/${spec.id}/`),
+        href: url(`/acquisitions/${spec.id}/`),
       })),
       subject: {
         heading: COPY.researchLog.subjectHeading,
@@ -297,6 +304,8 @@ export function getTerminalPayload() {
       { cmd: 'LIST EXPERIMENTS', hint: `${experiments.length} staged` },
       { cmd: 'OPEN THEORY_001', hint: 'Open theory doc' },
       { cmd: 'VIEW LAB_NOTES', hint: `${observations.length} notes` },
+      { cmd: 'OPEN ARCHIVE', hint: 'Search index' },
+      { cmd: 'OPEN ACQUISITIONS', hint: `${specimens.length} specimens` },
       { cmd: 'SEARCH ARCHIVE', hint: 'Query records' },
       { cmd: 'IDENTIFY SUBJECT', hint: 'Subject VENOM' },
       { cmd: 'ENTER THE LAB', hint: 'Return to /' },

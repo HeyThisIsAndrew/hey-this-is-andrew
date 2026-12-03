@@ -748,12 +748,21 @@ function initVenomElevator(): void {
       const offset = targetId === 'floor-00' ? -getHeaderHeight() - 120 : -getHeaderHeight() - 6;
       if (lenis && !motionQuery.matches && !isMotionPaused) {
         lenis.scrollTo(target, { duration: 1.05, offset });
+      } else if (motionQuery.matches || isMotionPaused) {
+        const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + offset));
+        window.scrollTo({ top, behavior: 'auto' });
       } else {
         const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + offset));
-        window.scrollTo({
-          top,
-          behavior: motionQuery.matches ? 'auto' : 'smooth',
+        const scrollProxy = { y: window.scrollY };
+        const tween = gsap.to(scrollProxy, {
+          y: top,
+          duration: 0.55,
+          ease: 'power3.out',
+          onUpdate: () => window.scrollTo({ top: Math.round(scrollProxy.y), behavior: 'instant' }),
         });
+        const cancelTween = () => tween.kill();
+        window.addEventListener('touchstart', cancelTween, { once: true, passive: true });
+        window.addEventListener('wheel', cancelTween, { once: true, passive: true });
       }
     });
   }
