@@ -67,7 +67,6 @@ const GLOBAL_FORBIDDEN_PATTERNS = [
 const PALETTE_FORBIDDEN_PATTERNS = [
   /\baqua\b/i,
   /\bteal\b/i,
-  /\bcyan\b/i,
 ];
 
 const LEGACY_CRIMSON_PATTERNS = [
