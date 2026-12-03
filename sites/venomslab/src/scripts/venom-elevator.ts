@@ -1638,16 +1638,14 @@ function initVenomElevator(): void {
 
     if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = false;
 
+    // STAGE 01: REQUEST RECEIVED (immediate synchronous feedback on click)
+    dnaNavRig?.setModuleStatusOverride('ALIGNING');
+    dnaNavRig?.setDimOthers(modIdx, 1.0);
+    dnaNavRig?.triggerModuleHover(modIdx);
+    pushStage('STAGE_01 // REQUEST RECEIVED', [`> module.request(${cfg.label})`]);
+
     const tl = gsap.timeline();
     dnaTransitionTl = tl;
-
-    // STAGE 01: REQUEST RECEIVED
-    tl.call(() => {
-      dnaNavRig?.setModuleStatusOverride('ALIGNING');
-      dnaNavRig?.setDimOthers(modIdx, 1.0);
-      dnaNavRig?.triggerModuleHover(modIdx);
-      pushStage('STAGE_01 // REQUEST RECEIVED', [`> module.request(${cfg.label})`]);
-    }, [], 0);
 
     // STAGE 02: AXIS ALIGNMENT
     tl.call(() => {

@@ -445,13 +445,13 @@ try {
       await page.locator('[data-hud-pill-toggle]').tap();
       await page.locator(`#v-hud-mobile-panel [data-floor-jump="floor-0${k}"]`).tap();
       await page.waitForTimeout(850);
-      await page.waitForFunction(() => {
+      await page.waitForFunction((floorK) => {
         const s = document.getElementById('venom-elevator-stage');
         if (!s) return true;
         const cur = Number(s.dataset.morphState ?? -1);
         const tgt = Number(s.dataset.morphTarget ?? -1);
-        return Math.abs(cur - tgt) < 0.08;
-      }, null, { timeout: 1500 }).catch(() => {});
+        return Math.abs(tgt - floorK) < 0.25 && Math.abs(cur - tgt) < 0.12;
+      }, k, { timeout: 3000 }).catch(() => {});
       const morphVal = await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1));
       floorMorphMobile.push(morphVal);
 
@@ -665,25 +665,29 @@ try {
 
         // P0 #3: pill focus scramble (clean SR label), 6-stage decrypt overlay, and Esc abort
         await page.locator('[data-dna-pill="1"]').click();
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(80);
         const srLabel = (await page.locator('[data-dna-sr-label]').textContent())?.trim() ?? '';
-        await page.locator('[data-dna-enter]').click();
-        await page.waitForTimeout(260);
-        const overlayOpen = await page.locator('#v-dna-decrypt-overlay').evaluate((el) => !el.hidden);
-        const decryptLog = (await page.locator('[data-dna-decrypt-log]').textContent()) ?? '';
+        await page.locator('[data-dna-enter]').evaluate((el) => /** @type {HTMLElement} */ (el).click());
+        const dnaSnap = await page.evaluate(() => {
+          const ov = document.getElementById('v-dna-decrypt-overlay');
+          const log = document.querySelector('[data-dna-decrypt-log]')?.textContent ?? '';
+          return { overlayOpen: Boolean(ov && !ov.hidden), hasRequestLog: log.includes('module.request(') };
+        });
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(180);
-        const overlayHiddenAfterEsc = await page.locator('#v-dna-decrypt-overlay').evaluate((el) => el.hidden);
-        const stayedOnHome = await page.evaluate(() => window.location.pathname === '/');
+        await page.waitForTimeout(120);
+        const postEsc = await page.evaluate(() => ({
+          overlayHiddenAfterEsc: Boolean(document.getElementById('v-dna-decrypt-overlay')?.hidden),
+          stayedOnHome: window.location.pathname === '/',
+        }));
         dnaTransitionCheck = {
           srLabel,
-          overlayOpen,
-          hasRequestLog: decryptLog.includes('module.request('),
-          overlayHiddenAfterEsc,
-          stayedOnHome,
+          overlayOpen: dnaSnap.overlayOpen,
+          hasRequestLog: dnaSnap.hasRequestLog,
+          overlayHiddenAfterEsc: postEsc.overlayHiddenAfterEsc,
+          stayedOnHome: postEsc.stayedOnHome,
         };
         await page.locator('[data-dna-pill="0"]').click();
-        await page.waitForTimeout(160);
+        await page.waitForTimeout(120);
       }
       morphDesktop.push(await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1)));
       results.collisions.push(...(await checkDesktopHudCollisions(page, `desktop-1440-l0${k}`)));
@@ -733,6 +737,21 @@ try {
       archiveFilteredText: archiveFilteredText?.trim(),
       archiveVisualVisible,
     };
+
+    // P1 #7: 7-Mode Artwork Inspector on /experiments/exp-001/
+    await page.goto(`${BASE_URL}/experiments/exp-001/`, { waitUntil: 'networkidle' });
+    const inspectorTabCount = await page.locator('[data-inspector-tab]').count();
+    await page.locator('[data-inspector-tab="micro"]').click();
+    const microSelected = await page.locator('[data-inspector-tab="micro"]').getAttribute('aria-selected');
+    const microText = (await page.locator('[data-inspector-panel="micro"]').textContent())?.trim() ?? '';
+    results.inspectorCheck = {
+      inspectorTabCount,
+      microSelected: microSelected === 'true',
+      hasPendingNotice: microText.includes('SPECIMEN PENDING'),
+    };
+    if (inspectorTabCount !== 7 || microSelected !== 'true' || !microText.includes('SPECIMEN PENDING')) {
+      results.failures.push(`7-Mode Artwork Inspector check failed: ${JSON.stringify(results.inspectorCheck)}`);
+    }
 
     await ctx.close();
   }
