@@ -18,7 +18,52 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+/**
+ * Extract candidate URLs from an HTML `srcset` attribute per the HTML Living Standard.
+ * Commas inside URLs (such as Cloudinary/Substack CDN transform segments) are preserved;
+ * only trailing commas on descriptorless URLs or unparenthesized commas in descriptors separate candidates.
+ */
+export function parseSrcsetUrls(srcset) {
+  const input = String(srcset || '');
+  const urls = [];
+  const isSpace = (ch) => ch === ' ' || ch === '\t' || ch === '\n' || ch === '\f' || ch === '\r';
+  let pos = 0;
+
+  while (pos < input.length) {
+    while (pos < input.length && (isSpace(input[pos]) || input[pos] === ',')) pos += 1;
+    if (pos >= input.length) break;
+
+    const start = pos;
+    while (pos < input.length && !isSpace(input[pos])) pos += 1;
+    const rawUrl = input.slice(start, pos);
+
+    if (rawUrl.endsWith(',')) {
+      const cleaned = rawUrl.replace(/,+$/, '');
+      if (cleaned) urls.push(cleaned);
+      continue;
+    }
+
+    if (rawUrl) urls.push(rawUrl);
+
+    let parens = 0;
+    while (pos < input.length) {
+      const ch = input[pos];
+      if (ch === '(') parens += 1;
+      else if (ch === ')' && parens > 0) parens -= 1;
+      else if (ch === ',' && parens === 0) {
+        pos += 1;
+        break;
+      }
+      pos += 1;
+    }
+  }
+
+  return urls;
+}
+
+function runAudit() {
 const dist = path.resolve(process.argv[2] || 'dist');
 const base = (process.env.BASE_PATH || process.env.ASTRO_BASE || '/').replace(/\/?$/, '/');
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
@@ -216,8 +261,7 @@ for (const page of pages) {
   }
 
   for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) {
-    for (const part of m[1].split(',')) {
-      const url = part.trim().split(/\s+/)[0];
+    for (const url of parseSrcsetUrls(m[1])) {
       if (url && !/^https?:/.test(url) && !resolveLocal(url)) fail(page, `broken srcset: ${url}`);
     }
   }
@@ -238,3 +282,11 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('audit-dist: ok');
+}
+
+const isDirectRun =
+  Boolean(process.argv[1]) &&
+  fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+if (isDirectRun) {
+  runAudit();
+}
