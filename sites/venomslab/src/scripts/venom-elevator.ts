@@ -54,6 +54,10 @@ import {
   type DnaNavigationController,
 } from './world/dna-navigation';
 import { createEntrance } from './world/entrance';
+import {
+  createBotanicalOceanicLayers,
+  type BotanicalOceanicController,
+} from './world/botanical-oceanic';
 import { TextScrambleDecoder } from './world/text-scramble';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -776,6 +780,7 @@ function initVenomElevator(): void {
   let chamberCrystalGroup: Group | null = null;
 
   let dnaNavRig: DnaNavigationController | null = null;
+  let botanicalOceanic: BotanicalOceanicController | null = null;
 
   // Interactive 3D World Showcase Artwork Glass Planes & Spark Trail Pool
   const artworkPlanes: ArtworkPlaneBundle[] = [];
@@ -1385,9 +1390,13 @@ function initVenomElevator(): void {
         scene.add(dnaNavRig.rootGroup);
       }
 
+      botanicalOceanic = createBotanicalOceanicLayers({ isMobile, disposables });
+      scene.add(botanicalOceanic.botanicalGroup, botanicalOceanic.oceanicGroup);
+
       if (stage) {
         stage.dataset.artworkPlanes = String(artworkMeshes.length);
         stage.dataset.dnaModules = String(dnaNavRig?.getModuleCount() ?? 0);
+        stage.dataset.oceanicReady = '1';
       }
 
       const resizeStage = () => {
@@ -2214,6 +2223,10 @@ function initVenomElevator(): void {
           dnaNavRig.update(dt, elapsed, smoothMorph, camera.position);
           syncDnaTelemetryUi(false);
         }
+      }
+
+      if (botanicalOceanic) {
+        botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY);
       }
 
       renderer.render(scene, camera);
