@@ -47,6 +47,14 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+import {
+  createDnaNavigationRig,
+  frameDnaAxis,
+  type DnaModuleConfig,
+  type DnaNavigationController,
+} from './world/dna-navigation';
+import { createEntrance } from './world/entrance';
+import { TextScrambleDecoder } from './world/text-scramble';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -146,6 +154,13 @@ void main() {
   float vignette = smoothstep(1.42, 0.22, length(p * vec2(0.84, 0.96)));
   col = mix(carbon, col, 0.30 + 0.70 * vignette);
 
+  // Soft grazing light at the upper corners, with a dark centre for the seal.
+  vec2 uv = vUv;
+  float left = exp(-5.0*length((uv-vec2(.04,1.06))*vec2(1.,1.18)));
+  float right = exp(-5.5*length((uv-vec2(.95,1.03))*vec2(1.,1.2)));
+  vec3 chamber = vec3(.025,.038,.046) + vec3(.056,.18,.145)*(left+right)*(.65+f);
+  chamber += vec3(.006,.033,.022)*f + (hash(floor(gl_FragCoord.xy))-.5)*.012;
+  col = mix(chamber,col,smoothstep(.42,1.4,uMorph));
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -380,88 +395,6 @@ function createStudioEnvTexture(): CanvasTexture | null {
   return tex;
 }
 
-// ── Closed Tapered Sculptural Tube Builder (Zone 0 Monolithic V) ───────────
-function buildTaperedVTube(curve: CatmullRomCurve3, tubularSegs: number, radialSegs: number): {
-  geometry: BufferGeometry;
-  tipStart: Vector3;
-  tipEnd: Vector3;
-  tipRadius: number;
-} {
-  const frames = curve.computeFrenetFrames(tubularSegs, false);
-  const cols = tubularSegs + 1;
-  const rows = radialSegs + 1;
-  const positions = new Float32Array(cols * rows * 3);
-  const normals = new Float32Array(cols * rows * 3);
-  const uvs = new Float32Array(cols * rows * 2);
-  const indices: number[] = [];
-
-  const getRadius = (t: number) => {
-    const d = Math.abs(t - 0.5) * 2.0;
-    const shoulder = Math.exp(-Math.pow((d - 0.82) / 0.22, 2)) * 0.044;
-    const tipTaper = Math.max(0, d - 0.84) * 0.09;
-    return 0.145 + 0.072 * Math.pow(d, 0.9) + shoulder - tipTaper;
-  };
-
-  const vertex = new Vector3();
-  const normal = new Vector3();
-
-  for (let i = 0; i <= tubularSegs; i += 1) {
-    const t = i / tubularSegs;
-    const p = curve.getPointAt(t);
-    const N = frames.normals[i];
-    const B = frames.binormals[i];
-    const r = getRadius(t);
-
-    for (let j = 0; j <= radialSegs; j += 1) {
-      const v = (j / radialSegs) * Math.PI * 2;
-      const sin = Math.sin(v);
-      const cos = -Math.cos(v);
-
-      normal.x = cos * N.x + sin * B.x;
-      normal.y = cos * N.y + sin * B.y;
-      normal.z = cos * N.z + sin * B.z;
-      normal.normalize();
-
-      vertex.x = p.x + r * normal.x;
-      vertex.y = p.y + r * normal.y;
-      vertex.z = p.z + r * normal.z;
-
-      const idx = i * rows + j;
-      positions[idx * 3] = vertex.x;
-      positions[idx * 3 + 1] = vertex.y;
-      positions[idx * 3 + 2] = vertex.z;
-      normals[idx * 3] = normal.x;
-      normals[idx * 3 + 1] = normal.y;
-      normals[idx * 3 + 2] = normal.z;
-      uvs[idx * 2] = t;
-      uvs[idx * 2 + 1] = j / radialSegs;
-    }
-  }
-
-  for (let i = 0; i < tubularSegs; i += 1) {
-    for (let j = 0; j < radialSegs; j += 1) {
-      const a = i * rows + j;
-      const b = (i + 1) * rows + j;
-      const c = (i + 1) * rows + (j + 1);
-      const d = i * rows + (j + 1);
-      indices.push(a, b, d, b, c, d);
-    }
-  }
-
-  const geometry = new BufferGeometry();
-  geometry.setIndex(indices);
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-
-  return {
-    geometry,
-    tipStart: curve.getPointAt(0),
-    tipEnd: curve.getPointAt(1),
-    tipRadius: getRadius(1),
-  };
-}
-
 interface WorldArtworkItem {
   id: string;
   code: string;
@@ -477,6 +410,7 @@ interface WorldDataPayload {
   experiments: WorldArtworkItem[];
   observations: WorldArtworkItem[];
   specimens: WorldArtworkItem[];
+  dnaNav?: DnaModuleConfig[];
 }
 
 interface ArtworkPlaneBundle {
@@ -506,9 +440,13 @@ interface WorldKeyframe {
 
 // Unified continuous vertical world coordinate spline (y = 0 -> y = -112)
 const WORLD_KEYFRAMES: WorldKeyframe[] = [
-  { pos: 0.0, camX: 0.0, camY: 0.2, camZ: 6.2, lookX: 0.0, lookY: -0.2, lookZ: 0.0 },
+  { pos: 0.0, camX: 0.0, camY: 0.0, camZ: 6.2, lookX: 0.0, lookY: 0.0, lookZ: 0.0 },
+  { pos: 0.18, camX: 0.15, camY: -0.16, camZ: 5.6, lookX: 0, lookY: -0.24, lookZ: 0 },
+  { pos: 0.35, camX: -0.48, camY: -3.2, camZ: 3.9, lookX: 0, lookY: -4.3, lookZ: -0.3 },
   { pos: 0.5, camX: 0.0, camY: -11.5, camZ: 5.4, lookX: 0.0, lookY: -15.5, lookZ: -0.6 },
-  { pos: 1.0, camX: 0.8, camY: -28.0, camZ: 6.4, lookX: 0.0, lookY: -29.5, lookZ: -1.5 },
+  // Pass within a few metres of the first glass plate, then reveal the full axis.
+  { pos: 0.76, camX: -0.42, camY: -26.1, camZ: 4.55, lookX: 0, lookY: -26.4, lookZ: 1.1 },
+  { pos: 1.0, camX: 0.0, camY: -29.0, camZ: 6.4, lookX: 0.0, lookY: -29.0, lookZ: -1.5 },
   { pos: 2.0, camX: -0.9, camY: -49.0, camZ: 6.8, lookX: 0.0, lookY: -50.0, lookZ: -1.2 },
   { pos: 3.0, camX: 0.9, camY: -68.0, camZ: 6.2, lookX: 0.4, lookY: -68.5, lookZ: -1.2 },
   { pos: 4.0, camX: -0.4, camY: -85.0, camZ: 6.9, lookX: 0.0, lookY: -85.5, lookZ: -1.0 },
@@ -591,7 +529,6 @@ function initVenomElevator(): void {
   const coordX = document.querySelector<HTMLElement>('[data-coord-x]');
   const coordY = document.querySelector<HTMLElement>('[data-coord-y]');
   const coordZ = document.querySelector<HTMLElement>('[data-coord-z]');
-  const waveEl = document.querySelector<SVGPathElement>('[data-wave-path]');
   const floorEls = Array.from(shaft.querySelectorAll<HTMLElement>('[data-floor-index]'));
 
   let worldData: WorldDataPayload = { experiments: [], observations: [], specimens: [] };
@@ -614,13 +551,16 @@ function initVenomElevator(): void {
     Math.round(document.getElementById('site-header')?.getBoundingClientRect().height || 0);
 
   const computeDomMorphTarget = (): number => {
-    if (window.scrollY <= 12) return 0;
+    if (window.scrollY <= 0) return 0;
     if (floorEls.length < 2) return scrollProgress * 5.0;
     const pivotY = getHeaderHeight() + window.innerHeight * 0.36;
     const anchors = floorEls.map((el) => {
       const rect = el.getBoundingClientRect();
       return rect.top + Math.min(el.offsetHeight * 0.22, window.innerHeight * 0.28);
     });
+    // Start at the actual top. Using a viewport pivot for the first anchor
+    // jumped straight past the seal as soon as the visitor moved the wheel.
+    anchors[0] = pivotY - window.scrollY;
     if (pivotY <= anchors[0]) return 0;
     const last = anchors.length - 1;
     if (pivotY >= anchors[last]) return last;
@@ -746,13 +686,14 @@ function initVenomElevator(): void {
       if (!target) return;
       setMobilePanelOpen(false);
       const offset = targetId === 'floor-00' ? -getHeaderHeight() - 120 : -getHeaderHeight() - 6;
+      // Lenis also subtracts CSS scroll-margin from element targets. Use the
+      // same absolute destination as native scrolling so L-00 clears the header.
+      const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + offset));
       if (lenis && !motionQuery.matches && !isMotionPaused) {
-        lenis.scrollTo(target, { duration: 1.05, offset });
+        lenis.scrollTo(top, { duration: 1.05 });
       } else if (motionQuery.matches || isMotionPaused) {
-        const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + offset));
         window.scrollTo({ top, behavior: 'auto' });
       } else {
-        const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + offset));
         const scrollProxy = { y: window.scrollY };
         const tween = gsap.to(scrollProxy, {
           y: top,
@@ -825,8 +766,7 @@ function initVenomElevator(): void {
   let rimLight: PointLight | null = null;
   let dynamicAccentLight: PointLight | null = null;
 
-  let zone0VGroup: Group | null = null;
-  const state0Geos: { geo: BufferGeometry; base: Float32Array }[] = [];
+  let entrance: ReturnType<typeof createEntrance> | null = null;
   let cellOrganellesGroup: Group | null = null;
   let knotMesh: Mesh | null = null;
   let knotScannerRingA: Mesh | null = null;
@@ -834,7 +774,8 @@ function initVenomElevator(): void {
   let sphereOrganismGeo: BufferGeometry | null = null;
   let sphereOrganismBasePos: Float32Array | null = null;
   let chamberCrystalGroup: Group | null = null;
-  let shaftParticles: Points | null = null;
+
+  let dnaNavRig: DnaNavigationController | null = null;
 
   // Interactive 3D World Showcase Artwork Glass Planes & Spark Trail Pool
   const artworkPlanes: ArtworkPlaneBundle[] = [];
@@ -869,7 +810,7 @@ function initVenomElevator(): void {
       scene.fog = new FogExp2(0x090e0c, 0.028);
 
       camera = new PerspectiveCamera(44, Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight), 0.1, 65);
-      camera.position.set(0, 0.2, 6.2);
+      camera.position.set(0, 0, 6.2);
 
       const ptrVec = new Vector2(0.5, 0.5);
 
@@ -932,45 +873,6 @@ function initVenomElevator(): void {
       const bokehTex = createBokehSporeTexture();
       if (bokehTex) disposables.push(bokehTex);
 
-      // Full-shaft 3D Bokeh Particle Column (y = +12 down to y = -124)
-      {
-        const count = isMobile ? 480 : 1200;
-        const pos = new Float32Array(count * 3);
-        const colors = new Float32Array(count * 3);
-        const palette = [new Color(0x008f65), new Color(0x45d6a0), new Color(0xb39a70), new Color(0xe5e1d6)];
-        for (let i = 0; i < count; i += 1) {
-          const seedA = Math.sin(i * 12.9898) * 43758.5453;
-          const seedB = Math.sin(i * 78.233) * 24634.6345;
-          const seedC = Math.sin(i * 39.425) * 19374.2817;
-          const rx = seedA - Math.floor(seedA);
-          const ry = seedB - Math.floor(seedB);
-          const rz = seedC - Math.floor(seedC);
-          pos[i * 3] = (rx - 0.5) * 16.0;
-          pos[i * 3 + 1] = 12 - ry * 136.0;
-          pos[i * 3 + 2] = -10.0 + rz * 14.5;
-          const c = palette[i % palette.length];
-          colors[i * 3] = c.r;
-          colors[i * 3 + 1] = c.g;
-          colors[i * 3 + 2] = c.b;
-        }
-        const pGeo = new BufferGeometry();
-        pGeo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-        pGeo.setAttribute('color', new Float32BufferAttribute(colors, 3));
-        const pMat = new PointsMaterial({
-          size: isMobile ? 0.14 : 0.12,
-          map: bokehTex ?? undefined,
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.72,
-          alphaTest: 0.01,
-          depthWrite: false,
-          blending: AdditiveBlending,
-        });
-        shaftParticles = new Points(pGeo, pMat);
-        scene.add(shaftParticles);
-        disposables.push(pGeo, pMat);
-      }
-
       // Pointer Light-Trail Spark Pool
       {
         sparkGeo = new BufferGeometry();
@@ -995,96 +897,11 @@ function initVenomElevator(): void {
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // ZONE 0 (y = 0): Monolithic 3D V + Halo + Twin Rails + Horizon Plane
+      // ZONE 0: Reflective seal, folded ribbon and suspended particles
       // ════════════════════════════════════════════════════════════════════
       {
-        zone0VGroup = new Group();
-        const vCurve = new CatmullRomCurve3([
-          new Vector3(-0.88, 0.96, 0.08),
-          new Vector3(-0.64, 0.24, -0.05),
-          new Vector3(-0.34, -0.54, 0.04),
-          new Vector3(0.0, -0.90, 0.10),
-          new Vector3(0.34, -0.54, 0.04),
-          new Vector3(0.64, 0.24, -0.05),
-          new Vector3(0.88, 0.96, 0.08),
-        ]);
-        const vTube = buildTaperedVTube(vCurve, isMobile ? 88 : 132, isMobile ? 20 : 28);
-        const capAGeo = new SphereGeometry(vTube.tipRadius, isMobile ? 18 : 26, isMobile ? 14 : 20);
-        capAGeo.translate(vTube.tipStart.x, vTube.tipStart.y, vTube.tipStart.z);
-        const capBGeo = new SphereGeometry(vTube.tipRadius, isMobile ? 18 : 26, isMobile ? 14 : 20);
-        capBGeo.translate(vTube.tipEnd.x, vTube.tipEnd.y, vTube.tipEnd.z);
-
-        for (const geo of [vTube.geometry, capAGeo, capBGeo]) {
-          const pos = geo.attributes.position as Float32BufferAttribute;
-          const base = new Float32Array(pos.array.length);
-          base.set(pos.array as Float32Array);
-          state0Geos.push({ geo, base });
-          disposables.push(geo);
-        }
-
-        const vMat = makePhysical({
-          color: 0x071c15,
-          emissive: 0x042b1d,
-          emissiveIntensity: 0.44,
-          roughness: 0.05,
-          metalness: 0.34,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.04,
-          envMapIntensity: 2.35,
-          iridescence: 0.35,
-          iridescenceIOR: 1.35,
-        });
-        zone0VGroup.add(new Mesh(vTube.geometry, vMat), new Mesh(capAGeo, vMat), new Mesh(capBGeo, vMat));
-
-        // Containment halo ring around V
-        const haloGeo = new TorusGeometry(1.48, 0.036, 18, 96);
-        const haloMat = makePhysical({
-          color: 0x075c42,
-          emissive: 0x075c42,
-          emissiveIntensity: 0.48,
-          roughness: 0.14,
-          metalness: 0.68,
-          clearcoat: 1.0,
-          envMapIntensity: 2.3,
-        }, [0.702, 0.604, 0.439], 1.2);
-        const haloMesh = new Mesh(haloGeo, haloMat);
-        haloMesh.rotation.x = 0.08;
-        zone0VGroup.add(haloMesh);
-        disposables.push(haloGeo);
-        scene.add(zone0VGroup);
-
-        // Twin curving crossed guide rails plunging downward into the void
-        const railMat = makePhysical({
-          color: 0x075c42,
-          emissive: 0x042a1e,
-          emissiveIntensity: 0.52,
-          roughness: 0.12,
-          metalness: 0.72,
-          clearcoat: 1.0,
-          envMapIntensity: 2.3,
-        }, [0.271, 0.839, 0.627], 1.4);
-
-        const railCurves = [
-          new CatmullRomCurve3([
-            new Vector3(0.46, -1.32, -0.14),
-            new Vector3(-0.34, -4.4, -0.35),
-            new Vector3(0.72, -9.8, -0.75),
-            new Vector3(-0.22, -16.5, -1.2),
-            new Vector3(0.35, -22.5, -1.55),
-          ]),
-          new CatmullRomCurve3([
-            new Vector3(-0.46, -1.32, -0.14),
-            new Vector3(0.34, -4.4, -0.35),
-            new Vector3(-0.72, -9.8, -0.75),
-            new Vector3(0.22, -16.5, -1.2),
-            new Vector3(-0.35, -22.5, -1.55),
-          ]),
-        ];
-        for (const rc of railCurves) {
-          const rGeo = new TubeGeometry(rc, 90, 0.028, 12, false);
-          scene.add(new Mesh(rGeo, railMat));
-          disposables.push(rGeo);
-        }
+        entrance = createEntrance(isMobile, disposables);
+        scene.add(entrance.root);
 
         // Tilted horizon plunge membrane threshold at y = -14
         const hGeo = new PlaneGeometry(26, 12, 1, 1);
@@ -1382,11 +1199,11 @@ function initVenomElevator(): void {
           });
         };
 
-        // L-01 Experiments (3 portrait glass planes staggered right/center around spine)
+        // L-01 Experiments (3 portrait glass planes framing the DNA Navigation Hub)
         const expLayouts: [number, number, number, number, number][] = [
-          [1.95, -24.2, -0.8, -0.26, 0.05],
-          [-0.25, -29.6, -0.45, 0.14, -0.04],
-          [2.15, -35.0, -1.1, -0.32, 0.06],
+          [2.75, -21.0, -2.5, -0.26, 0.05],
+          [-2.35, -36.5, -2.6, 0.22, -0.04],
+          [2.85, -39.6, -2.7, -0.30, 0.06],
         ];
         worldData.experiments.slice(0, 3).forEach((item, i) => {
           const [px, py, pz, ry, rx] = expLayouts[i];
@@ -1558,8 +1375,19 @@ function initVenomElevator(): void {
         disposables.push(poolGeo, poolMat);
       }
 
+      if (worldData.dnaNav?.length) {
+        dnaNavRig = createDnaNavigationRig(worldData.dnaNav, {
+          isMobile,
+          worldY: -29.0,
+          disposables,
+        });
+        dnaNavRig.rootGroup.visible = false;
+        scene.add(dnaNavRig.rootGroup);
+      }
+
       if (stage) {
         stage.dataset.artworkPlanes = String(artworkMeshes.length);
+        stage.dataset.dnaModules = String(dnaNavRig?.getModuleCount() ?? 0);
       }
 
       const resizeStage = () => {
@@ -1601,6 +1429,11 @@ function initVenomElevator(): void {
             scene.environment = envRT.texture;
             disposables.push(envRT);
             pmrem.dispose();
+            if (dnaNavRig && camera) {
+              dnaNavRig.rootGroup.visible = true;
+              renderer.compile(scene, camera);
+              dnaNavRig.rootGroup.visible = camera.position.y < -6 && camera.position.y > -56;
+            }
           } catch {}
           envTex.dispose();
         }, 120);
@@ -1688,6 +1521,95 @@ function initVenomElevator(): void {
     lastSparkY = py;
   };
 
+  const dnaScramble = new TextScrambleDecoder();
+  const dnaPanel = document.getElementById('v-dna-telemetry');
+  const dnaMotorEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-motor]') ?? null;
+  const dnaStatusEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-status]') ?? null;
+  const dnaRotEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-rot]') ?? null;
+  const dnaTargetEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-target]') ?? null;
+  const dnaBpEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-bp]') ?? null;
+  const dnaRecordEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-record]') ?? null;
+  const dnaEnterLink = dnaPanel?.querySelector<HTMLAnchorElement>('[data-dna-enter]') ?? null;
+  const dnaSrLabel = dnaPanel?.querySelector<HTMLElement>('[data-dna-sr-label]') ?? null;
+  const dnaVisualLabel = dnaPanel?.querySelector<HTMLElement>('[data-dna-visual-label]') ?? null;
+  const dnaEnvEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-env]') ?? null;
+  const dnaPrevBtn = dnaPanel?.querySelector<HTMLButtonElement>('[data-dna-prev]') ?? null;
+  const dnaNextBtn = dnaPanel?.querySelector<HTMLButtonElement>('[data-dna-next]') ?? null;
+  const dnaPillBtns = Array.from(dnaPanel?.querySelectorAll<HTMLButtonElement>('[data-dna-pill]') ?? []);
+
+  let lastDnaLabel = '';
+  let lastDnaTelemetryAt = 0;
+  let dnaDragActive = false;
+  let dnaDragStartX = 0;
+  let dnaLastDragX = 0;
+  let dnaDragDistance = 0;
+
+  const syncDnaTelemetryUi = (force = false) => {
+    if (!dnaNavRig || !dnaPanel) return;
+    const now = performance.now();
+    if (!force && now - lastDnaTelemetryAt < 75) return;
+    lastDnaTelemetryAt = now;
+
+    const snap = dnaNavRig.getTelemetry();
+    if (dnaMotorEl) dnaMotorEl.textContent = snap.motorId;
+    if (dnaStatusEl) dnaStatusEl.textContent = snap.status;
+    if (dnaRotEl) dnaRotEl.textContent = snap.rotationDeg;
+    if (dnaTargetEl) dnaTargetEl.textContent = snap.targetAlignmentDeg;
+    if (dnaBpEl) dnaBpEl.textContent = snap.basePair;
+    if (dnaRecordEl) dnaRecordEl.textContent = snap.recordId;
+    if (dnaEnvEl) dnaEnvEl.textContent = `${snap.envName} →`;
+    if (dnaEnterLink) {
+      dnaEnterLink.href = snap.href;
+      dnaEnterLink.setAttribute('aria-label', `${snap.label} — ${snap.envName}`);
+    }
+    if (dnaSrLabel) dnaSrLabel.textContent = `${snap.label} — ${snap.envName}`;
+
+    if (snap.label !== lastDnaLabel) {
+      lastDnaLabel = snap.label;
+      dnaScramble.decode(dnaVisualLabel, snap.label, { reducedMotion: motionQuery.matches });
+    }
+
+    for (const pill of dnaPillBtns) {
+      const selected = Number(pill.dataset.dnaPill) === snap.activeIndex;
+      pill.classList.toggle('is-active', selected);
+      pill.setAttribute('aria-pressed', String(selected));
+    }
+  };
+
+  if (dnaPrevBtn) {
+    scope.on(dnaPrevBtn, 'click', () => {
+      dnaNavRig?.spinBySteps(-1);
+      syncDnaTelemetryUi(true);
+    });
+  }
+  if (dnaNextBtn) {
+    scope.on(dnaNextBtn, 'click', () => {
+      dnaNavRig?.spinBySteps(1);
+      syncDnaTelemetryUi(true);
+    });
+  }
+  for (const pill of dnaPillBtns) {
+    scope.on(pill, 'click', () => {
+      const idx = Number(pill.dataset.dnaPill ?? 0);
+      dnaNavRig?.focusModule(idx);
+      dnaNavRig?.triggerModuleHover(idx);
+      syncDnaTelemetryUi(true);
+    });
+  }
+  if (dnaPanel) {
+    scope.on(dnaPanel, 'keydown', (e) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        dnaNavRig?.spinBySteps(-1);
+        syncDnaTelemetryUi(true);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        dnaNavRig?.spinBySteps(1);
+        syncDnaTelemetryUi(true);
+      }
+    });
+  }
+
   const onPointerMove = (e: PointerEvent) => {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
@@ -1697,8 +1619,32 @@ function initVenomElevator(): void {
     targetInteract = 1;
     updateTelemetryCoords(targetPtrX, targetPtrY, scrollProgress);
 
+    if (dnaDragActive && dnaNavRig) {
+      const dx = e.clientX - dnaLastDragX;
+      dnaLastDragX = e.clientX;
+      dnaDragDistance += Math.abs(e.clientX - dnaDragStartX);
+      dnaDragStartX = e.clientX;
+      dnaNavRig.onDragDelta(dx);
+      syncDnaTelemetryUi(true);
+    }
+
     const moveDist = Math.hypot(targetPtrX - lastSparkX, targetPtrY - lastSparkY);
     if (moveDist > 0.025) spawnSpark(targetPtrX, targetPtrY);
+
+    const targetEl = e.target as HTMLElement | null;
+    const overInteractiveDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-telemetry'));
+
+    let hitModIdx = -1;
+    if (camera && dnaNavRig && camera.position.y < -14 && camera.position.y > -46) {
+      hitModIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
+      if (hitModIdx >= 0 && !overInteractiveDom) {
+        dnaNavRig.triggerModuleHover(hitModIdx);
+      } else {
+        dnaNavRig.clearModuleHover();
+      }
+    } else {
+      dnaNavRig?.clearModuleHover();
+    }
 
     if (camera && artworkMeshes.length) {
       raycaster.setFromCamera(pointerNdc, camera);
@@ -1707,28 +1653,63 @@ function initVenomElevator(): void {
       for (const b of artworkPlanes) {
         b.hoverTarget = b.mesh === hoveredMesh ? 1 : 0;
       }
-      const targetEl = e.target as HTMLElement | null;
-      const overInteractiveDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header'));
-      document.body.style.cursor = hoveredMesh && !overInteractiveDom ? 'pointer' : '';
     }
+
+    document.body.style.cursor = (hoveredMesh || hitModIdx >= 0) && !overInteractiveDom ? 'pointer' : '';
   };
 
   scope.on(window, 'pointermove', onPointerMove, { passive: true });
-  scope.on(window, 'pointerdown', onPointerMove, { passive: true });
+  scope.on(window, 'pointerdown', (e) => {
+    onPointerMove(e);
+    const targetEl = e.target as HTMLElement | null;
+    const overDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal, #v-dna-telemetry'));
+    if (!overDom && camera && dnaNavRig && camera.position.y < -15 && camera.position.y > -44) {
+      dnaDragActive = true;
+      dnaDragStartX = e.clientX;
+      dnaLastDragX = e.clientX;
+      dnaDragDistance = 0;
+    }
+  }, { passive: true });
+  scope.on(window, 'pointerup', () => {
+    if (dnaDragActive) {
+      dnaDragActive = false;
+      dnaNavRig?.onDragEnd();
+    }
+  }, { passive: true });
+  scope.on(window, 'pointercancel', () => {
+    if (dnaDragActive) {
+      dnaDragActive = false;
+      dnaNavRig?.onDragEnd();
+    }
+  }, { passive: true });
   scope.on(window, 'pointerleave', () => {
     targetInteract = 0.28;
     hoveredMesh = null;
     for (const b of artworkPlanes) b.hoverTarget = 0;
+    dnaNavRig?.clearModuleHover();
+    if (dnaDragActive) {
+      dnaDragActive = false;
+      dnaNavRig?.onDragEnd();
+    }
     document.body.style.cursor = '';
   }, { passive: true });
 
   scope.on(window, 'click', (e) => {
-    if (!camera || !artworkMeshes.length || e.defaultPrevented) return;
+    if (!camera || e.defaultPrevented || dnaDragDistance > 12) return;
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal')) return;
+    if (targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal, #v-dna-telemetry')) return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     pointerNdc.set((e.clientX / w) * 2 - 1, -((e.clientY / h) * 2 - 1));
+    if (dnaNavRig && camera.position.y < -14 && camera.position.y > -46) {
+      const modIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
+      const modCfg = modIdx >= 0 ? dnaNavRig.getModuleByIndex(modIdx) : undefined;
+      if (modCfg?.href) {
+        window.location.href = modCfg.href;
+        return;
+      }
+    }
+    if (!artworkMeshes.length) return;
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(artworkMeshes, false);
     const href = hits[0]?.object?.userData?.href as string | undefined;
@@ -1769,6 +1750,12 @@ function initVenomElevator(): void {
     }
 
     const floor00 = document.getElementById('floor-00');
+    if (floor00) {
+      gsap.to('.v-entry-inner', {
+        opacity: 0, ease: 'none',
+        scrollTrigger: { trigger: floor00, start: 'top top', end: '32% top', scrub: true },
+      });
+    }
     const heroLines = gsap.utils.toArray<HTMLElement>('[data-hero-line]');
     if (floor00 && heroLines.length) {
       heroLines.forEach((line, i) => {
@@ -1870,6 +1857,7 @@ function initVenomElevator(): void {
   scope.timeout(() => ScrollTrigger.refresh(), 120);
 
   // ── 5. Master Continuous 3D Flythrough Frame Loop ────────────────────────
+  const doorIntroEl = document.getElementById('venom-door-intro');
   const onTick = (time: number, deltaMs: number) => {
     const paused = document.hidden || isMotionPaused || motionQuery.matches;
     if (lenis) {
@@ -1906,23 +1894,13 @@ function initVenomElevator(): void {
       glitchStrength = Math.max(0, glitchStrength - dt * 7.5);
     }
 
-    if (waveEl) {
-      const amp = 6 + Math.min(6, Math.abs(smoothVelocity) * 4 + smoothInteract * 3);
-      const ph = elapsed * 2.2;
-      const pts: string[] = [];
-      for (let x = 0; x <= 120; x += 12) {
-        const y = 16 + Math.sin(x * 0.14 + ph) * amp * Math.cos(x * 0.05 - ph * 0.4);
-        pts.push(`${x === 0 ? 'M' : 'L'}${x} ${y.toFixed(1)}`);
-      }
-      waveEl.setAttribute('d', pts.join(' '));
-    }
-
-    if (renderer && scene && camera) {
+    const doorPlaying = doorIntroEl?.dataset.doorPlaying === '1';
+    if (renderer && scene && camera && !doorPlaying) {
       const kf = sampleWorldCamera(smoothMorph);
       const isPortrait = camera.aspect < 0.85;
       const portraitPullback = isPortrait ? (0.85 - camera.aspect) * 3.8 : 0;
       const xScale = isPortrait ? 0.42 : 1.0;
-      const l00PortraitOffset = isPortrait ? -0.34 * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.7)) : 0;
+      const l00PortraitOffset = isPortrait ? -0.78 * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.7)) : 0;
 
       const targetFov = 44 + Math.min(7.0, Math.abs(smoothVelocity) * 3.0);
       if (Math.abs(camera.fov - targetFov) > 0.02) {
@@ -1932,9 +1910,9 @@ function initVenomElevator(): void {
 
       const camPosX = kf.camX * xScale + (smoothPtrX - 0.5) * 1.1 * smoothInteract;
       const camPosY = kf.camY + l00PortraitOffset - (smoothPtrY - 0.5) * 0.65 * smoothInteract;
-      const camPosZ = kf.camZ + portraitPullback;
+      const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph);
       camera.position.set(camPosX, camPosY, camPosZ);
-      camera.lookAt(kf.lookX * xScale, kf.lookY, kf.lookZ);
+      camera.lookAt(kf.lookX * xScale, kf.lookY + l00PortraitOffset, kf.lookZ);
       camera.rotation.z += -(smoothPtrX - 0.5) * 0.045 * smoothInteract;
 
       if (stage) {
@@ -1976,34 +1954,9 @@ function initVenomElevator(): void {
         poolMat.uniforms.uInteract.value = smoothInteract;
       }
 
-      // Zone 0 Monolithic V sway + subtle liquid breathing when camera is above y = -22
-      if (zone0VGroup && camera.position.y > -22) {
-        zone0VGroup.rotation.y = Math.sin(elapsed * 0.55) * 0.22 + (smoothPtrX - 0.5) * 0.46 * smoothInteract;
-        zone0VGroup.rotation.x = Math.sin(elapsed * 0.35) * 0.06 + (smoothPtrY - 0.5) * 0.22 * smoothInteract;
-        const ptrPushX = (smoothPtrX - 0.5) * 0.11 * smoothInteract;
-        const ptrPushY = (smoothPtrY - 0.5) * 0.09 * smoothInteract;
-        const t = elapsed * 1.25;
-        for (const item of state0Geos) {
-          const pos = item.geo.attributes.position as Float32BufferAttribute;
-          const arr = pos.array as Float32Array;
-          const base = item.base;
-          for (let i = 0; i < pos.count; i += 1) {
-            const bx = base[i * 3];
-            const by = base[i * 3 + 1];
-            const bz = base[i * 3 + 2];
-            const disp =
-              1 +
-              0.042 * Math.sin(bx * 2.6 + t) * Math.cos(by * 2.4 - t * 0.85) +
-              0.022 * Math.cos(bz * 3.1 + t * 0.7) +
-              (bx * ptrPushX - by * ptrPushY);
-            arr[i * 3] = bx * disp;
-            arr[i * 3 + 1] = by * disp;
-            arr[i * 3 + 2] = bz * disp;
-          }
-          pos.needsUpdate = true;
-          item.geo.computeVertexNormals();
-        }
-      }
+      const settled = entrance?.update(dt, elapsed, smoothMorph, (smoothPtrX-.5)*smoothInteract,
+        (smoothPtrY-.5)*smoothInteract, renderer.domElement.height);
+      if (settled && stage && !stage.dataset.sealReady) stage.dataset.sealReady = '1';
 
       if (cellOrganellesGroup && camera.position.y < -35 && camera.position.y > -64) {
         cellOrganellesGroup.rotation.z = elapsed * 0.24;
@@ -2085,8 +2038,13 @@ function initVenomElevator(): void {
         }
       }
 
-      if (shaftParticles) {
-        shaftParticles.rotation.y = Math.sin(elapsed * 0.08) * 0.04;
+      if (dnaNavRig) {
+        const dnaInView = camera.position.y < -6 && camera.position.y > -56;
+        dnaNavRig.rootGroup.visible = dnaInView;
+        if (dnaInView) {
+          dnaNavRig.update(dt, elapsed, smoothMorph, camera.position);
+          syncDnaTelemetryUi(false);
+        }
       }
 
       renderer.render(scene, camera);
@@ -2111,6 +2069,7 @@ function initVenomElevator(): void {
   });
 
   scope.cleanup(() => {
+    dnaScramble.destroy();
     gsap.ticker.remove(onTick);
     ctx.revert();
     lenis?.destroy();

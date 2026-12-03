@@ -11,7 +11,7 @@ const SITE_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '
 const REPO_ROOT = path.resolve(SITE_DIR, '../..');
 const DIST_DIR = path.join(SITE_DIR, 'dist');
 const TOKENS_FILE = path.join(REPO_ROOT, 'packages/tokens/themes/venomslab.css');
-const SHOT_DIR = '/Users/thisisandrew/.gemini/antigravity/brain/df34d290-68a2-4eb2-943b-1615a7eae896/screenshots';
+const SHOT_DIR = process.env.VENOM_QA_SHOT_DIR || path.join(SITE_DIR, '.astro', 'qa-screenshots');
 const PORT = 4399;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
@@ -278,10 +278,11 @@ const results = {
   failures: [],
 };
 
+console.error('Static audit', results.htmlAudit);
 const server = spawn(
   'pnpm',
   ['--filter', 'venomslab', 'exec', 'astro', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--ignore-lock'],
-  { cwd: REPO_ROOT, stdio: 'pipe' }
+  { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'inherit'] }
 );
 
 let browser;
@@ -357,7 +358,10 @@ try {
     const floor00Visible = await page.locator('#floor-00').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
     const floor05Visible = await page.locator('#floor-05').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
     const world3dDisabled = await page.evaluate(() => !document.documentElement.classList.contains('v-world-3d'));
-    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible, world3dDisabled };
+    const staticLinks = await page.locator('.v-dna-static a:visible').count();
+    const controlsHidden = await page.locator('#v-dna-telemetry').isHidden();
+    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible, world3dDisabled, staticLinks, controlsHidden };
+    if (staticLinks !== 6 || !controlsHidden) results.failures.push('Reduced motion must expose six direct links instead of rotary controls');
     await ctx.close();
   }
 
@@ -427,6 +431,7 @@ try {
     await page.waitForTimeout(120);
     const coordXAfterTap = await page.locator('[data-coord-x]').textContent();
     results.collisions.push(...(await checkMobileDockAndCollisions(page, 'mobile-390-l00')));
+    await page.locator('#venom-elevator-stage[data-seal-ready="1"]').waitFor({ state: 'attached', timeout: 20000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-mobile-390-l00.png') });
 
     const floorMorphMobile = [mobileInit.morph0];
@@ -441,6 +446,13 @@ try {
       await page.locator('[data-hud-pill-toggle]').tap();
       await page.locator(`#v-hud-mobile-panel [data-floor-jump="floor-0${k}"]`).tap();
       await page.waitForTimeout(850);
+      await page.waitForFunction(() => {
+        const s = document.getElementById('venom-elevator-stage');
+        if (!s) return true;
+        const cur = Number(s.dataset.morphState ?? -1);
+        const tgt = Number(s.dataset.morphTarget ?? -1);
+        return Math.abs(cur - tgt) < 0.08;
+      }, null, { timeout: 1500 }).catch(() => {});
       const morphVal = await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1));
       floorMorphMobile.push(morphVal);
 
@@ -582,6 +594,7 @@ try {
         world3dActive: document.documentElement.classList.contains('v-world-3d'),
         cameraYTop: Number(stage?.dataset.cameraY ?? 999),
         artworkPlanes: Number(stage?.dataset.artworkPlanes ?? 0),
+        dnaModules: Number(stage?.dataset.dnaModules ?? 0),
       };
     });
     results.collisions.push(...(await checkDesktopHudCollisions(page, 'desktop-1440-l00')));
@@ -626,8 +639,12 @@ try {
       if (!c.ok) results.collisions.push(`desktop-1440-l00 CTA "${c.text}" clipped above fold: ${JSON.stringify(c)}`);
     }
 
+    await page.locator('#venom-elevator-stage[data-seal-ready="1"]').waitFor({ state: 'attached', timeout: 20000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-desktop-1440-l00.png') });
 
+    await page.locator('[data-os-menu-toggle]').click();
+    if (await page.locator('#v-os-nav-panel a:visible').count() !== 6) results.failures.push('Desktop index must expose six sections');
+    await page.keyboard.press('Escape');
     for (const k of [1, 2, 3, 4, 5]) {
       await page.locator(`.v-hud-rail [data-floor-jump="floor-0${k}"]`).click();
       await page.mouse.move(16, 16);
@@ -640,6 +657,11 @@ try {
       if (k === 5) {
         await page.locator('#venom-home-terminal [data-term-cmd="IDENTIFY SUBJECT"]').click();
         await page.waitForTimeout(150);
+      }
+      if (k === 1) {
+        await page.waitForFunction(() => !document.documentElement.classList.contains('lenis-scrolling'), null, { timeout: 4500 });
+        const heroBottom = await page.locator('.v-entry-lockup').evaluate(el => el.getBoundingClientRect().bottom);
+        if (heroBottom > 1) results.collisions.push(`L-00 lockup still visible at L-01 (bottom ${heroBottom}px)`);
       }
       morphDesktop.push(await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1)));
       results.collisions.push(...(await checkDesktopHudCollisions(page, `desktop-1440-l0${k}`)));
@@ -668,6 +690,7 @@ try {
       cameraYTop: topWorldStats.cameraYTop,
       cameraYBottom,
       artworkPlanes: topWorldStats.artworkPlanes,
+      dnaModules: topWorldStats.dnaModules,
     };
     results.morphAccuracy.desktop = morphDesktop;
 
@@ -906,7 +929,7 @@ try {
   const F = results.failures;
   if (results.htmlAudit.failures.length > 0) F.push(...results.htmlAudit.failures);
   if (results.collisions.length > 0) F.push(...results.collisions);
-  if (results.transferBytesMobileHome >= 2 * 1024 * 1024) {
+  if (results.transferBytesMobileHome >= 2_000_000) {
     F.push(`Mobile transfer ${results.transferBytesMobileHome} >= 2MB`);
   }
   if (!results.mobilePass5.headerCompactOnMobile) F.push('Header is not compact on mobile');
@@ -928,6 +951,7 @@ try {
   if (!(results.desktopPass5.cameraYTop > -5)) F.push(`Expected cameraYTop > -5, got ${results.desktopPass5.cameraYTop}`);
   if (!(results.desktopPass5.cameraYBottom < -95)) F.push(`Expected cameraYBottom < -95, got ${results.desktopPass5.cameraYBottom}`);
   if ((results.desktopPass5.artworkPlanes ?? 0) < 12) F.push(`Expected >= 12 artworkPlanes, got ${results.desktopPass5.artworkPlanes}`);
+  if ((results.desktopPass5.dnaModules ?? 0) !== 6) F.push(`Expected dnaModules === 6, got ${results.desktopPass5.dnaModules}`);
 
   for (const [k, v] of results.morphAccuracy.mobile.entries()) {
     if (Math.abs(v - k) > 0.35) F.push(`Mobile L-0${k} morphState=${v} drifted > 0.35`);
