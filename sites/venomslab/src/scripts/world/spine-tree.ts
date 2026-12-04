@@ -116,68 +116,69 @@ const NERVE_FRAG = /* glsl */ `
 
 
 // ── Bone (State 05) ──────────────────────────────────────────────────────
-// Realistic cortical bone without scene lights: a fixed cinematic key in view
-// space, wrap diffuse with an Oxblood subsurface terminator, cancellous pores,
-// a wet low specular and a cool Cyan/Ultraviolet rim light.
+// The shell and marrow share a column-space coordinate so the light
+// travels through the joints instead of restarting at each vertebra.
 const BONE_VERT = /* glsl */ `
   varying vec3 vN, vEye, vLocal;
-  varying float vFogDepth;
+  varying float vHeight, vFogDepth;
   void main() {
-    vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 column = instanceMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * column;
+    vHeight = column.y;
     vLocal = position;
-    vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+    mat3 basis = mat3(instanceMatrix);
+    vec3 scaleSq = vec3(dot(basis[0],basis[0]), dot(basis[1],basis[1]), dot(basis[2],basis[2]));
+    vN = normalize(normalMatrix * basis * (normal / scaleSq));
     vEye = -mv.xyz;
     vFogDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
   }
 `;
-const BONE_FRAG = /* glsl */ `
+const BONE_LIGHT = /* glsl */ `
   uniform float uTime;
-  uniform float uDisc;
   varying vec3 vN, vEye, vLocal;
+  varying float vHeight;
   ${GLSL_SNOISE}
   ${GLSL_FOG}
+  const vec3 cyan = vec3(0.2078, 0.8510, 0.9098);
+  const vec3 violet = vec3(0.5451, 0.3608, 0.9647);
+  const vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
+  float pulse() { return pow(0.5 + 0.5 * cos(vHeight * 1.12 + uTime * 0.87), 4.0); }
+`;
+const BONE_FRAG = /* glsl */ `
+  ${BONE_LIGHT}
+  uniform float uDisc;
   void main() {
-    vec3 ivory = vec3(0.898, 0.882, 0.839);
-    vec3 paper = vec3(0.804, 0.784, 0.722);
-    vec3 oxblood = vec3(0.396, 0.169, 0.208);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
-    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
-    vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(vEye);
-    float n1 = snoise(vLocal * 7.0);
-    float n2 = snoise(vLocal * 34.0 + 3.1);
-    // Micro relief: bend the normal with noise so the cortex is never smooth plastic.
-    vec3 bump = vec3(snoise(vLocal * 22.0), snoise(vLocal * 22.0 + 11.0), snoise(vLocal * 22.0 + 23.0));
-    N = normalize(N + bump * (0.16 - 0.1 * uDisc));
-    float pores = smoothstep(0.45, 0.95, n2) * (1.0 - uDisc);
-    vec3 albedo = mix(paper, ivory, 0.55 + 0.45 * n1);
-    albedo = mix(albedo, oxblood * 0.8, pores * 0.4);
-    if (uDisc > 0.5) {
-      // Annulus fibrosus: crossing collagen lamellae.
-      float ang = atan(vLocal.z, vLocal.x);
-      float lam = sin(ang * 46.0 + vLocal.y * 160.0) * sin(ang * 46.0 - vLocal.y * 160.0);
-      albedo = mix(paper * 0.85, ivory, 0.5 + 0.5 * lam);
-    }
-    vec3 L = normalize(vec3(-0.55, 0.7, 0.5));
-    float ndl = dot(N, L);
-    float wrap = clamp((ndl + 0.5) / 1.5, 0.0, 1.0);
-    vec3 col = albedo * (0.09 + 0.78 * wrap * wrap);
-    // Subsurface: warm blood-lit terminator.
-    col += oxblood * (1.0 - abs(ndl)) * 0.2;
-    // Wet periosteum: tight, low specular.
-    vec3 H = normalize(L + V);
-    col += ivory * pow(max(dot(N, H), 0.0), 48.0) * 0.22 * (1.0 - pores);
-    // Cool fill from below/right and a moving Ultraviolet→Cyan rim.
-    col += uvc * 0.06 * clamp(-N.y * 0.6 + N.x * 0.6, 0.0, 1.0);
-    float rim = pow(1.0 - abs(dot(N, V)), 3.0);
-    vec3 rimCol = mix(uvc, cyan, 0.5 + 0.5 * sin(vLocal.y * 4.0 + uTime * 0.5));
-    rimCol = mix(rimCol, cyan, uDisc * 0.5);
-    col += rimCol * rim * 0.42;
-    // Discs glow faintly from within, like lit cartilage.
-    col += mix(cyan, uvc, 0.6) * uDisc * 0.06;
-    gl_FragColor = vec4(applyFog(col), 1.0);
+    vec3 N = normalize(vN);
+    float grain = snoise(vLocal * 29.0);
+    float edge = 1.0 - clamp(abs(dot(N,V)) + 0.035 * grain, 0.0, 1.0);
+    float rim = pow(edge, 1.65);
+    float key = clamp(0.5 + dot(N, normalize(vec3(-0.7, 0.6, 0.35))) * 0.5, 0.0, 1.0);
+    float wave = pulse();
+    vec3 hue = mix(mix(violet, orchid, 0.32 + 0.28 * wave), cyan, smoothstep(0.2, 0.85, key + wave * 0.23));
+    float fibres = 0.5 + 0.5 * sin(44.0 * atan(vLocal.z, vLocal.x) + 140.0 * vLocal.y);
+    hue = mix(hue, mix(orchid, cyan, 0.25 + 0.5 * wave + 0.18 * fibres), uDisc);
+    float glint = pow(max(dot(reflect(-V, N), normalize(vec3(-0.48,0.68,0.55))), 0.0), 38.0);
+    vec3 col = hue * (0.22 + key * 0.29 + rim * 1.38 + wave * 0.18 + grain * 0.05);
+    col += uDisc * hue * (0.36 + 0.22 * fibres) + vec3(0.898,0.882,0.839) * glint * 0.54;
+    float alpha = clamp(0.17 + 0.12 * key + rim * 0.78 + uDisc * 0.18 + glint * 0.22, 0.16, 0.94);
+    gl_FragColor = vec4(applyFog(col), alpha);
+  }
+`;
+
+const MARROW_FRAG = /* glsl */ `
+  ${BONE_LIGHT}
+  void main() {
+    vec3 p = vec3(vLocal.x, vHeight + uTime * 0.29, vLocal.z);
+    float flow = snoise(p * vec3(3.4, 1.45, 3.4));
+    float vein = 1.0 - smoothstep(0.02, 0.24, abs(flow + 0.26 * snoise(p * 7.0 - uTime * 0.17)));
+    float wave = pulse();
+    vec3 hue = mix(violet, orchid, smoothstep(-0.55, 0.65, flow));
+    hue = mix(hue, cyan, vein * (0.43 + 0.55 * wave));
+    float body = 0.48 + 0.52 * abs(dot(normalize(vN), normalize(vEye)));
+    float energy = (0.16 + vein * 0.46 + wave * (0.16 + 0.28 * vein)) * body;
+    gl_FragColor = vec4(hue, energy * (1.0 - fogFactor()));
   }
 `;
 
@@ -598,10 +599,14 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
 
   // 3. Vertebrae: one merged bone shape, instanced down the column.
   const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uFogDensity: { value: FOG_DENSITY } });
-  const vertebraMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, uniforms: boneUniforms() });
-  const discMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, uniforms: boneUniforms() });
+  const vertebraMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, transparent: true, depthWrite: false, uniforms: boneUniforms() });
+  const discMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, transparent: true, depthWrite: false, uniforms: boneUniforms() });
   discMat.uniforms.uDisc.value = 1;
-  disposables.push(vertebraMat, discMat);
+  const marrowMat = new ShaderMaterial({
+    vertexShader: BONE_VERT, fragmentShader: MARROW_FRAG, uniforms: boneUniforms(),
+    transparent: true, depthWrite: false, blending: AdditiveBlending,
+  });
+  disposables.push(vertebraMat, discMat, marrowMat);
   const vertebraGeo = buildVertebra();
   const discGeo = buildDisc();
   disposables.push(vertebraGeo, discGeo);
@@ -613,6 +618,11 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   const spacing = (SPINE_TOP_Y - SPINE_BOTTOM_Y) / (VERT_COUNT - 1);
   const vertebrae = new InstancedMesh(vertebraGeo, vertebraMat, VERT_COUNT);
   const discs = new InstancedMesh(discGeo, discMat, VERT_COUNT - 1);
+  const marrow = new InstancedMesh(vertebraGeo, marrowMat, VERT_COUNT);
+  marrow.name = 'spinal-marrow';
+  vertebrae.name = 'glass-vertebrae';
+  discs.name = 'glass-discs';
+  const coreScale = new Matrix4().makeScale(0.82, 0.82, 0.82);
   const nerveGeos: BufferGeometry[] = [];
   for (let k = 0; k < VERT_COUNT; k += 1) {
     const y = SPINE_TOP_Y - k * spacing;
@@ -624,7 +634,9 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.atan(dz) * 0.8 + (1 - grow) * 1.2);
     const twist = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), VIEW_YAW + (1 - grow) * 2.4);
     q.multiply(twist);
-    vertebrae.setMatrixAt(k, new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 1.12, size)));
+    const pose = new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 1.12, size));
+    vertebrae.setMatrixAt(k, pose);
+    marrow.setMatrixAt(k, pose.multiply(coreScale));
     if (k < VERT_COUNT - 1) {
       // The disc fills the gap between neighbouring endplates, as in a real column.
       const bodyH = 0.4 * size * 1.12;
@@ -653,7 +665,24 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
   vertebrae.instanceMatrix.needsUpdate = true;
   discs.instanceMatrix.needsUpdate = true;
-  spine.add(vertebrae, discs);
+  marrow.instanceMatrix.needsUpdate = true;
+  spine.add(marrow);
+  disposables.push(marrow);
+  // Composite cord, nerves and marrow first. Select just the nearest shell
+  // surface so overlapping arches don't accumulate into an opaque mass.
+  const depthMat = new ShaderMaterial({
+    vertexShader: BONE_VERT, fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
+    transparent: true, colorWrite: false, depthWrite: true,
+  });
+  disposables.push(depthMat);
+  for (const shell of [vertebrae, discs]) {
+    const depth = new InstancedMesh(shell.geometry, depthMat, shell.count);
+    depth.instanceMatrix = shell.instanceMatrix;
+    depth.renderOrder = 1;
+    shell.renderOrder = 2;
+    spine.add(depth, shell);
+    disposables.push(depth, shell);
+  }
   {
     for (const g of nerveGeos) g.deleteAttribute('normal');
     const merged = mergeGeometries(nerveGeos, false)!;
@@ -969,7 +998,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   };
   placeEnergy(0);
 
-  const animated = [nerveMat, cordMat, vertebraMat, discMat, barkMat, leafMat, glowMat];
+  const animated = [nerveMat, cordMat, vertebraMat, discMat, marrowMat, barkMat, leafMat, glowMat];
 
   return {
     root,

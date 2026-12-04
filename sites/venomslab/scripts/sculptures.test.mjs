@@ -48,6 +48,21 @@ for (const mobile of [false, true]) {
     st.layout({ mobile });
     st.update(1, -49, 900, 0.4);
     assert.equal(st.spine.visible, true);
+    const shell = st.spine.getObjectByName('glass-vertebrae');
+    const marrow = st.spine.getObjectByName('spinal-marrow');
+    for (const mesh of [shell, marrow, st.spine.getObjectByName('glass-discs')]) {
+      assert.ok(mesh.material.transparent && !mesh.material.depthWrite);
+      assert.equal(mesh.material.uniforms.uTime.value, 1);
+    }
+    assert.equal(marrow.geometry, shell.geometry);
+    assert.equal(marrow.count, shell.count);
+    for (let i = 0; i < shell.count; i++) {
+      const offset = i * 16;
+      const outer = shell.instanceMatrix.array.slice(offset, offset + 16);
+      const inner = marrow.instanceMatrix.array.slice(offset, offset + 16);
+      assert.deepEqual(inner.slice(12), outer.slice(12));
+      assert.ok(inner.slice(0, 12).every((v, j) => Math.abs(v - outer[j] * 0.82) < 1e-6));
+    }
     st.update(1, -68, 900, 0.4);
     assert.equal(st.tree.visible, true);
     assert.equal(st.spine.visible, false);
