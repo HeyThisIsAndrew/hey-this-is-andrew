@@ -2214,7 +2214,7 @@ function initVenomElevator(): void {
         const half = Math.round(smoothMorph * 2);
         if (fxLastHalfState >= 0 && half !== fxLastHalfState) {
           fxOrigin.set(lx, ly, lz);
-          particleFx.emit(fxOrigin, { count: 220, radius: 1.3, speed: 1.6, condense: 0.75, life: 2.2, size: 0.04 });
+          particleFx.emit(fxOrigin, { count: isMobile ? 220 : 380, radius: 1.5, speed: 2.0, condense: 0.7, life: 2.4, size: 0.075 });
         }
         fxLastHalfState = half;
         // Moving hologram cards leave a trail.

@@ -142,9 +142,14 @@ export interface WaterPostState {
   depth: number;
   /** Droplets left on the lens after breaking out (0..1, decays). */
   drops: number;
+  /** Venom bloom shockwave across the screen: 0..1 progress, -1 idle. */
+  shock: number;
+  /** Screen-space centre of the shockwave (0..1). */
+  shockX: number;
+  shockY: number;
 }
 
-export type WaterEmitter = (origin: Vector3, opts: { count: number; radius?: number; speed?: number; life?: number; size?: number; colors?: (readonly [number, number, number] | number[])[]; drift?: Vector3 }) => void;
+export type WaterEmitter = (origin: Vector3, opts: { count: number; radius?: number; speed?: number; life?: number; size?: number; colors?: (readonly [number, number, number] | number[])[]; drift?: Vector3; gravity?: number; aim?: Vector3 }) => void;
 
 export interface WaterCrossing {
   root: Group;
@@ -290,7 +295,7 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       bLife[i] = bMax[i];
       if (emitter && Math.random() < 0.35) {
         moteAt.set(x, y, z);
-        emitter(moteAt, { count: 8, radius: 0.3, speed: 0.4, life: 2.4, size: 0.04, colors: MOTE_COLORS, drift: moteDrift });
+        emitter(moteAt, { count: 8, radius: 0.3, speed: 0.4, life: 2.4, size: 0.07, colors: MOTE_COLORS, drift: moteDrift });
       }
     }
   };
@@ -303,19 +308,50 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
   ];
   const blastAt = new Vector3();
   const blastDrift = new Vector3(0, 0.6, 0);
-  const blast = (camera: PerspectiveCamera) => {
+  const aimV = new Vector3();
+  // VENOM BLOOM, part 1 (just above the surface): a neon crown erupts from
+  // the impact point, arcs up and falls back, and a ring races outward.
+  const crown = (camera: PerspectiveCamera) => {
     if (!emitter) return;
-    const bursts = isMobile ? 7 : 12;
+    const cx = camera.position.x, cz = camera.position.z - 3.2;
+    const spokes = isMobile ? 18 : 30;
+    for (let k = 0; k < spokes; k += 1) {
+      const a = (k / spokes) * Math.PI * 2 + Math.random() * 0.2;
+      const r = 0.5 + Math.random() * 0.9;
+      blastAt.set(cx + Math.cos(a) * r, WATER_Y + 0.05, cz + Math.sin(a) * r);
+      aimV.set(Math.cos(a) * 0.55, 1.7 + Math.random() * 0.8, Math.sin(a) * 0.55);
+      emitter(blastAt, { count: isMobile ? 26 : 34, radius: 0.12, speed: 4.4 + Math.random() * 2.2, life: 1.9, size: 0.11, colors: BLAST_COLORS, gravity: 6.5, aim: aimV });
+    }
+    // Central column.
+    blastAt.set(cx, WATER_Y + 0.05, cz);
+    aimV.set(0, 3.2, 0);
+    emitter(blastAt, { count: isMobile ? 120 : 260, radius: 0.25, speed: 6.5, life: 1.6, size: 0.1, colors: BLAST_COLORS, gravity: 7.5, aim: aimV });
+    ring.position.x = cx;
+    ring.position.z = cz;
+    ringAge = 0;
+  };
+  // VENOM BLOOM, part 2 (breaking through): a dense neon burst blooms from
+  // the impact and flies straight past the lens, colour fills the frame,
+  // and a shockwave ring ripples across the screen.
+  const blast = (camera: PerspectiveCamera) => {
+    shockAge = 0;
+    shockAt.set(camera.position.x, WATER_Y - 0.4, camera.position.z - 3.2).project(camera);
+    state.shockX = 0.5 + 0.5 * MathUtils.clamp(shockAt.x, -1, 1);
+    state.shockY = 0.5 + 0.5 * MathUtils.clamp(shockAt.y, -1, 1);
+    if (!emitter) return;
+    const bursts = isMobile ? 9 : 16;
     for (let b = 0; b < bursts; b += 1) {
-      const d = 2.2 + Math.random() * 4.5;
-      ndc.set(Math.random() * 2 - 1, Math.random() * 1.6 - 0.9, 0.5).unproject(camera).sub(camera.position).normalize();
+      const d = 2.0 + Math.random() * 5.0;
+      ndc.set(Math.random() * 2 - 1, Math.random() * 1.8 - 0.9, 0.5).unproject(camera).sub(camera.position).normalize();
       blastAt.copy(camera.position).addScaledVector(ndc, d);
       blastAt.y = Math.min(blastAt.y, WATER_Y - 0.1);
-      emitter(blastAt, { count: isMobile ? 110 : 150, radius: 0.5, speed: 2.4, life: 2.6, size: 0.07, colors: BLAST_COLORS, drift: blastDrift });
+      emitter(blastAt, { count: isMobile ? 120 : 170, radius: 0.6, speed: 2.8, life: 2.8, size: 0.1, colors: BLAST_COLORS, drift: blastDrift });
     }
-    // A dense core at the impact point, spraying outward.
-    blastAt.set(camera.position.x, WATER_Y - 0.25, camera.position.z - 2.6);
-    emitter(blastAt, { count: isMobile ? 220 : 420, radius: 0.35, speed: 3.6, life: 2.2, size: 0.06, colors: BLAST_COLORS, drift: blastDrift });
+    // The bloom: from the impact, aimed at the camera so it streams past the lens.
+    blastAt.set(camera.position.x, WATER_Y - 0.3, camera.position.z - 3.2);
+    aimV.set(0, -0.2, 1.6);
+    emitter(blastAt, { count: isMobile ? 240 : 480, radius: 0.4, speed: 5.0, life: 2.0, size: 0.1, colors: BLAST_COLORS, aim: aimV });
+    emitter(blastAt, { count: isMobile ? 160 : 360, radius: 0.5, speed: 3.6, life: 2.6, size: 0.08, colors: BLAST_COLORS, drift: blastDrift });
   };
   const moteAt = new Vector3();
   const moteDrift = new Vector3(0, 0.9, 0);
@@ -384,7 +420,9 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
 
   let prevY: number | null = null;
   const tmp = new Vector3();
-  const state: WaterPostState = { near: 0, under: 0, line: 0.5, flash: 0, depth: 0, drops: 0 };
+  const state: WaterPostState = { near: 0, under: 0, line: 0.5, flash: 0, depth: 0, drops: 0, shock: -1, shockX: 0.5, shockY: 0.5 };
+  let shockAge = -1;
+  const shockAt = new Vector3();
   let lensDrops = 0;
 
   return {
@@ -394,6 +432,7 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       const active = camY < WATER_Y + 9 && camY > WATER_Y - 30;
       root.visible = active;
       if (prevY !== null && active) {
+        if (prevY >= WATER_Y + 1.8 && camY < WATER_Y + 1.8) crown(camera);
         if (prevY >= WATER_Y && camY < WATER_Y) {
           spawnFoam(camera.position);
           spawnBubbles(camera.position, isMobile ? 120 : 280, 1);
@@ -489,6 +528,11 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       state.flash = flash;
       lensDrops = Math.max(0, lensDrops - dt * 0.28);
       state.drops = lensDrops;
+      if (shockAge >= 0) {
+        shockAge += dt;
+        state.shock = shockAge / 1.5;
+        if (state.shock >= 1) { shockAge = -1; state.shock = -1; }
+      }
       state.depth = MathUtils.clamp((WATER_Y - camY) / 18, 0, 1);
 
       // Screen-space water line for the post pass.

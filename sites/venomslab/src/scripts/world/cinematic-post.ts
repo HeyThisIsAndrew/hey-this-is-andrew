@@ -88,6 +88,8 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uWaterFlash; // caustic flash on impact (0..1, decays)
   uniform float uWaterDepth; // 0 at the surface, 1 deep below it
   uniform float uWaterDrops; // lens droplets after breaking the surface (0..1)
+  uniform float uWaterShock; // venom bloom shockwave progress (0..1, <0 idle)
+  uniform vec2 uShockCenter;
   uniform vec2 uAspect;
   uniform float uMobile;
   varying vec2 vUv;
@@ -138,9 +140,23 @@ const COMPOSITE_FRAG = /* glsl */ `
       uv += (f - off) * bead * 0.035;
       dropMask = bead;
     }
+    // Venom bloom shockwave: an expanding ring refracts the frame and splits
+    // colour along its front. Localised to the ring, never a full-frame flash.
+    float shockBand = 0.0;
+    vec2 shockDir = vec2(0.0);
+    if (uWaterShock >= 0.0) {
+      vec2 sv = (vUv - uShockCenter) * vec2(uAspect.x / max(uAspect.y, 0.001), 1.0);
+      float sd = length(sv);
+      float sr = 0.04 + uWaterShock * 1.25;
+      float sw = 0.05 + 0.06 * uWaterShock;
+      float x = (sd - sr) / sw;
+      shockBand = exp(-x * x) * (1.0 - smoothstep(0.55, 1.0, uWaterShock)) * smoothstep(0.0, 0.06, uWaterShock);
+      shockDir = sv / max(sd, 1e-4);
+      uv -= shockDir * shockBand * 0.03 * x;
+    }
     // Lens chromatic aberration: hairline at rest, spreads while travelling.
     float ab = (0.0009 + uTransition * 0.0065 + min(abs(uVelocity), 2.0) * 0.0012) * (0.25 + r2 * 2.2);
-    vec2 dir = normalize(c + 1e-5) * ab;
+    vec2 dir = normalize(c + 1e-5) * ab + shockDir * shockBand * 0.012;
     vec3 col;
     col.r = texture2D(tScene, uv + dir).r;
     col.g = texture2D(tScene, uv).g;
@@ -157,6 +173,12 @@ const COMPOSITE_FRAG = /* glsl */ `
     // Transition glow tinted toward the next biological state.
     float halo = exp(-r2 * 5.0);
     col += uTint * uTransition * (0.05 + 0.07 * halo);
+    // Shockwave front: thin neon rim, cyan leading edge into ultraviolet.
+    if (shockBand > 0.001) {
+      float ang = atan(shockDir.y, shockDir.x);
+      vec3 sc = mix(vec3(0.2078, 0.851, 0.9098), vec3(0.5451, 0.3608, 0.9647), 0.5 + 0.5 * sin(ang * 3.0 + uTime * 2.0));
+      col += sc * shockBand * 0.42;
+    }
 
     // Underwater: water absorbs warm light first, so colour drains with
     // depth; light comes from the surface above, the abyss darkens below;
@@ -240,7 +262,7 @@ export interface PostFrame {
   /** State accent multiplied into the highlights. */
   hiKey?: Color;
   /** Water crossing state (see water-crossing.ts). */
-  water?: { near: number; under: number; line: number; flash?: number; depth?: number; drops?: number };
+  water?: { near: number; under: number; line: number; flash?: number; depth?: number; drops?: number; shock?: number; shockX?: number; shockY?: number };
 }
 
 export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boolean }): CinematicPost {
@@ -310,6 +332,8 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       uWaterFlash: { value: 0 },
       uWaterDepth: { value: 0 },
       uWaterDrops: { value: 0 },
+      uWaterShock: { value: -1 },
+      uShockCenter: { value: new Vector2(0.5, 0.5) },
       uAspect: { value: new Vector2(1, 1) },
       uMobile: { value: opts.mobile ? 1 : 0 },
     },
@@ -394,6 +418,8 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       composite.uniforms.uWaterFlash.value = frame.water?.flash ?? 0;
       composite.uniforms.uWaterDepth.value = frame.water?.depth ?? 0;
       composite.uniforms.uWaterDrops.value = frame.water?.drops ?? 0;
+      composite.uniforms.uWaterShock.value = frame.water?.shock ?? -1;
+      if (frame.water) composite.uniforms.uShockCenter.value.set(frame.water.shockX ?? 0.5, frame.water.shockY ?? 0.5);
       pass(composite, null);
     },
     dispose() {

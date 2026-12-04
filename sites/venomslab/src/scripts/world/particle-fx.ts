@@ -34,7 +34,7 @@ const VERT = /* glsl */ `
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(uPixels * aSize / max(0.3, -mv.z), 1.0, 40.0);
+    gl_PointSize = clamp(uPixels * aSize / max(0.3, -mv.z), 1.5, 96.0);
     vColor = aColor;
     vAlpha = aAlpha * (1.0 - smoothstep(14.0, 26.0, -mv.z));
   }
@@ -42,12 +42,17 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
+  // Neon mote: a hot, nearly white core inside a saturated translucent
+  // glow, with a faint rim so each particle reads as a little lit sphere.
   void main() {
     vec2 c = gl_PointCoord - 0.5;
     float d = dot(c, c);
-    float a = (exp(-d * 70.0) + exp(-d * 14.0) * 0.4) * vAlpha;
-    if (a < 0.004) discard;
-    gl_FragColor = vec4(vColor * a, 1.0);
+    if (d > 0.25) discard;
+    float core = exp(-d * 90.0);
+    float glow = exp(-d * 11.0) * 0.55;
+    float rim = smoothstep(0.17, 0.22, d) * (1.0 - smoothstep(0.22, 0.25, d)) * 0.35;
+    vec3 neon = vColor * (glow + rim) * 1.35 + mix(vColor, vec3(1.0), 0.6) * core;
+    gl_FragColor = vec4(neon * vAlpha, 1.0);
   }
 `;
 
@@ -64,6 +69,10 @@ export interface EmitOptions {
   colors?: RGB[];
   /** Extra velocity added to every particle. */
   drift?: Vector3;
+  /** Downward acceleration (for splash crowns). */
+  gravity?: number;
+  /** Bias the burst toward this direction (unit vector), 0..1 strength via its length. */
+  aim?: Vector3;
 }
 
 export interface ParticleFx {
@@ -77,7 +86,7 @@ const DEFAULT_COLORS: RGB[] = [PALETTE.biolum, PALETTE.cyan, PALETTE.ultraviolet
 export function createParticleFx(isMobile: boolean, disposables: Disposables): ParticleFx {
   const root = new Group();
   root.name = 'particle-fx';
-  const N = isMobile ? 2000 : 5200;
+  const N = isMobile ? 2800 : 7600;
   const pos = new Float32Array(N * 3);
   const col = new Float32Array(N * 3);
   const alpha = new Float32Array(N);
@@ -88,6 +97,7 @@ export function createParticleFx(isMobile: boolean, disposables: Disposables): P
   const maxLife = new Float32Array(N);
   const condense = new Float32Array(N);
   const baseSize = new Float32Array(N);
+  const grav = new Float32Array(N);
   for (let i = 0; i < N; i += 1) pos[i * 3 + 1] = -9999;
 
   const geo = new BufferGeometry();
@@ -133,9 +143,16 @@ export function createParticleFx(isMobile: boolean, disposables: Disposables): P
       home[i * 3 + 1] = pos[i * 3 + 1];
       home[i * 3 + 2] = pos[i * 3 + 2];
       const sp = (o.speed ?? 0.8) * (0.4 + Math.random() * 0.9);
-      vel[i * 3] = dx * sp + (o.drift?.x ?? 0);
-      vel[i * 3 + 1] = dy * sp + (o.drift?.y ?? 0);
-      vel[i * 3 + 2] = dz * sp + (o.drift?.z ?? 0);
+      let vx = dx, vy = dy, vz = dz;
+      if (o.aim) {
+        vx += o.aim.x; vy += o.aim.y; vz += o.aim.z;
+        const l = Math.hypot(vx, vy, vz) || 1;
+        vx /= l; vy /= l; vz /= l;
+      }
+      vel[i * 3] = vx * sp + (o.drift?.x ?? 0);
+      vel[i * 3 + 1] = vy * sp + (o.drift?.y ?? 0);
+      vel[i * 3 + 2] = vz * sp + (o.drift?.z ?? 0);
+      grav[i] = o.gravity ?? 0;
       const c = colors[Math.floor(Math.random() * colors.length)];
       col[i * 3] = c[0];
       col[i * 3 + 1] = c[1];
@@ -171,7 +188,8 @@ export function createParticleFx(isMobile: boolean, disposables: Disposables): P
         vel[k] += (home[k] - pos[k]) * pull * step;
         vel[k + 1] += (home[k + 1] - pos[k + 1]) * pull * step;
         vel[k + 2] += (home[k + 2] - pos[k + 2]) * pull * step;
-        const damp = 1 - step * (0.9 + condense[i] * 1.5);
+        vel[k + 1] -= grav[i] * step;
+        const damp = 1 - step * ((grav[i] > 0 ? 0.35 : 0.9) + condense[i] * 1.5);
         vel[k] *= damp;
         vel[k + 1] *= damp;
         vel[k + 2] *= damp;
