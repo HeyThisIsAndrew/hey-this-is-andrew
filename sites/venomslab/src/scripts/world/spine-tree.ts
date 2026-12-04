@@ -29,6 +29,7 @@ import {
   Points,
   Quaternion,
   ShaderMaterial,
+  SphereGeometry,
   LatheGeometry,
   Vector2,
   Vector3,
@@ -305,6 +306,7 @@ function buildDisc(): BufferGeometry {
 
 /** Bark for the trunk, branches and roots (roots turn to coral underwater). */
 const BARK_VERT = /* glsl */ `
+  uniform float uTime, uWaterY;
   attribute float aSeed;
   attribute float aLevel;
   varying vec2 vUv;
@@ -316,6 +318,11 @@ const BARK_VERT = /* glsl */ `
     vSeed = aSeed;
     vLevel = aLevel;
     vec4 world = modelMatrix * vec4(position, 1.0);
+    // One continuous current deforms both filaments and bulbs. Evaluating
+    // it in world space keeps their attachments together as they sway.
+    float submerged = smoothstep(0.0,3.2,uWaterY-world.y);
+    float phase = uTime*0.67 + world.y*0.92 + world.x*0.47;
+    world.xz += submerged*vec2(0.17*sin(phase)+0.06*sin(phase*1.8+world.z),0.11*cos(phase*0.8));
     vWorldY = world.y;
     vec4 mv = viewMatrix * world;
     vN = normalize(normalMatrix * normal);
@@ -368,12 +375,24 @@ const BARK_FRAG = /* glsl */ `
     col += mix(cyan, uv, step(0.7, fract(vSeed * 5.3))) * vein * energy * 1.8;
     col += mix(bio, uv, 0.35) * fres * 0.32;
 
-    // Below the water line the roots become coral formations.
-    float coralMix = smoothstep(uWaterY + 0.5, uWaterY - 3.0, vWorldY);
-    vec3 coralCol = mix(coral * 0.32, orchid * 0.4, smoothstep(0.4, 1.0, vUv.x)) * diff;
-    coralCol += coral * pow(fres, 1.4) * 0.9 + orchid * vein * 0.7;
-    coralCol += cyan * vein * energy * 1.2;
-    col = mix(col, coralCol, coralMix);
+    float submerged = smoothstep(0.0,1.65,uWaterY-vWorldY);
+    if (submerged > 0.0) {
+      vec3 oxblood = vec3(0.3961,0.1686,0.2078);
+      float breath = 0.5+0.5*sin(uTime*0.94+vWorldY*1.6+vSeed*3.0);
+      vec3 hue = mix(uv,orchid,smoothstep(0.15,0.8,vSeed));
+      vec3 tissue = oxblood*diff*(0.26+0.45*ridge);
+      tissue += hue*(0.14+0.54*fres+0.32*vein*energy);
+      tissue += cyan*vein*energy*0.36;
+      if (vLevel > 3.5) {
+        // Rounded polyps have luminous centres and a cooler glassy rim.
+        vec3 core = mix(coral,orchid,smoothstep(0.12,0.62,vSeed));
+        core = mix(core,cyan,smoothstep(0.72,0.94,vSeed));
+        tissue = core*(0.48+0.42*breath+0.28*diff)+cyan*fres*0.46;
+      } else if (vLevel > 2.4) {
+        tissue += mix(hue,cyan,0.26)*smoothstep(0.1,1.0,vUv.x)*(0.23+0.28*breath);
+      }
+      col = mix(col,tissue,submerged);
+    }
 
     gl_FragColor = vec4(applyFog(col), 1.0);
   }
@@ -792,32 +811,54 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   // Crown cap over the top of the trunk where the spine enters.
   clusters.push({ c: trunkAt(SPINE_BOTTOM_Y - 0.6).add(new Vector3(0, 0.4, 0)), r: 1.6 });
 
-  // Roots descend through the water line and become coral.
+  // Suspended anemones. Each root follows a loose S into a hanging rosette.
+  // Merge the rounded caps with the tubes so the whole colony costs one draw.
+  const polyp = (center: Vector3, radius: number, seed: number) => {
+    const bulb = new SphereGeometry(radius, isMobile ? 8 : 12, isMobile ? 6 : 9);
+    bulb.scale(1,1.18,1).translate(center.x,center.y,center.z);
+    tag(bulb,'aSeed',seed);
+    tag(bulb,'aLevel',4);
+    barkGeos.push(bulb);
+  };
   const rootCount = isMobile ? 6 : 9;
-  for (let i = 0; i < rootCount; i += 1) {
-    // Roots fan out to the sides and back so none of them cross the copy.
-    const a = Math.PI * (1.0 + (i / (rootCount - 1)) * 1.0) + (rand() - 0.5) * 0.2;
-    const d = new Vector3(Math.cos(a), 0, Math.sin(a) * 0.9 - 0.25).normalize();
-    const base = trunkPts[0].clone().addScaledVector(d, 0.6);
-    const reach = (2.4 + rand() * 2.4) * spread;
-    const depth = 8.6 + rand() * 3.4;
-    const pts = [
-      base,
-      base.clone().addScaledVector(d, reach * 0.35).add(new Vector3(0, -depth * 0.2, 0)),
-      base.clone().addScaledVector(d, reach * 0.7).add(new Vector3(0, -depth * 0.55, 0)),
-      base.clone().addScaledVector(d, reach).add(new Vector3((rand() - 0.5) * 0.6, -depth, (rand() - 0.5) * 0.6)),
-    ];
-    addBark(pts, 40, 8, 0.24, 0.03, 1.5);
-    // Coral fans growing up from each root tip.
-    const tip = pts[3];
-    for (let c = 0; c < 3; c += 1) {
-      const cd = new Vector3((rand() - 0.5) * 1.4, 1, (rand() - 0.5) * 1.4).normalize();
-      const h = 0.9 + rand() * 1.1;
-      const c1 = tip.clone().addScaledVector(cd, h * 0.5);
-      const c2 = tip.clone().addScaledVector(cd, h);
-      addBark([tip.clone(), c1, c2], 12, 6, 0.08, 0.02, 2.5);
-      const fork = new Vector3((rand() - 0.5) * 0.8, 0.6, (rand() - 0.5) * 0.8);
-      addBark([c1, c1.clone().add(fork.clone().multiplyScalar(0.5)), c1.clone().add(fork)], 8, 5, 0.04, 0.012, 3);
+  for (let i = 0; i < rootCount; i++) {
+    const across = i/(rootCount-1)*2-1;
+    const phase = rand()*Math.PI*2;
+    const base = trunkPts[0].clone().add(new Vector3(across*0.65,0,-0.32));
+    const depth = 8.7 + (i%3)*1.27 + rand()*0.85;
+    const reach = across*4.85*spread;
+    const back = 0.6+rand()*3.1;
+    const path = Array.from({length: 10}, (_, k) => {
+      const t = k/9;
+      const bend = t*(0.44+0.24*Math.sin(phase));
+      return base.clone().add(new Vector3(
+        reach*Math.sin(t*1.62)+bend*Math.sin(phase+7.3*t),
+        -depth*t, -back*t+bend*Math.cos(phase+6*t),
+      ));
+    });
+    addBark(path, 54, 9, 0.23, 0.055, 1.5);
+    const tip = path[path.length-1];
+    const size = 0.76+rand()*0.39;
+    polyp(tip,0.10*size,rand());
+    const count = isMobile ? 13 : 21;
+    for (let j = 0; j < count; j++) {
+      // Golden-angle spacing avoids straight spokes and repetitive tiers.
+      const angle = phase+j*2.399963;
+      const radial = Math.sqrt((j+0.5)/count);
+      const span = (0.12+0.73*radial)*size;
+      const length = (1.24-0.62*radial+rand()*0.32)*size;
+      const filament = Array.from({length: 6}, (_, k) => {
+        const t = k/5;
+        const a = angle+0.77*t+0.22*Math.sin(phase+4*t);
+        const r = span*Math.sin(1.44*t);
+        return tip.clone().add(new Vector3(r*Math.cos(a)+0.18*t*t, -length*t, r*Math.sin(a)));
+      });
+      const seed = rand();
+      const tube = taperedTube(filament, isMobile ? 12 : 18, 6, 0.043*size, 0.019*size, 0);
+      tag(tube,'aSeed',seed);
+      tag(tube,'aLevel',3);
+      barkGeos.push(tube);
+      polyp(filament[5],size*(0.045+0.044*rand()),seed);
     }
   }
 
@@ -825,6 +866,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     const merged = mergeGeometries(barkGeos, false)!;
     for (const g of barkGeos) g.dispose();
     const bark = new Mesh(merged, barkMat);
+    bark.name = 'tree-and-anemones';
     bark.frustumCulled = false;
     tree.add(bark);
     disposables.push(merged);

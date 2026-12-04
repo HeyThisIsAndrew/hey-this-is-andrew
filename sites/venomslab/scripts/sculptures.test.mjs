@@ -65,6 +65,10 @@ for (const mobile of [false, true]) {
     }
     st.update(1, -68, 900, 0.4);
     assert.equal(st.tree.visible, true);
+    const bark = st.tree.getObjectByName('tree-and-anemones');
+    const { aLevel, position } = bark.geometry.attributes;
+    const bulbs = Array.from(aLevel.array.keys()).filter(i => aLevel.getX(i) === 4);
+    assert.ok(bulbs.length > 0 && bulbs.every(i => position.getY(i) < WATER_Y));
     assert.equal(st.spine.visible, false);
     st.update(1, -10, 900, 0);
     assert.equal(st.spine.visible || st.tree.visible, false);
