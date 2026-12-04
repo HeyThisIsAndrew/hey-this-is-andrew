@@ -1,0 +1,316 @@
+// ════════════════════════════════════════════════════════════════════════
+// STATE 06 → 07 · THE WATER CROSSING
+//
+// The camera passes through the surface at WATER_Y. This module owns the
+// moment itself: a burst of real-looking bubbles when the camera goes under,
+// splash droplets when it breaks back out, marine snow drifting below the
+// surface, and the screen-space water line the post pass uses for the
+// meniscus, refraction wobble and underwater tint.
+//
+// Rules: custom ShaderMaterials only, every resource in `disposables`,
+// palette colours only, nothing flashes full-screen.
+// ════════════════════════════════════════════════════════════════════════
+
+import {
+  AdditiveBlending,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  MathUtils,
+  PerspectiveCamera,
+  Points,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
+import { GLSL_BUBBLE_SPRITE, WATER_Y } from './botanical-oceanic.ts';
+
+type Disposables = { dispose: () => void }[];
+
+const BURST_VERT = /* glsl */ `
+  attribute float aSize;
+  attribute float aAlpha;
+  attribute float aSeed;
+  uniform float uPixels;
+  varying float vAlpha;
+  varying float vSeed;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vAlpha = aAlpha;
+    vSeed = aSeed;
+    gl_PointSize = clamp(uPixels * aSize / max(0.4, -mv.z), 1.0, 96.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const BURST_FRAG = /* glsl */ `
+  varying float vAlpha;
+  varying float vSeed;
+  ${GLSL_BUBBLE_SPRITE}
+  void main() {
+    float a;
+    vec3 col = bubbleSprite(gl_PointCoord, vSeed, a);
+    if (a * vAlpha < 0.01) discard;
+    gl_FragColor = vec4(col * vAlpha, 1.0);
+  }
+`;
+
+const DROP_FRAG = /* glsl */ `
+  varying float vAlpha;
+  varying float vSeed;
+  void main() {
+    vec2 p = gl_PointCoord - 0.5;
+    float d = length(p * vec2(1.0, 0.7));
+    float a = smoothstep(0.5, 0.1, d);
+    vec3 col = mix(vec3(0.2078, 0.851, 0.9098), vec3(0.898, 0.882, 0.839), smoothstep(0.25, 0.0, length(p - vec2(-0.1, 0.12))));
+    gl_FragColor = vec4(col * a * vAlpha, 1.0);
+  }
+`;
+
+const SNOW_VERT = /* glsl */ `
+  attribute vec4 aSeed;
+  uniform float uTime;
+  uniform float uPixels;
+  uniform float uCamY;
+  varying float vAlpha;
+  void main() {
+    vec3 p = position;
+    // Marine snow sinks slowly and drifts in the current.
+    float H = 22.0;
+    float y = mod(p.y - uTime * (0.08 + 0.12 * aSeed.x), H);
+    p.y = ${WATER_Y.toFixed(2)} - 0.3 - y;
+    p.x += sin(uTime * 0.3 + aSeed.y * 6.28) * 0.3;
+    p.z += cos(uTime * 0.25 + aSeed.z * 6.28) * 0.25;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    float dist = max(0.5, -mv.z);
+    vAlpha = (0.25 + 0.5 * aSeed.w) * smoothstep(0.0, 1.5, y) * smoothstep(1.2, 3.0, dist) * (1.0 - smoothstep(14.0, 26.0, dist));
+    gl_PointSize = clamp(uPixels * (0.004 + 0.008 * aSeed.w) / dist, 1.0, 5.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const SNOW_FRAG = /* glsl */ `
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float a = smoothstep(0.5, 0.0, d);
+    gl_FragColor = vec4(mix(vec3(0.898, 0.882, 0.839), vec3(0.2078, 0.851, 0.9098), 0.35) * a * vAlpha, 1.0);
+  }
+`;
+
+export interface WaterPostState {
+  /** 1 when the camera is at the surface (meniscus visible), 0 away from it. */
+  near: number;
+  /** 0 above water, 1 fully submerged. */
+  under: number;
+  /** Screen-space v (0 bottom, 1 top) of the water line. */
+  line: number;
+}
+
+export interface WaterCrossing {
+  root: Group;
+  update(dt: number, time: number, camera: PerspectiveCamera, pixels: number): WaterPostState;
+}
+
+export function createWaterCrossing(isMobile: boolean, disposables: Disposables): WaterCrossing {
+  const root = new Group();
+  root.name = 'water-crossing';
+
+  // ── Bubble burst (CPU-simulated, pooled) ───────────────────────────────
+  const N = isMobile ? 170 : 380;
+  const bPos = new Float32Array(N * 3).fill(0);
+  const bSize = new Float32Array(N);
+  const bAlpha = new Float32Array(N);
+  const bSeed = new Float32Array(N);
+  const bVel = new Float32Array(N * 3);
+  const bLife = new Float32Array(N);
+  const bMax = new Float32Array(N);
+  for (let i = 0; i < N; i += 1) {
+    bSeed[i] = Math.random();
+    bPos[i * 3 + 1] = -9999;
+  }
+  const bGeo = new BufferGeometry();
+  bGeo.setAttribute('position', new Float32BufferAttribute(bPos, 3));
+  bGeo.setAttribute('aSize', new Float32BufferAttribute(bSize, 1));
+  bGeo.setAttribute('aAlpha', new Float32BufferAttribute(bAlpha, 1));
+  bGeo.setAttribute('aSeed', new Float32BufferAttribute(bSeed, 1));
+  const bMat = new ShaderMaterial({
+    vertexShader: BURST_VERT,
+    fragmentShader: BURST_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uPixels: { value: 900 } },
+  });
+  const burst = new Points(bGeo, bMat);
+  burst.frustumCulled = false;
+  burst.renderOrder = 6;
+  root.add(burst);
+  disposables.push(bGeo, bMat);
+
+  // ── Splash droplets (when breaking back out) ───────────────────────────
+  const D = isMobile ? 40 : 90;
+  const dPos = new Float32Array(D * 3);
+  const dSize = new Float32Array(D);
+  const dAlpha = new Float32Array(D);
+  const dSeed = new Float32Array(D);
+  const dVel = new Float32Array(D * 3);
+  const dLife = new Float32Array(D);
+  for (let i = 0; i < D; i += 1) dPos[i * 3 + 1] = -9999;
+  const dGeo = new BufferGeometry();
+  dGeo.setAttribute('position', new Float32BufferAttribute(dPos, 3));
+  dGeo.setAttribute('aSize', new Float32BufferAttribute(dSize, 1));
+  dGeo.setAttribute('aAlpha', new Float32BufferAttribute(dAlpha, 1));
+  dGeo.setAttribute('aSeed', new Float32BufferAttribute(dSeed, 1));
+  const dMat = new ShaderMaterial({
+    vertexShader: BURST_VERT,
+    fragmentShader: DROP_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uPixels: { value: 900 } },
+  });
+  const drops = new Points(dGeo, dMat);
+  drops.frustumCulled = false;
+  root.add(drops);
+  disposables.push(dGeo, dMat);
+
+  // ── Marine snow under the surface ──────────────────────────────────────
+  const S = isMobile ? 380 : 900;
+  const sPos = new Float32Array(S * 3);
+  const sSeed = new Float32Array(S * 4);
+  for (let i = 0; i < S; i += 1) {
+    const z = 4 - Math.random() * 18;
+    const spread = isMobile ? 3 + (8 - z) * 0.35 : 7 + (8 - z) * 0.6;
+    sPos.set([(Math.random() - 0.5) * 2 * spread + 1, Math.random() * 22, z], i * 3);
+    sSeed.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
+  }
+  const sGeo = new BufferGeometry();
+  sGeo.setAttribute('position', new Float32BufferAttribute(sPos, 3));
+  sGeo.setAttribute('aSeed', new Float32BufferAttribute(sSeed, 4));
+  const sMat = new ShaderMaterial({
+    vertexShader: SNOW_VERT,
+    fragmentShader: SNOW_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uPixels: { value: 900 }, uCamY: { value: 0 } },
+  });
+  const snow = new Points(sGeo, sMat);
+  snow.frustumCulled = false;
+  root.add(snow);
+  disposables.push(sGeo, sMat);
+
+  const spawnBubbles = (cam: Vector3, count: number, strength: number) => {
+    let made = 0;
+    for (let i = 0; i < N && made < count; i += 1) {
+      if (bLife[i] > 0) continue;
+      made += 1;
+      const z = cam.z - 1.2 - Math.pow(Math.random(), 0.7) * 7;
+      const spread = 0.6 + (cam.z - z) * 0.45;
+      bPos[i * 3] = cam.x + (Math.random() - 0.5) * 2 * spread;
+      bPos[i * 3 + 1] = Math.min(WATER_Y - 0.15, cam.y - 0.4 - Math.random() * 3.2);
+      bPos[i * 3 + 2] = z;
+      bVel[i * 3] = (Math.random() - 0.5) * 0.5;
+      bVel[i * 3 + 1] = (0.7 + Math.random() * 1.9) * strength;
+      bVel[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+      const big = Math.random();
+      bSize[i] = 0.014 + big * big * 0.08;
+      bMax[i] = 1.6 + Math.random() * 2.2;
+      bLife[i] = bMax[i];
+    }
+  };
+  const spawnDrops = (cam: Vector3) => {
+    for (let i = 0; i < D; i += 1) {
+      const z = cam.z - 1.5 - Math.random() * 5;
+      dPos[i * 3] = cam.x + (Math.random() - 0.5) * (2 + (cam.z - z) * 0.9);
+      dPos[i * 3 + 1] = WATER_Y + 0.05;
+      dPos[i * 3 + 2] = z;
+      dVel[i * 3] = (Math.random() - 0.5) * 0.8;
+      dVel[i * 3 + 1] = 1.2 + Math.random() * 2.6;
+      dVel[i * 3 + 2] = (Math.random() - 0.5) * 0.6;
+      dSize[i] = 0.006 + Math.random() * 0.012;
+      dSeed[i] = Math.random();
+      dLife[i] = 1;
+    }
+  };
+
+  let prevY: number | null = null;
+  const tmp = new Vector3();
+  const state: WaterPostState = { near: 0, under: 0, line: 0.5 };
+
+  return {
+    root,
+    update(dt, time, camera, pixels) {
+      const camY = camera.position.y;
+      const active = camY < WATER_Y + 9 && camY > WATER_Y - 30;
+      root.visible = active;
+      if (prevY !== null && active) {
+        if (prevY >= WATER_Y && camY < WATER_Y) spawnBubbles(camera.position, isMobile ? 120 : 280, 1);
+        if (prevY < WATER_Y && camY >= WATER_Y) {
+          spawnDrops(camera.position);
+          spawnBubbles(camera.position, isMobile ? 40 : 90, 0.7);
+        }
+      }
+      prevY = camY;
+
+      // Bubbles rise with wobble and pop at the surface.
+      let anyB = false;
+      for (let i = 0; i < N; i += 1) {
+        if (bLife[i] <= 0) continue;
+        anyB = true;
+        bLife[i] -= dt;
+        const k = i * 3;
+        const w = Math.sin(time * (3 + bSeed[i] * 4) + bSeed[i] * 40) * 0.6;
+        bPos[k] += (bVel[k] + w) * dt;
+        bPos[k + 1] += bVel[k + 1] * dt;
+        bPos[k + 2] += bVel[k + 2] * dt;
+        bVel[k + 1] = Math.min(bVel[k + 1] + dt * 0.6, 3.2);
+        const age = 1 - bLife[i] / bMax[i];
+        bAlpha[i] = MathUtils.smoothstep(age, 0, 0.08) * (1 - MathUtils.smoothstep(age, 0.7, 1));
+        if (bPos[k + 1] > WATER_Y - 0.05 || bLife[i] <= 0) {
+          bLife[i] = 0;
+          bAlpha[i] = 0;
+          bPos[k + 1] = -9999;
+        }
+      }
+      if (anyB) {
+        bGeo.attributes.position.needsUpdate = true;
+        bGeo.attributes.aAlpha.needsUpdate = true;
+        bGeo.attributes.aSize.needsUpdate = true;
+      }
+      let anyD = false;
+      for (let i = 0; i < D; i += 1) {
+        if (dLife[i] <= 0) continue;
+        anyD = true;
+        const k = i * 3;
+        dVel[k + 1] -= 7.5 * dt;
+        dPos[k] += dVel[k] * dt;
+        dPos[k + 1] += dVel[k + 1] * dt;
+        dPos[k + 2] += dVel[k + 2] * dt;
+        dAlpha[i] = 0.9;
+        if (dPos[k + 1] < WATER_Y) {
+          dLife[i] = 0;
+          dAlpha[i] = 0;
+          dPos[k + 1] = -9999;
+        }
+      }
+      if (anyD) {
+        dGeo.attributes.position.needsUpdate = true;
+        dGeo.attributes.aAlpha.needsUpdate = true;
+        dGeo.attributes.aSize.needsUpdate = true;
+        dGeo.attributes.aSeed.needsUpdate = true;
+      }
+      bMat.uniforms.uPixels.value = pixels;
+      dMat.uniforms.uPixels.value = pixels;
+      sMat.uniforms.uPixels.value = pixels;
+      sMat.uniforms.uTime.value = time;
+      sMat.uniforms.uCamY.value = camY;
+
+      // Screen-space water line for the post pass.
+      const dy = camY - WATER_Y;
+      state.near = 1 - MathUtils.smoothstep(Math.abs(dy), 0.15, 1.6);
+      state.under = MathUtils.smoothstep(-dy, -0.05, 0.35);
+      tmp.set(camera.position.x, WATER_Y, camera.position.z - 8).project(camera);
+      state.line = MathUtils.clamp(0.5 + 0.5 * tmp.y, -0.5, 1.5);
+      return state;
+    },
+  };
+}

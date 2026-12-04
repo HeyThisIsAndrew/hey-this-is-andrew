@@ -21,6 +21,26 @@ const ORCHID: [number, number, number] = [0.8353, 0.2941, 0.9216]; // #D54BEB El
 const CORAL: [number, number, number] = [1.0, 0.3294, 0.4392]; // #FF5470 Cellular Coral
 const CYAN: [number, number, number] = [0.2078, 0.851, 0.9098]; // #35D9E8 Fluorescent Cyan
 
+/** A bubble as the eye sees it: clear centre, refracted rim, specular glints. */
+export const GLSL_BUBBLE_SPRITE = /* glsl */ `
+  vec3 bubbleSprite(vec2 pc, float seed, out float a) {
+    vec2 p = pc - 0.5;
+    float r = length(p) * 2.0;
+    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    float rim = smoothstep(1.0, 0.86, r) * smoothstep(0.55, 0.9, r);
+    float inner = smoothstep(0.86, 0.0, r) * 0.08;
+    float ang = atan(p.y, p.x);
+    vec3 film = mix(cyan, uvc, 0.5 + 0.5 * sin(ang * 2.0 + seed * 6.28));
+    float hl = smoothstep(0.24, 0.0, length(p - vec2(-0.17, 0.19)));
+    float hl2 = smoothstep(0.1, 0.0, length(p - vec2(0.15, -0.16))) * 0.5;
+    vec3 col = film * rim * 0.75 + cyan * inner + ivory * (hl + hl2);
+    a = clamp(rim + hl + inner, 0.0, 1.0) * step(r, 1.0);
+    return col;
+  }
+`;
+
 const FOG_DENSITY = 0.028;
 
 const FOG = /* glsl */ `
@@ -37,9 +57,10 @@ const WATER_SURFACE_VERT = /* glsl */ `
   varying vec3 vViewVec;
   varying float vFogDepth;
   float h(vec2 p) {
-    return sin(p.x * 0.75 + uTime * 1.1) * cos(p.y * 0.62 - uTime * 0.9) * 0.22
-      + sin((p.x + p.y) * 1.25 - uTime * 1.6) * 0.08
-      + sin(p.x * 2.7 - p.y * 1.9 + uTime * 2.3) * 0.03;
+    return sin(p.x * 0.55 + uTime * 0.9) * cos(p.y * 0.42 - uTime * 0.7) * 0.2
+      + sin(dot(p, vec2(0.8, 0.6)) * 1.1 - uTime * 1.3) * 0.09
+      + sin(dot(p, vec2(-0.5, 0.86)) * 1.9 + uTime * 1.9) * 0.045
+      + sin(dot(p, vec2(0.97, -0.24)) * 3.3 - uTime * 2.6) * 0.018;
   }
   void main() {
     vUv = uv;
@@ -62,6 +83,15 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   ${FOG}
+  // Fine ripples (fragment-rate) layered on the vertex swell.
+  vec2 ripple(vec2 p, float t) {
+    vec2 g = vec2(0.0);
+    g += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 3.0 - t * 1.6) * 0.05;
+    g += vec2(-0.6, 0.8) * cos(dot(p, vec2(-0.6, 0.8)) * 4.6 + t * 2.0) * 0.035;
+    g += vec2(0.2, -0.98) * cos(dot(p, vec2(0.2, -0.98)) * 7.4 - t * 2.6) * 0.022;
+    g += vec2(-0.93, -0.37) * cos(dot(p, vec2(-0.93, -0.37)) * 11.0 + t * 3.3) * 0.012;
+    return g;
+  }
   float caustic(vec2 p, float t) {
     vec2 q = p;
     float c = 0.0;
@@ -75,24 +105,56 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   }
   void main() {
     vec2 centered = (vUv - 0.5) * 2.0;
-    float radial = clamp(1.0 - dot(centered, centered), 0.0, 1.0);
-    if (radial < 0.01) discard;
-    float c = caustic(vUv * 14.0, uTime * 0.8);
-    float c2 = caustic(vUv * 22.0 + 3.1, -uTime * 0.65);
-    float caustics = clamp(c * 0.8 + c2 * 0.45, 0.0, 1.0);
-    vec3 N = normalize(vNormalDir) * (gl_FrontFacing ? 1.0 : -1.0);
+    float radial = 1.0 - smoothstep(0.55, 1.0, length(centered));
+    if (radial < 0.005) discard;
+    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    vec3 deep = vec3(0.0275, 0.1098, 0.0824);
+    vec3 carbon = vec3(0.0353, 0.0549, 0.0471);
+    vec2 wp = vUv * 48.0;
+    vec2 g = ripple(wp, uTime);
+    // Fine ripples fade with distance so they never alias into blocks.
+    float near = 1.0 - smoothstep(5.0, 16.0, length(vViewVec));
+    vec3 N = normalize(normalize(vNormalDir) + vec3(g.x, 0.0, g.y) * 0.9 * near);
     vec3 V = normalize(vViewVec);
-    float fres = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.0);
-    // Snell's window: looking up, the sky through the surface reads as a bright disc.
-    float window = smoothstep(0.55, 0.05, length(centered)) * 0.35;
-    vec3 deepWater = vec3(0.027, 0.110, 0.082);
-    vec3 biolum = vec3(0.271, 0.839, 0.627);
-    vec3 electric = vec3(0.208, 0.851, 0.910);
-    vec3 uvRim = vec3(0.545, 0.361, 0.965);
-    vec3 col = deepWater * 0.8 + mix(biolum, electric, 0.6) * (caustics * 1.25 + window);
-    col += mix(electric, uvRim, 0.4) * fres * 0.45;
-    float alpha = radial * (0.32 + caustics * 0.55 + window + fres * 0.18) * (1.0 - 0.55 * fogFactor());
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+    float col_a;
+    vec3 col;
+    if (gl_FrontFacing) {
+      // From above: Schlick fresnel between the deep body and a reflected
+      // night sky (ultraviolet → cyan haze), with moving sun glints.
+      float cosT = clamp(dot(N, V), 0.0, 1.0);
+      float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+      vec3 R = reflect(-V, N);
+      vec3 sky = mix(uvc * 0.35, cyan * 0.55, smoothstep(-0.1, 0.5, R.y)) + ivory * 0.05;
+      float c = caustic(wp * 0.3, uTime * 0.8);
+      vec3 body = deep * 0.7 + cyan * c * 0.08 + uvc * 0.03;
+      col = mix(body, sky, F);
+      vec3 sun = normalize(vec3(-0.35, 0.55, -0.75));
+      // Broad, soft glints: sharp ones alias on the ripples and bloom into blocks.
+      float glint = pow(max(dot(R, sun), 0.0), 48.0);
+      // Broad sun path plus tight glints riding the ripples.
+      float path = pow(max(dot(R, sun), 0.0), 18.0);
+      col += ivory * (glint * 0.22 + path * 0.06);
+      col = min(col, vec3(0.75));
+      col += cyan * pow(1.0 - cosT, 3.0) * 0.12;
+      col_a = 0.62 + F * 0.3;
+    } else {
+      // From below: Snell's window overhead (refracted sky, bright ring at
+      // the critical angle) and total internal reflection everywhere else.
+      vec3 Nd = -N;
+      float cosI = clamp(dot(Nd, V), 0.0, 1.0);
+      float inWindow = smoothstep(0.62, 0.7, cosI);
+      float c = caustic(wp * 0.35, uTime * 0.9);
+      float c2 = caustic(wp * 0.55 + 3.1, -uTime * 0.7);
+      vec3 window = mix(cyan * 0.7, ivory * 0.85, smoothstep(0.75, 1.0, cosI)) * (0.55 + c * 0.6);
+      float ring = exp(-pow((cosI - 0.665) * 40.0, 2.0));
+      vec3 tir = carbon * 0.6 + deep * 0.8 + cyan * (c * 0.32 + c2 * 0.18) + uvc * 0.06 * c2;
+      col = mix(tir, window, inWindow) + mix(cyan, ivory, 0.5) * ring * 0.6;
+      col_a = mix(0.78, 0.92, inWindow);
+    }
+    float alpha = radial * col_a * (1.0 - 0.5 * fogFactor());
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
   }
 `;
 
@@ -209,6 +271,7 @@ attribute vec3 aSeed;
 uniform float uTime;
 uniform float uHeight;
 varying float vAlpha;
+varying float vSeed;
 
 void main() {
   vec3 pos = position;
@@ -218,7 +281,8 @@ void main() {
   pos.z += cos(uTime * (0.7 + aSeed.y) + aSeed.z * 10.0) * 0.22;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp((10.0 + aSeed.z * 14.0) / max(1.0, -mv.z), 1.5, 5.5);
+  gl_PointSize = clamp((26.0 + aSeed.z * aSeed.z * 70.0) / max(1.0, -mv.z), 2.0, 22.0);
+  vSeed = aSeed.x;
   vAlpha = smoothstep(0.0, 0.14, cycle) * smoothstep(1.0, 0.82, cycle) * (0.35 + aSeed.y * 0.45);
 }
 `;
@@ -226,14 +290,13 @@ void main() {
 const BUBBLE_FRAG = /* glsl */ `
 precision highp float;
 varying float vAlpha;
-
+varying float vSeed;
+${GLSL_BUBBLE_SPRITE}
 void main() {
-  vec2 p = gl_PointCoord - 0.5;
-  float r = length(p);
-  if (r > 0.5) discard;
-  float ring = smoothstep(0.5, 0.28, r) * (0.45 + 0.55 * smoothstep(0.18, 0.42, r));
-  vec3 col = mix(vec3(0.271, 0.839, 0.627), vec3(0.208, 0.851, 0.910), 0.6);
-  gl_FragColor = vec4(col, ring * vAlpha);
+  float a;
+  vec3 col = bubbleSprite(gl_PointCoord, vSeed, a);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(col * vAlpha * 1.4, 1.0);
 }
 `;
 

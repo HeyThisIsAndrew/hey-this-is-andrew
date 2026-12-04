@@ -49,6 +49,7 @@ import {
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
 import { createSpineTree, type SpineTree } from './world/spine-tree.ts';
+import { createWaterCrossing, type WaterCrossing, type WaterPostState } from './world/water-crossing.ts';
 import { createGlassCards, type CardSpec, type GlassCard, type GlassCardSystem } from './world/glass-cards.ts';
 import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
@@ -762,6 +763,8 @@ function initVenomElevator(): void {
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
   const FLOOR_TINTS = [0x008f65, 0x35d9e8, 0x45d6a0, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
   let spineTree: SpineTree | null = null;
+  let waterCrossing: WaterCrossing | null = null;
+  let waterState: WaterPostState | undefined;
   let mobius: Sculpture | null = null;
   let zoneMobius: Group | null = null;
   let zoneCell: Group | null = null;
@@ -893,6 +896,8 @@ function initVenomElevator(): void {
       // ════════════════════════════════════════════════════════════════════
       spineTree = createSpineTree(isMobile, disposables);
       scene.add(spineTree.root);
+      waterCrossing = createWaterCrossing(isMobile, disposables);
+      scene.add(waterCrossing.root);
 
       // ════════════════════════════════════════════════════════════════════
       // State 02 (y = -8): Trefoil · State 03 (y = -17): Artificial Cell
@@ -2120,6 +2125,7 @@ function initVenomElevator(): void {
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
       spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
+      if (waterCrossing && camera) waterState = waterCrossing.update(Math.min(dt, 0.1), elapsed, camera, pixels);
       evolution?.update(elapsed, camY, pixels, ptrX);
       if (zoneCell && cellSculpture) {
         zoneCell.visible = camY < -3 && camY > -34;
@@ -2198,6 +2204,7 @@ function initVenomElevator(): void {
           tint: transitionTint,
           shadowKey: gradeShadow.copy(SHADOW_KEYS[fl]).lerp(SHADOW_KEYS[Math.min(5, fl + 1)], fr),
           hiKey: gradeHi.copy(HI_KEYS[fl]).lerp(HI_KEYS[Math.min(5, fl + 1)], fr),
+          water: waterState,
         });
       } else {
         renderer.render(scene, camera);

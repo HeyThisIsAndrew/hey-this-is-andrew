@@ -82,6 +82,9 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform vec3 uShadowKey;
   uniform vec3 uHiKey;
   uniform float uGreenTame;
+  uniform float uWaterNear;
+  uniform float uWaterUnder;
+  uniform float uWaterLine;
   uniform vec2 uAspect;
   uniform float uMobile;
   varying vec2 vUv;
@@ -99,6 +102,12 @@ const COMPOSITE_FRAG = /* glsl */ `
     // Membrane crossing: barrel warp swells mid-transition then relaxes.
     float warp = uTransition * (0.055 - 0.02 * uMobile);
     vec2 uv = 0.5 + c * (1.0 - warp * (0.35 - r2));
+    // Water: a wavy surface line while the lens is at the surface, refraction
+    // wobble on the submerged part of the frame.
+    float lineV = uWaterLine + (sin(vUv.x * 17.0 + uTime * 2.1) * 0.007 + sin(vUv.x * 43.0 - uTime * 3.3) * 0.003) * uWaterNear;
+    float belowLine = smoothstep(lineV + 0.003, lineV - 0.003, vUv.y);
+    float sub = max(uWaterUnder * (1.0 - uWaterNear), belowLine * uWaterNear);
+    uv += vec2(sin(vUv.y * 34.0 + uTime * 1.7), cos(vUv.x * 27.0 - uTime * 1.3)) * (0.0016 + 0.004 * uWaterNear) * sub;
     // Lens chromatic aberration: hairline at rest, spreads while travelling.
     float ab = (0.0009 + uTransition * 0.0065 + min(abs(uVelocity), 2.0) * 0.0012) * (0.25 + r2 * 2.2);
     vec2 dir = normalize(c + 1e-5) * ab;
@@ -118,6 +127,14 @@ const COMPOSITE_FRAG = /* glsl */ `
     // Transition glow tinted toward the next biological state.
     float halo = exp(-r2 * 5.0);
     col += uTint * uTransition * (0.05 + 0.07 * halo);
+
+    // Underwater tint (cyan, ultraviolet depth) and the meniscus band.
+    vec3 wCyan = vec3(0.2078, 0.851, 0.9098);
+    col = mix(col, col * vec3(0.78, 0.98, 1.06) + wCyan * 0.012, sub * 0.75);
+    float men = exp(-pow((vUv.y - lineV) * 300.0, 2.0)) * uWaterNear;
+    float shade = exp(-pow((vUv.y - lineV + 0.012) * 110.0, 2.0)) * uWaterNear;
+    col *= 1.0 - 0.3 * shade;
+    col += mix(wCyan, vec3(0.898, 0.882, 0.839), 0.55) * men * 0.5;
 
     // Palette grade: each biological state has its own key colour. Emerald
     // stays the brand, but it no longer floods every pixel: green-dominant
@@ -155,6 +172,8 @@ export interface PostFrame {
   shadowKey?: Color;
   /** State accent multiplied into the highlights. */
   hiKey?: Color;
+  /** Water crossing state (see water-crossing.ts). */
+  water?: { near: number; under: number; line: number };
 }
 
 export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boolean }): CinematicPost {
@@ -218,6 +237,9 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       uShadowKey: { value: new Color() },
       uHiKey: { value: new Color(1, 1, 1) },
       uGreenTame: { value: 0.4 },
+      uWaterNear: { value: 0 },
+      uWaterUnder: { value: 0 },
+      uWaterLine: { value: 0.5 },
       uAspect: { value: new Vector2(1, 1) },
       uMobile: { value: opts.mobile ? 1 : 0 },
     },
@@ -296,6 +318,9 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       composite.uniforms.uTint.value.copy(frame.tint);
       if (frame.shadowKey) composite.uniforms.uShadowKey.value.copy(frame.shadowKey);
       if (frame.hiKey) composite.uniforms.uHiKey.value.copy(frame.hiKey);
+      composite.uniforms.uWaterNear.value = frame.water?.near ?? 0;
+      composite.uniforms.uWaterUnder.value = frame.water?.under ?? 0;
+      composite.uniforms.uWaterLine.value = frame.water?.line ?? 0.5;
       pass(composite, null);
     },
     dispose() {

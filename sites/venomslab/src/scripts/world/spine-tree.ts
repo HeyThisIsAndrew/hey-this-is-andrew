@@ -29,6 +29,7 @@ import {
   Points,
   Quaternion,
   ShaderMaterial,
+  SphereGeometry,
   LatheGeometry,
   Vector2,
   Vector3,
@@ -116,15 +117,19 @@ const NERVE_FRAG = /* glsl */ `
 
 
 // ── Bone (State 05) ──────────────────────────────────────────────────────
-// Realistic cortical bone without scene lights: a fixed cinematic key in view
-// space, wrap diffuse with an Oxblood subsurface terminator, cancellous pores,
-// a wet low specular and a cool Cyan/Ultraviolet rim light.
+// Venom's direction: translucent, neon, glowing. Each vertebra is a shell of
+// luminous glass (additive, so it never sorts or occludes): fresnel neon edges,
+// a faint trabecular lattice inside, and a light pulse travelling down the
+// column. A glowing marrow core of the same bone shows through the shell, and
+// the discs are lit cartilage. The cord and nerves stay visible through it all.
 const BONE_VERT = /* glsl */ `
   varying vec3 vN, vEye, vLocal;
-  varying float vFogDepth;
+  varying float vFogDepth, vWorldY;
   void main() {
-    vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 mv = viewMatrix * world;
     vLocal = position;
+    vWorldY = world.y;
     vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
     vEye = -mv.xyz;
     vFogDepth = -mv.z;
@@ -134,50 +139,124 @@ const BONE_VERT = /* glsl */ `
 const BONE_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uDisc;
+  uniform float uMarrow;
+  uniform float uGain;
   varying vec3 vN, vEye, vLocal;
+  varying float vWorldY;
   ${GLSL_SNOISE}
   ${GLSL_FOG}
   void main() {
     vec3 ivory = vec3(0.898, 0.882, 0.839);
-    vec3 paper = vec3(0.804, 0.784, 0.722);
-    vec3 oxblood = vec3(0.396, 0.169, 0.208);
     vec3 cyan = vec3(0.2078, 0.851, 0.9098);
     vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
     vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
-    vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+    vec3 coral = vec3(1.0, 0.3294, 0.4392);
+    vec3 N = normalize(vN);
     vec3 V = normalize(vEye);
-    float n1 = snoise(vLocal * 7.0);
-    float n2 = snoise(vLocal * 34.0 + 3.1);
-    // Micro relief: bend the normal with noise so the cortex is never smooth plastic.
-    vec3 bump = vec3(snoise(vLocal * 22.0), snoise(vLocal * 22.0 + 11.0), snoise(vLocal * 22.0 + 23.0));
-    N = normalize(N + bump * (0.16 - 0.1 * uDisc));
-    float pores = smoothstep(0.45, 0.95, n2) * (1.0 - uDisc);
-    vec3 albedo = mix(paper, ivory, 0.55 + 0.45 * n1);
-    albedo = mix(albedo, oxblood * 0.8, pores * 0.4);
-    if (uDisc > 0.5) {
-      // Annulus fibrosus: crossing collagen lamellae.
+    float facing = abs(dot(N, V));
+    float fres = pow(1.0 - facing, 2.2);
+    float back = gl_FrontFacing ? 1.0 : 0.45;
+    // Neon hue drifts down the column: cyan ↔ ultraviolet, orchid on the edges.
+    float drift = 0.5 + 0.5 * sin(vWorldY * 0.55 - uTime * 0.7);
+    vec3 hue = mix(cyan, uvc, drift);
+    // A bright pulse of light travels down the spine.
+    float run = fract(vWorldY * 0.06 + uTime * 0.22);
+    float pulse = exp(-pow(run - 0.5, 2.0) * 160.0);
+    vec3 col;
+    if (uMarrow > 0.5) {
+      // Marrow core: slow flowing light inside the bone.
+      float n = snoise(vLocal * 5.0 + vec3(0.0, uTime * 0.35, uTime * 0.12));
+      float n2 = snoise(vLocal * 13.0 - vec3(uTime * 0.2, 0.0, 0.0));
+      float veins = smoothstep(0.35, 0.95, n) + 0.5 * smoothstep(0.6, 1.0, n2);
+      vec3 m = mix(uvc, orchid, smoothstep(-0.4, 0.8, n2));
+      col = m * (0.05 + veins * 0.32) * (0.35 + 0.65 * facing);
+      col += mix(orchid, coral, 0.3) * pulse * 0.35;
+    } else if (uDisc > 0.5) {
+      // Lit cartilage: crossing lamellae glowing cyan/orchid.
       float ang = atan(vLocal.z, vLocal.x);
-      float lam = sin(ang * 46.0 + vLocal.y * 160.0) * sin(ang * 46.0 - vLocal.y * 160.0);
-      albedo = mix(paper * 0.85, ivory, 0.5 + 0.5 * lam);
+      float lam = 0.5 + 0.5 * sin(ang * 46.0 + vLocal.y * 160.0) * sin(ang * 46.0 - vLocal.y * 160.0);
+      float breathe = 0.75 + 0.25 * sin(uTime * 1.4 + vWorldY * 0.9);
+      col = mix(cyan, orchid, 0.35 + 0.3 * drift) * (0.1 + 0.12 * lam + fres * 0.75) * breathe;
+      col += ivory * pow(fres, 5.0) * 0.25 + cyan * pulse * 0.5;
+    } else {
+      // Glass shell: neon rim, faint trabecular lattice, specular glints.
+      float lattice = smoothstep(0.78, 0.98, 1.0 - abs(snoise(vLocal * 16.0)));
+      lattice += 0.6 * smoothstep(0.8, 0.98, 1.0 - abs(snoise(vLocal * 38.0 + 7.0)));
+      vec3 edge = mix(hue, orchid, smoothstep(0.35, 1.0, fres) * 0.55);
+      col = hue * 0.025 + edge * fres * 0.95;
+      col += hue * lattice * (0.06 + 0.1 * (1.0 - facing));
+      col += ivory * pow(fres, 7.0) * 0.45;
+      vec3 L = normalize(vec3(-0.55, 0.7, 0.5));
+      col += ivory * pow(max(dot(reflect(-L, N), V), 0.0), 60.0) * 0.35;
+      col += hue * pulse * (0.25 + fres * 0.6);
     }
-    vec3 L = normalize(vec3(-0.55, 0.7, 0.5));
-    float ndl = dot(N, L);
-    float wrap = clamp((ndl + 0.5) / 1.5, 0.0, 1.0);
-    vec3 col = albedo * (0.09 + 0.78 * wrap * wrap);
-    // Subsurface: warm blood-lit terminator.
-    col += oxblood * (1.0 - abs(ndl)) * 0.2;
-    // Wet periosteum: tight, low specular.
-    vec3 H = normalize(L + V);
-    col += ivory * pow(max(dot(N, H), 0.0), 48.0) * 0.22 * (1.0 - pores);
-    // Cool fill from below/right and a moving Ultraviolet→Cyan rim.
-    col += uvc * 0.06 * clamp(-N.y * 0.6 + N.x * 0.6, 0.0, 1.0);
-    float rim = pow(1.0 - abs(dot(N, V)), 3.0);
-    vec3 rimCol = mix(uvc, cyan, 0.5 + 0.5 * sin(vLocal.y * 4.0 + uTime * 0.5));
-    rimCol = mix(rimCol, cyan, uDisc * 0.5);
-    col += rimCol * rim * 0.42;
-    // Discs glow faintly from within, like lit cartilage.
-    col += mix(cyan, uvc, 0.6) * uDisc * 0.06;
-    gl_FragColor = vec4(applyFog(col), 1.0);
+    col *= back * uGain * (1.0 - fogFactor());
+    // Soft-limit so the neon glows under bloom instead of clipping to white.
+    col = col / (1.0 + col * 0.6);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// Bioluminescent anemones at the root tendril tips: translucent glowing bulbs
+// with soft tentacles that sway in the current (no spikes, no hooks).
+const ANEMONE_VERT = /* glsl */ `
+  attribute float aSeed;
+  attribute float aKind;
+  attribute vec3 aAnchor;
+  uniform float uTime;
+  varying vec3 vN, vEye;
+  varying vec2 vUv;
+  varying float vSeed, vKind;
+  varying float vFogDepth;
+  void main() {
+    vec3 p = position;
+    // Tentacles sway more toward their tips; the whole anemone drifts gently.
+    float along = aKind < 0.5 ? uv.x : 0.0;
+    float t = uTime * (0.9 + aSeed * 0.6) + aSeed * 30.0;
+    vec3 rel = p - aAnchor;
+    p.x += sin(t + rel.y * 4.0) * 0.12 * along * along + sin(uTime * 0.6 + aSeed * 9.0) * 0.05;
+    p.z += cos(t * 0.8 + rel.x * 4.0) * 0.1 * along * along;
+    p.y += sin(t * 0.7) * 0.04 * along;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vEye = -mv.xyz;
+    vUv = uv;
+    vSeed = aSeed;
+    vKind = aKind;
+    vFogDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const ANEMONE_FRAG = /* glsl */ `
+  uniform float uTime;
+  varying vec3 vN, vEye;
+  varying vec2 vUv;
+  varying float vSeed, vKind;
+  ${GLSL_FOG}
+  void main() {
+    vec3 coral = vec3(1.0, 0.3294, 0.4392);
+    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
+    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 ox = vec3(0.396, 0.169, 0.208);
+    vec3 N = normalize(vN);
+    vec3 V = normalize(vEye);
+    float fres = pow(1.0 - abs(dot(N, V)), 2.0);
+    vec3 body = mix(coral, orchid, vSeed);
+    float pulse = 0.7 + 0.3 * sin(uTime * 1.6 + vSeed * 20.0);
+    vec3 col;
+    if (vKind > 0.5) {
+      // Bulb: deep translucent core, glowing heart, bright neon rim.
+      col = ox * 0.35 + body * (0.18 + fres * 0.9) * pulse;
+      col += mix(cyan, uvc, vSeed) * pow(1.0 - fres, 6.0) * 0.35 * pulse;
+    } else {
+      // Tentacle: darker root, glowing toward the tip, cyan sparks at the end.
+      float tip = smoothstep(0.4, 1.0, vUv.x);
+      col = mix(ox * 0.6, body, 0.3 + 0.7 * tip) * (0.25 + fres * 0.7);
+      col += cyan * smoothstep(0.85, 1.0, vUv.x) * 0.9 * pulse;
+    }
+    col *= 1.0 - fogFactor();
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -306,6 +385,8 @@ function buildDisc(): BufferGeometry {
 const BARK_VERT = /* glsl */ `
   attribute float aSeed;
   attribute float aLevel;
+  uniform float uTime;
+  uniform float uWaterY;
   varying vec2 vUv;
   varying vec3 vN, vEye;
   varying float vSeed, vLevel, vWorldY;
@@ -315,6 +396,11 @@ const BARK_VERT = /* glsl */ `
     vSeed = aSeed;
     vLevel = aLevel;
     vec4 world = modelMatrix * vec4(position, 1.0);
+    // Below the water line the roots and tendrils sway in the current.
+    float sub = clamp((uWaterY - world.y) / 4.0, 0.0, 1.0);
+    sub *= sub;
+    world.x += sin(uTime * 0.7 + world.y * 1.2 + aSeed * 6.28) * 0.16 * sub;
+    world.z += cos(uTime * 0.55 + world.y * 0.9 + aSeed * 4.0) * 0.12 * sub;
     vWorldY = world.y;
     vec4 mv = viewMatrix * world;
     vN = normalize(normalMatrix * normal);
@@ -597,11 +683,23 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
 
   // 3. Vertebrae: one merged bone shape, instanced down the column.
-  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uFogDensity: { value: FOG_DENSITY } });
-  const vertebraMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, uniforms: boneUniforms() });
-  const discMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, uniforms: boneUniforms() });
+  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uMarrow: { value: 0 }, uGain: { value: isMobile ? 0.62 : 0.92 }, uFogDensity: { value: FOG_DENSITY } });
+  const glassBone = () => new ShaderMaterial({
+    vertexShader: BONE_VERT,
+    fragmentShader: BONE_FRAG,
+    uniforms: boneUniforms(),
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+  });
+  const vertebraMat = glassBone();
+  const discMat = glassBone();
   discMat.uniforms.uDisc.value = 1;
-  disposables.push(vertebraMat, discMat);
+  const marrowMat = glassBone();
+  marrowMat.uniforms.uMarrow.value = 1;
+  marrowMat.side = 0; // FrontSide
+  disposables.push(vertebraMat, discMat, marrowMat);
   const vertebraGeo = buildVertebra();
   const discGeo = buildDisc();
   disposables.push(vertebraGeo, discGeo);
@@ -613,6 +711,10 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   const spacing = (SPINE_TOP_Y - SPINE_BOTTOM_Y) / (VERT_COUNT - 1);
   const vertebrae = new InstancedMesh(vertebraGeo, vertebraMat, VERT_COUNT);
   const discs = new InstancedMesh(discGeo, discMat, VERT_COUNT - 1);
+  // The marrow core: the same bone, smaller, glowing through the glass shell.
+  const marrow = new InstancedMesh(vertebraGeo, marrowMat, VERT_COUNT);
+  const marrowScale = new Matrix4().makeScale(0.8, 0.86, 0.8);
+  marrowScale.premultiply(new Matrix4().makeTranslation(0, 0, -0.03));
   const nerveGeos: BufferGeometry[] = [];
   for (let k = 0; k < VERT_COUNT; k += 1) {
     const y = SPINE_TOP_Y - k * spacing;
@@ -624,7 +726,9 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.atan(dz) * 0.8 + (1 - grow) * 1.2);
     const twist = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), VIEW_YAW + (1 - grow) * 2.4);
     q.multiply(twist);
-    vertebrae.setMatrixAt(k, new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 1.12, size)));
+    const vm = new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 1.12, size));
+    vertebrae.setMatrixAt(k, vm);
+    marrow.setMatrixAt(k, vm.clone().multiply(marrowScale));
     if (k < VERT_COUNT - 1) {
       // The disc fills the gap between neighbouring endplates, as in a real column.
       const bodyH = 0.4 * size * 1.12;
@@ -653,7 +757,11 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
   vertebrae.instanceMatrix.needsUpdate = true;
   discs.instanceMatrix.needsUpdate = true;
-  spine.add(vertebrae, discs);
+  marrow.instanceMatrix.needsUpdate = true;
+  marrow.renderOrder = 1;
+  vertebrae.renderOrder = 2;
+  discs.renderOrder = 2;
+  spine.add(marrow, vertebrae, discs);
   {
     for (const g of nerveGeos) g.deleteAttribute('normal');
     const merged = mergeGeometries(nerveGeos, false)!;
@@ -669,6 +777,15 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   tree.name = 'state-06-tree';
   root.add(tree);
 
+  const anemoneMat = new ShaderMaterial({
+    vertexShader: ANEMONE_VERT,
+    fragmentShader: ANEMONE_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uFogDensity: { value: FOG_DENSITY } },
+  });
+  disposables.push(anemoneMat);
   const barkMat = new ShaderMaterial({
     vertexShader: BARK_VERT,
     fragmentShader: BARK_FRAG,
@@ -763,6 +880,36 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   // Crown cap over the top of the trunk where the spine enters.
   clusters.push({ c: trunkAt(SPINE_BOTTOM_Y - 0.6).add(new Vector3(0, 0.4, 0)), r: 1.6 });
 
+  // Anemones: merged bulbs + tentacles, one draw call.
+  const anemoneGeos: BufferGeometry[] = [];
+  const anemoneAt = (at: Vector3, seed: number) => {
+    const r = 0.12 + seed * 0.07;
+    const tagAll = (g: BufferGeometry, kind: number) => {
+      tag(g, 'aSeed', seed);
+      tag(g, 'aKind', kind);
+      const n = g.attributes.position.count;
+      const anchor = new Float32Array(n * 3);
+      for (let i = 0; i < n; i += 1) anchor.set([at.x, at.y, at.z], i * 3);
+      g.setAttribute('aAnchor', new Float32BufferAttribute(anchor, 3));
+      anemoneGeos.push(g);
+    };
+    const bulb = new SphereGeometry(r, 18, 14);
+    bulb.scale(1, 0.82, 1);
+    bulb.translate(at.x, at.y, at.z);
+    tagAll(bulb, 1);
+    const count = isMobile ? 7 : 10;
+    for (let k = 0; k < count; k += 1) {
+      const a = (k / count) * Math.PI * 2 + seed * 3;
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      const len = 0.45 + ((k * 37 + seed * 100) % 10) / 10 * 0.35;
+      const p0 = at.clone().addScaledVector(out, r * 0.7).add(new Vector3(0, r * 0.3, 0));
+      const p1 = p0.clone().addScaledVector(out, len * 0.45).add(new Vector3(0, len * 0.35, 0));
+      const p2 = p0.clone().addScaledVector(out, len * 0.75).add(new Vector3(0, len * 0.55, 0));
+      const p3 = p0.clone().addScaledVector(out, len).add(new Vector3(0, len * 0.5, 0));
+      tagAll(organicTube([p0, p1, p2, p3], 14, 6, (u) => 0.026 * (1 - 0.5 * u) * Math.sqrt(Math.max(0.05, 1 - Math.pow(Math.max(0, (u - 0.85) / 0.15), 2))), 1), 0);
+    }
+  };
+
   // Roots descend through the water line and become coral.
   const rootCount = isMobile ? 6 : 9;
   for (let i = 0; i < rootCount; i += 1) {
@@ -778,20 +925,33 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
       base.clone().addScaledVector(d, reach * 0.7).add(new Vector3(0, -depth * 0.55, 0)),
       base.clone().addScaledVector(d, reach).add(new Vector3((rand() - 0.5) * 0.6, -depth, (rand() - 0.5) * 0.6)),
     ];
-    addBark(pts, 40, 8, 0.24, 0.03, 1.5);
-    // Coral fans growing up from each root tip.
+    addBark(pts, 40, 8, 0.24, 0.085, 1.5);
+    // The root splits into soft drooping tendrils, each ending in a glowing
+    // anemone. Gentle S-curves, rounded ends: no spikes, no hooks.
     const tip = pts[3];
-    for (let c = 0; c < 3; c += 1) {
-      const cd = new Vector3((rand() - 0.5) * 1.4, 1, (rand() - 0.5) * 1.4).normalize();
-      const h = 0.9 + rand() * 1.1;
-      const c1 = tip.clone().addScaledVector(cd, h * 0.5);
-      const c2 = tip.clone().addScaledVector(cd, h);
-      addBark([tip.clone(), c1, c2], 12, 6, 0.08, 0.02, 2.5);
-      const fork = new Vector3((rand() - 0.5) * 0.8, 0.6, (rand() - 0.5) * 0.8);
-      addBark([c1, c1.clone().add(fork.clone().multiplyScalar(0.5)), c1.clone().add(fork)], 8, 5, 0.04, 0.012, 3);
+    const tendrils = isMobile ? 2 : 3;
+    for (let c = 0; c < tendrils; c += 1) {
+      const ang = Math.atan2(d.z, d.x) + (c - (tendrils - 1) / 2) * 0.9 + (rand() - 0.5) * 0.4;
+      const dir = new Vector3(Math.cos(ang), 0, Math.sin(ang));
+      const side = new Vector3(-dir.z, 0, dir.x).multiplyScalar((rand() - 0.5) * 0.5);
+      const L = 1.3 + rand() * 1.1;
+      const t1 = tip.clone().addScaledVector(dir, L * 0.3).add(new Vector3(0, -L * 0.3, 0)).add(side);
+      const t2 = tip.clone().addScaledVector(dir, L * 0.45).add(new Vector3(0, -L * 0.7, 0)).sub(side);
+      const t3 = tip.clone().addScaledVector(dir, L * 0.62).add(new Vector3(0, -L, 0));
+      addBark([tip.clone(), t1, t2, t3], 22, 7, 0.085, 0.045, 2.5);
+      anemoneAt(t3, rand());
     }
   }
 
+  {
+    for (const g of anemoneGeos) if (g.attributes.uv === undefined) g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    const mergedA = mergeGeometries(anemoneGeos, false)!;
+    for (const g of anemoneGeos) g.dispose();
+    const anemones = new Mesh(mergedA, anemoneMat);
+    anemones.frustumCulled = false;
+    tree.add(anemones);
+    disposables.push(mergedA);
+  }
   {
     const merged = mergeGeometries(barkGeos, false)!;
     for (const g of barkGeos) g.dispose();
@@ -969,7 +1129,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   };
   placeEnergy(0);
 
-  const animated = [nerveMat, cordMat, vertebraMat, discMat, barkMat, leafMat, glowMat];
+  const animated = [nerveMat, cordMat, vertebraMat, discMat, marrowMat, anemoneMat, barkMat, leafMat, glowMat];
 
   return {
     root,
