@@ -7,7 +7,7 @@ import {
   createSingularity,
   createTrefoil,
 } from '../src/scripts/world/sculptures.ts';
-import { createBotanicalOceanicLayers } from '../src/scripts/world/botanical-oceanic.ts';
+import { createBotanicalOceanicLayers, WATER_Y } from '../src/scripts/world/botanical-oceanic.ts';
 
 const finiteGeometry = (root, resources) => {
   root.traverse((obj) => {
@@ -80,5 +80,19 @@ for (const mobile of [false, true]) {
     assert.equal(layers.oceanicGroup.visible, false);
     layers.update(1, -85, 0.5, 0.5);
     assert.equal(layers.oceanicGroup.visible, true);
+    const particles = layers.oceanicGroup.getObjectByName('marine-particles');
+    assert.equal(new Set(particles.geometry.attributes.aKind.array).size, 4);
+    const u = particles.material.uniforms;
+    layers.update(3, WATER_Y + 1, 0.5, 0.5);
+    assert.equal(u.uDirection.value, -1);
+    layers.update(4, WATER_Y - 0.1, 0.5, 0.5);
+    layers.update(4.5, WATER_Y + 0.01, 0.5, 0.5, 844);
+    assert.equal(u.uDirection.value, 1);
+    assert.equal(u.uAge.value, 0.5);
+    assert.equal(u.uPixels.value, 844);
+    assert.ok(u.uNear.value > 0.99);
+    layers.update(8, WATER_Y - 5, 0.5, 0.5);
+    assert.equal(u.uNear.value, 0);
+    assert.equal(u.uAge.value, 0);
   });
 }

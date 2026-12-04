@@ -45,6 +45,7 @@ import {
 import { createEntrance } from './world/entrance';
 import {
   createBotanicalOceanicLayers,
+  WATER_Y,
   type BotanicalOceanicController,
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
@@ -2181,7 +2182,7 @@ function initVenomElevator(): void {
       }
 
       if (botanicalOceanic) {
-        botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY);
+        botanicalOceanic.update(elapsed, camY, smoothPtrX, smoothPtrY, pixels);
       }
 
       if (post) {
@@ -2194,6 +2195,7 @@ function initVenomElevator(): void {
         post.render(scene, camera, {
           time: elapsed,
           transition: crossing,
+          waterDistance: camY - WATER_Y,
           velocity: smoothVelocity,
           tint: transitionTint,
           shadowKey: gradeShadow.copy(SHADOW_KEYS[fl]).lerp(SHADOW_KEYS[Math.min(5, fl + 1)], fr),
