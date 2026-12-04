@@ -2,6 +2,7 @@ import {
   AdditiveBlending,
   BufferGeometry,
   CatmullRomCurve3,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
   Group,
@@ -15,6 +16,11 @@ import {
   Vector3,
 } from 'three';
 import { taperedTube } from './sculptures.ts';
+
+// Venom's fluorescent deep-sea accents (shader-only; Doc 2 palette).
+const ORCHID: [number, number, number] = [0.8353, 0.2941, 0.9216]; // #D54BEB Electric Orchid
+const CORAL: [number, number, number] = [1.0, 0.3294, 0.4392]; // #FF5470 Cellular Coral
+const CYAN: [number, number, number] = [0.2078, 0.851, 0.9098]; // #35D9E8 Fluorescent Cyan
 
 const FOG_DENSITY = 0.028;
 
@@ -196,18 +202,23 @@ const JELLY_FRAG = /* glsl */ `
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   varying vec3 vObj;
+  uniform vec3 uTint;
+  uniform vec3 uRim;
+  uniform float uTime;
+  uniform float uPhase;
   ${FOG}
   void main() {
     float nv = clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0);
-    float fres = pow(1.0 - nv, 3.4);
+    float fres = pow(1.0 - nv, 3.0);
     vec3 biolum = vec3(0.271, 0.839, 0.627);
-    vec3 electric = vec3(0.208, 0.851, 0.910);
-    vec3 uvTint = vec3(0.545, 0.361, 0.965);
     float ribs = pow(abs(sin(atan(vObj.z, vObj.x) * 8.0)), 24.0);
     float gonad = smoothstep(0.1, 0.0, abs(length(vObj.xz) - 0.16)) * smoothstep(0.05, 0.3, vObj.y);
-    vec3 col = mix(electric, uvTint, fres) * fres * 0.9;
-    col += biolum * ribs * 0.18 * (0.3 + fres);
-    col += biolum * gonad * 0.35;
+    float throb = 0.82 + 0.18 * sin(uTime * 1.7 + uPhase);
+    // Fluorescent bell: saturated body glow, hot rim, emerald ribs and a luminous core.
+    vec3 col = uTint * (0.16 + 0.84 * fres) * 1.05 * throb;
+    col += uRim * pow(fres, 2.2) * 0.55;
+    col += mix(biolum, uRim, 0.4) * ribs * 0.22 * (0.3 + fres);
+    col += uRim * gonad * 0.5 * throb;
     float a = (1.0 - fogFactor()) * smoothstep(-0.32, 0.05, vObj.y + 0.3);
     gl_FragColor = vec4(col * a, 1.0);
   }
@@ -232,10 +243,12 @@ const TENDRIL_VERT = /* glsl */ `
 
 const TENDRIL_FRAG = /* glsl */ `
   varying float vAlong;
+  uniform vec3 uTint;
+  uniform vec3 uRim;
   ${FOG}
   void main() {
-    vec3 c = mix(vec3(0.271, 0.839, 0.627), vec3(0.545, 0.361, 0.965), vAlong * 0.6);
-    gl_FragColor = vec4(c * 0.42 * (1.0 - vAlong) * (1.0 - fogFactor()), 1.0);
+    vec3 c = mix(uTint, uRim, vAlong * 0.7);
+    gl_FragColor = vec4(c * 0.5 * (1.0 - vAlong) * (1.0 - fogFactor()), 1.0);
   }
 `;
 
@@ -479,13 +492,14 @@ export function createBotanicalOceanicLayers(options: {
   const jellies: { group: Group; mats: ShaderMaterial[]; baseX: number; baseY: number; phase: number }[] = [];
   const jellySpecs = isMobile
     ? [
-        { x: -1.4, y: -6.6, z: -4.2, scale: 0.85, phase: 0.4 },
-        { x: 1.6, y: -10.6, z: -5.6, scale: 0.7, phase: 2.6 },
+        { x: -1.4, y: -6.6, z: -4.2, scale: 0.85, phase: 0.4, tint: ORCHID, rim: CORAL },
+        { x: 1.6, y: -10.6, z: -5.6, scale: 0.7, phase: 2.6, tint: CORAL, rim: ORCHID },
       ]
     : [
-        { x: 3.6, y: -6.4, z: -4.8, scale: 1.0, phase: 0.4 },
-        { x: 5.4, y: -10.2, z: -7.6, scale: 0.8, phase: 2.6 },
-        { x: -1.4, y: -12.6, z: -9.5, scale: 0.9, phase: 4.1 },
+        { x: 3.6, y: -6.4, z: -4.8, scale: 1.0, phase: 0.4, tint: ORCHID, rim: CORAL },
+        { x: 5.4, y: -10.2, z: -7.6, scale: 0.8, phase: 2.6, tint: CORAL, rim: ORCHID },
+        { x: -1.4, y: -12.6, z: -9.5, scale: 0.9, phase: 4.1, tint: CYAN, rim: ORCHID },
+        { x: 2.2, y: -14.2, z: -8.4, scale: 0.6, phase: 5.3, tint: ORCHID, rim: CYAN },
       ];
   const tendrilCount = isMobile ? 5 : 8;
   for (const js of jellySpecs) {
@@ -502,6 +516,8 @@ export function createBotanicalOceanicLayers(options: {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: js.phase },
+        uTint: { value: new Color(...js.tint) },
+        uRim: { value: new Color(...js.rim) },
         uFogDensity: { value: FOG_DENSITY },
       },
     });
@@ -514,6 +530,8 @@ export function createBotanicalOceanicLayers(options: {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: js.phase },
+        uTint: { value: new Color(...js.tint) },
+        uRim: { value: new Color(...js.rim) },
         uFogDensity: { value: FOG_DENSITY },
       },
     });

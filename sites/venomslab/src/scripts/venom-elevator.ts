@@ -54,6 +54,7 @@ import {
   createBotanicalOceanicLayers,
   type BotanicalOceanicController,
 } from './world/botanical-oceanic';
+import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
 import {
   createArtificialCell,
@@ -836,6 +837,7 @@ function initVenomElevator(): void {
   let trefoil: Sculpture | null = null;
   let organism: ReturnType<typeof createLiquidOrganism> | null = null;
   let singularity: ReturnType<typeof createSingularity> | null = null;
+  let evolution: EvolutionStream | null = null;
   let zoneSpine: Group | null = null;
   let zoneCell: Group | null = null;
   let zoneKnot: Group | null = null;
@@ -1102,6 +1104,10 @@ function initVenomElevator(): void {
         zoneKnot = trefoil.root;
         FOCUS_RADIUS.set(trefoil.root, 1.6);
         scene.add(zoneKnot);
+
+        // Experiment 000: the DNA stream, Growth tree and depth field that tie every floor together.
+        evolution = createEvolutionStream(isMobile, disposables);
+        scene.add(evolution.root);
 
         organism = createLiquidOrganism(isMobile, disposables);
         zoneOrganism = organism.root;
@@ -1375,6 +1381,11 @@ function initVenomElevator(): void {
         place(zoneOrganism, HERO.organism, 0.82);
         if (singularity) singularity.root.scale.setScalar(mobileViewport ? 0.74 : 1);
         organismCenterX = MathUtils.lerp(HERO.organism.mobileX, HERO.organism.x, frame);
+        evolution?.layout({
+          frame,
+          knotX: MathUtils.lerp(HERO.knot.mobileX, HERO.knot.x, frame),
+          mobile: mobileViewport,
+        });
         botanicalOceanic?.layout({
           knotX: MathUtils.lerp(HERO.knot.mobileX, HERO.knot.x, frame),
           organismX: organismCenterX,
@@ -2238,6 +2249,7 @@ function initVenomElevator(): void {
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
       if (zoneSpine) zoneSpine.visible = camY < -6 && camY > -58;
+      evolution?.update(elapsed, camY, pixels, ptrX);
       if (zoneCell && cellSculpture) {
         zoneCell.visible = camY < -35 && camY > -64;
         if (zoneCell.visible) {

@@ -41,14 +41,16 @@ export const PALETTE = {
   biolum: [0.2706, 0.8392, 0.6275] as RGB, // #45D6A0
   cyan: [0.2078, 0.851, 0.9098] as RGB, // #35D9E8 (shader-only token)
   ultraviolet: [0.5451, 0.3608, 0.9647] as RGB, // #8B5CF6 (shader-only token)
+  orchid: [0.8353, 0.2941, 0.9216] as RGB, // #D54BEB Electric Orchid (shader-only token)
+  coral: [1.0, 0.3294, 0.4392] as RGB, // #FF5470 Cellular Coral (shader-only token)
   oxblood: [0.3961, 0.1686, 0.2078] as RGB, // #652B35
   gold: [0.702, 0.6039, 0.4392] as RGB, // #B39A70
   pearl: [0.91, 0.96, 0.9] as RGB,
 };
 
-const FOG_DENSITY = 0.028;
+export const FOG_DENSITY = 0.028;
 
-const GLSL_FOG = /* glsl */ `
+export const GLSL_FOG = /* glsl */ `
   uniform float uFogDensity;
   varying float vFogDepth;
   float fogFactor() {
