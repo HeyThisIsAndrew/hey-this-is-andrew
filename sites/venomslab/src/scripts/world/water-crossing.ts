@@ -13,6 +13,7 @@
 
 import {
   AdditiveBlending,
+  NormalBlending,
   DoubleSide,
   Mesh,
   RingGeometry,
@@ -68,19 +69,20 @@ const BURST_VERT = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vAlpha = aAlpha;
     vSeed = aSeed;
-    gl_PointSize = clamp(uPixels * aSize / max(0.4, -mv.z), 1.0, 96.0);
+    gl_PointSize = clamp(uPixels * aSize / max(0.4, -mv.z), 1.0, 140.0);
     gl_Position = projectionMatrix * mv;
   }
 `;
 const BURST_FRAG = /* glsl */ `
   varying float vAlpha;
   varying float vSeed;
+  uniform float uTime;
   ${GLSL_BUBBLE_SPRITE}
   void main() {
     float a;
-    vec3 col = bubbleSprite(gl_PointCoord, vSeed, a);
-    if (a * vAlpha < 0.01) discard;
-    gl_FragColor = vec4(col * vAlpha, 1.0);
+    vec3 col = bubbleSprite(gl_PointCoord, vSeed, uTime, a);
+    if (a * vAlpha < 0.004) discard;
+    gl_FragColor = vec4(col * vAlpha * 1.7, a * vAlpha);
   }
 `;
 
@@ -135,11 +137,19 @@ export interface WaterPostState {
   line: number;
   /** Caustic flash after an impact (0..1, decays). */
   flash: number;
+  /** 0 at the surface, 1 deep below it (drives colour absorption). */
+  depth: number;
+  /** Droplets left on the lens after breaking out (0..1, decays). */
+  drops: number;
 }
+
+export type WaterEmitter = (origin: Vector3, opts: { count: number; radius?: number; speed?: number; life?: number; size?: number; colors?: (readonly [number, number, number] | number[])[]; drift?: Vector3 }) => void;
 
 export interface WaterCrossing {
   root: Group;
   update(dt: number, time: number, camera: PerspectiveCamera, pixels: number): WaterPostState;
+  /** Particle FX hook: motes released with the entry bubble stream. */
+  setEmitter(fn: WaterEmitter | null): void;
 }
 
 export function createWaterCrossing(isMobile: boolean, disposables: Disposables): WaterCrossing {
@@ -147,12 +157,13 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
   root.name = 'water-crossing';
 
   // ── Bubble burst (CPU-simulated, pooled) ───────────────────────────────
-  const N = isMobile ? 170 : 380;
+  const N = isMobile ? 220 : 520;
   const bPos = new Float32Array(N * 3).fill(0);
   const bSize = new Float32Array(N);
   const bAlpha = new Float32Array(N);
   const bSeed = new Float32Array(N);
   const bVel = new Float32Array(N * 3);
+  const bPhase = new Float32Array(N);
   const bLife = new Float32Array(N);
   const bMax = new Float32Array(N);
   for (let i = 0; i < N; i += 1) {
@@ -169,8 +180,9 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
     fragmentShader: BURST_FRAG,
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: { uPixels: { value: 900 } },
+    blending: NormalBlending,
+    premultipliedAlpha: true,
+    uniforms: { uPixels: { value: 900 }, uTime: { value: 0 } },
   });
   const burst = new Points(bGeo, bMat);
   burst.frustumCulled = false;
@@ -245,11 +257,47 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       bVel[i * 3 + 1] = (0.7 + Math.random() * 1.9) * strength;
       bVel[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
       const big = Math.random();
-      bSize[i] = 0.014 + big * big * 0.08;
-      bMax[i] = 1.6 + Math.random() * 2.2;
+      bSize[i] = 0.03 + big * big * 0.17;
+      bPhase[i] = Math.random() * Math.PI * 2;
+      bMax[i] = 1.8 + Math.random() * 2.4;
       bLife[i] = bMax[i];
     }
   };
+  // Entry stream: bubbles released from just below the bottom edge of the
+  // frame, rising up through the picture as the camera goes under.
+  const ndc = new Vector3();
+  const spawnFromBottom = (camera: PerspectiveCamera, count: number) => {
+    let made = 0;
+    for (let i = 0; i < N && made < count; i += 1) {
+      if (bLife[i] > 0) continue;
+      made += 1;
+      const d = 1.2 + Math.pow(Math.random(), 1.4) * 6.0;
+      ndc.set(Math.random() * 2.2 - 1.1, -1.12 - Math.random() * 0.15, 0.5).unproject(camera).sub(camera.position).normalize();
+      const x = camera.position.x + ndc.x * d;
+      const y = Math.min(WATER_Y - 0.2, camera.position.y + ndc.y * d);
+      const z = camera.position.z + ndc.z * d;
+      bPos[i * 3] = x;
+      bPos[i * 3 + 1] = y;
+      bPos[i * 3 + 2] = z;
+      bVel[i * 3] = (Math.random() - 0.5) * 0.35;
+      bVel[i * 3 + 1] = 1.1 + Math.random() * 1.9;
+      bVel[i * 3 + 2] = (Math.random() - 0.5) * 0.25;
+      const big = Math.random();
+      bSize[i] = 0.028 + big * big * big * 0.22;
+      bPhase[i] = Math.random() * Math.PI * 2;
+      bMax[i] = 2.2 + Math.random() * 2.4;
+      bLife[i] = bMax[i];
+      if (emitter && Math.random() < 0.35) {
+        moteAt.set(x, y, z);
+        emitter(moteAt, { count: 8, radius: 0.3, speed: 0.4, life: 2.4, size: 0.04, colors: MOTE_COLORS, drift: moteDrift });
+      }
+    }
+  };
+  let emitter: WaterEmitter | null = null;
+  const moteAt = new Vector3();
+  const moteDrift = new Vector3(0, 0.9, 0);
+  const MOTE_COLORS = [[0.2078, 0.851, 0.9098], [0.898, 0.882, 0.839], [0.2706, 0.8392, 0.6275], [0.5451, 0.3608, 0.9647]];
+  let streamAcc = 0;
   const spawnDrops = (cam: Vector3) => {
     for (let i = 0; i < D; i += 1) {
       const z = cam.z - 1.5 - Math.random() * 5;
@@ -313,7 +361,8 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
 
   let prevY: number | null = null;
   const tmp = new Vector3();
-  const state: WaterPostState = { near: 0, under: 0, line: 0.5, flash: 0 };
+  const state: WaterPostState = { near: 0, under: 0, line: 0.5, flash: 0, depth: 0, drops: 0 };
+  let lensDrops = 0;
 
   return {
     root,
@@ -329,23 +378,37 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
         }
         if (prevY < WATER_Y && camY >= WATER_Y) {
           spawnDrops(camera.position);
+          lensDrops = 1;
           spawnBubbles(camera.position, isMobile ? 40 : 90, 0.7);
           impact(camera.position);
         }
       }
       prevY = camY;
 
-      // Bubbles rise with wobble and pop at the surface.
+      // Entry stream: strongest right after the plunge, fading with depth.
+      const depthBelow = WATER_Y - camY;
+      if (active && depthBelow > -0.6 && depthBelow < 9) {
+        const k = depthBelow < 0 ? 0.5 : 1 - MathUtils.smoothstep(depthBelow, 1.5, 9);
+        streamAcc += dt * (isMobile ? 45 : 110) * k;
+        const n = Math.floor(streamAcc);
+        if (n > 0) {
+          streamAcc -= n;
+          spawnFromBottom(camera, n);
+        }
+      } else streamAcc = 0;
+
+      // Bubbles rise in a spiral (wide zig-zag for big ones), wobble and pop at the surface.
       let anyB = false;
       for (let i = 0; i < N; i += 1) {
         if (bLife[i] <= 0) continue;
         anyB = true;
         bLife[i] -= dt;
         const k = i * 3;
-        const w = Math.sin(time * (3 + bSeed[i] * 4) + bSeed[i] * 40) * 0.6;
-        bPos[k] += (bVel[k] + w) * dt;
+        bPhase[i] += dt * (5.5 - bSize[i] * 14);
+        const swirl = 0.25 + bSize[i] * 5;
+        bPos[k] += (bVel[k] + Math.cos(bPhase[i]) * swirl) * dt;
         bPos[k + 1] += bVel[k + 1] * dt;
-        bPos[k + 2] += bVel[k + 2] * dt;
+        bPos[k + 2] += (bVel[k + 2] + Math.sin(bPhase[i]) * swirl * 0.8) * dt;
         bVel[k + 1] = Math.min(bVel[k + 1] + dt * 0.6, 3.2);
         const age = 1 - bLife[i] / bMax[i];
         bAlpha[i] = MathUtils.smoothstep(age, 0, 0.08) * (1 - MathUtils.smoothstep(age, 0.7, 1));
@@ -383,6 +446,7 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
         dGeo.attributes.aSeed.needsUpdate = true;
       }
       bMat.uniforms.uPixels.value = pixels;
+      bMat.uniforms.uTime.value = time;
       dMat.uniforms.uPixels.value = pixels;
       sMat.uniforms.uPixels.value = pixels;
       sMat.uniforms.uTime.value = time;
@@ -399,6 +463,9 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       }
       flash = Math.max(0, flash - dt * 1.4);
       state.flash = flash;
+      lensDrops = Math.max(0, lensDrops - dt * 0.28);
+      state.drops = lensDrops;
+      state.depth = MathUtils.clamp((WATER_Y - camY) / 18, 0, 1);
 
       // Screen-space water line for the post pass.
       const dy = camY - WATER_Y;
@@ -407,6 +474,9 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       tmp.set(camera.position.x, WATER_Y, camera.position.z - 8).project(camera);
       state.line = MathUtils.clamp(0.5 + 0.5 * tmp.y, -0.5, 1.5);
       return state;
+    },
+    setEmitter(fn) {
+      emitter = fn;
     },
   };
 }

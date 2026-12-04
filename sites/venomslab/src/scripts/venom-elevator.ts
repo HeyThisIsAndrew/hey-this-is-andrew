@@ -955,6 +955,8 @@ function initVenomElevator(): void {
         scene.add(glassCards.root);
         particleFx = createParticleFx(isMobile, disposables);
         scene.add(particleFx.root);
+        const fxForWater = particleFx;
+        waterCrossing?.setEmitter((o, opts) => fxForWater.emit(o, opts));
         const c = worldData.cards;
         if (c) {
           glassCards.addRing(c.experiments, {

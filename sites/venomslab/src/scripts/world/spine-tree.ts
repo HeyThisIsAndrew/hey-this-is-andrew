@@ -412,6 +412,7 @@ const BARK_VERT = /* glsl */ `
 const BARK_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uWaterY;
+  uniform float uFuseY, uFuseTop, uRing;
   varying vec2 vUv;
   varying vec3 vN, vEye;
   varying float vSeed, vLevel, vWorldY;
@@ -422,6 +423,7 @@ const BARK_FRAG = /* glsl */ `
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
   }
+  vec3 ivory3() { return vec3(0.898, 0.882, 0.839); }
   void main() {
     vec3 carbon = vec3(0.0353, 0.0549, 0.0471);
     vec3 blackEm = vec3(0.0275, 0.1098, 0.0824);
@@ -452,6 +454,22 @@ const BARK_FRAG = /* glsl */ `
     col += mix(imperial, emerald, ridge) * vein * 0.55;
     col += mix(cyan, uv, step(0.7, fract(vSeed * 5.3))) * vein * energy * 1.8;
     col += mix(bio, uv, 0.35) * fres * 0.32;
+
+    // Spine fusion: at the top of the trunk the bark turns to glassy bone.
+    // Vertebral rings continue down into the wood and fade into furrows.
+    if (vLevel < 0.25) {
+      float fuse = smoothstep(uFuseY - 4.5, uFuseY + 0.2, vWorldY);
+      float ringPh = fract((vWorldY - uFuseY) / uRing + 0.5);
+      float ring = smoothstep(0.42, 0.5, ringPh) * (1.0 - smoothstep(0.5, 0.6, ringPh));
+      float disc = 1.0 - smoothstep(0.06, 0.16, min(ringPh, 1.0 - ringPh));
+      float grain = 0.55 + 0.45 * vn(vec2(vUv.y * 14.0, vWorldY * 3.0));
+      vec3 bone = mix(cyan, bio, 0.45) * (0.08 + 0.55 * fres) + (cyan * disc * 0.3 + ivory3() * ring * 0.1) * grain * fuse;
+      bone += mix(cyan, uv, 0.5 + 0.5 * sin(vUv.y * 6.2832 + uTime * 0.6)) * vein * 0.9;
+      float lower = smoothstep(uFuseY - 4.5, uFuseY - 1.2, vWorldY);
+      col = mix(col, col * 0.6 + bone, fuse * 0.8);
+      // Below the bone, the ring ridges remain as glowing growth lines.
+      col += cyan * ring * grain * lower * (1.0 - fuse) * 0.2;
+    }
 
     // Below the water line the roots become coral formations.
     float coralMix = smoothstep(uWaterY + 0.5, uWaterY - 3.0, vWorldY);
@@ -716,6 +734,8 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   const marrowScale = new Matrix4().makeScale(0.8, 0.86, 0.8);
   marrowScale.premultiply(new Matrix4().makeTranslation(0, 0, -0.03));
   const nerveGeos: BufferGeometry[] = [];
+  /** World centre and scale of each vertebral body (the body sits off the cord axis). */
+  const bodies: { c: Vector3; size: number }[] = [];
   for (let k = 0; k < VERT_COUNT; k += 1) {
     const y = SPINE_TOP_Y - k * spacing;
     // Molecules condense into bone: the first vertebrae grow in from the rungs.
@@ -728,6 +748,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     q.multiply(twist);
     const vm = new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 1.12, size));
     vertebrae.setMatrixAt(k, vm);
+    bodies.push({ c: new Vector3(0, 0, -0.4).applyMatrix4(vm), size });
     marrow.setMatrixAt(k, vm.clone().multiply(marrowScale));
     if (k < VERT_COUNT - 1) {
       // The disc fills the gap between neighbouring endplates, as in a real column.
@@ -794,6 +815,9 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
       uTime: { value: 0 },
       uWaterY: { value: WATER_LINE_Y },
       uFogDensity: { value: FOG_DENSITY },
+      uFuseY: { value: 0 },
+      uFuseTop: { value: 0 },
+      uRing: { value: 1 },
     },
   });
   disposables.push(barkMat);
@@ -811,13 +835,62 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   const clusters: { c: Vector3; r: number }[] = [];
 
   // Trunk: thick at the flare, still substantial where it meets the column.
+  // The trunk rises along the vertebral bodies and swallows the last two, so
+  // the bone column visibly grows out of (and into) the bark.
+  const lastBody = bodies[bodies.length - 1];
+  const fuseTopY = SPINE_BOTTOM_Y + spacing * 1.35;
   const trunkPts: Vector3[] = [];
-  for (let i = 0; i <= 8; i += 1) {
-    const t = i / 8;
-    const y = MathUtils.lerp(TREE_BASE_Y, SPINE_BOTTOM_Y - 0.6, t);
-    trunkPts.push(new Vector3(0.18 * Math.sin(t * 4.2), y, MathUtils.lerp(TRUNK_Z, spineZ(SPINE_BOTTOM_Y), t) + 0.12 * Math.cos(t * 3.1)));
+  for (let i = 0; i <= 10; i += 1) {
+    const t = i / 10;
+    const y = MathUtils.lerp(TREE_BASE_Y, fuseTopY, t);
+    const base = new Vector3(0.18 * Math.sin(t * 4.2), y, TRUNK_Z + 0.12 * Math.cos(t * 3.1));
+    const toBody = MathUtils.smoothstep(t, 0.35, 0.92);
+    base.x = MathUtils.lerp(base.x, lastBody.c.x, toBody);
+    base.z = MathUtils.lerp(base.z, lastBody.c.z, toBody);
+    trunkPts.push(base);
   }
-  addBark(trunkPts, isMobile ? 70 : 110, isMobile ? 14 : 22, 1.15, 0.42, 0);
+  const TRUNK_R0 = 1.15;
+  const TRUNK_R1 = 0.34 * 1.24 * lastBody.size * 0.98;
+  addBark(trunkPts, isMobile ? 80 : 130, isMobile ? 14 : 22, TRUNK_R0, TRUNK_R1, 0);
+  barkMat.uniforms.uFuseY.value = SPINE_BOTTOM_Y;
+  barkMat.uniforms.uFuseTop.value = fuseTopY;
+  barkMat.uniforms.uRing.value = spacing;
+  // Nerve roots: from the lowest vertebrae, glowing nerves spiral down and
+  // sink into the bark, so the column is visibly rooted in the trunk.
+  {
+    const trunkR = (y: number) => MathUtils.lerp(TRUNK_R0, TRUNK_R1, Math.pow(MathUtils.clamp((y - TREE_BASE_Y) / (fuseTopY - TREE_BASE_Y), 0, 1), 0.8));
+    const centreAt = (y: number) => {
+      const t = MathUtils.clamp((y - TREE_BASE_Y) / (fuseTopY - TREE_BASE_Y), 0, 1) * (trunkPts.length - 1);
+      const i = Math.min(Math.floor(t), trunkPts.length - 2);
+      return trunkPts[i].clone().lerp(trunkPts[i + 1], t - i);
+    };
+    const rootGeos: BufferGeometry[] = [];
+    const count = isMobile ? 6 : 10;
+    for (let n = 0; n < count; n += 1) {
+      const b = bodies[bodies.length - 1 - (n % 3)];
+      const a0 = (n / count) * Math.PI * 2 + rand() * 0.5;
+      const turn = (rand() > 0.5 ? 1 : -1) * (0.9 + rand() * 0.8);
+      const drop = 4.5 + rand() * 4.5;
+      const pts: Vector3[] = [];
+      for (let j = 0; j <= 7; j += 1) {
+        const u = j / 7;
+        const y = b.c.y - 0.1 - u * drop;
+        const c = centreAt(y);
+        const a = a0 + turn * u * 2.2;
+        // Starts proud of the bone, ends flush with (then under) the bark.
+        const r = trunkR(y) * (1.08 - 0.14 * u) + (1 - u) * 0.18;
+        pts.push(new Vector3(c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r));
+      }
+      rootGeos.push(tag(taperedTube(pts, 48, 5, 0.05, 0.012), 'aSeed', rand()));
+    }
+    for (const g of rootGeos) g.deleteAttribute('normal');
+    const merged = mergeGeometries(rootGeos, false)!;
+    for (const g of rootGeos) g.dispose();
+    const roots = new Mesh(merged, nerveMat);
+    roots.frustumCulled = false;
+    tree.add(roots);
+    disposables.push(merged);
+  }
   // Buttress flare: a few short thick wedges at the base.
   for (let i = 0; i < 5; i += 1) {
     const a = (i / 5) * Math.PI * 2 + rand() * 0.4;
@@ -831,7 +904,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
 
   const trunkAt = (y: number) => {
-    const t = MathUtils.clamp((y - TREE_BASE_Y) / (SPINE_BOTTOM_Y - 0.6 - TREE_BASE_Y), 0, 1);
+    const t = MathUtils.clamp((y - TREE_BASE_Y) / (fuseTopY - TREE_BASE_Y), 0, 1);
     const f = t * 8;
     const i = Math.min(7, Math.floor(f));
     return trunkPts[i].clone().lerp(trunkPts[i + 1], f - i);

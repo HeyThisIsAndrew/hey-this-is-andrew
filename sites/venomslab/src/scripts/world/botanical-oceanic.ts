@@ -1,4 +1,5 @@
 import {
+  NormalBlending,
   AdditiveBlending,
   BufferGeometry,
   CatmullRomCurve3,
@@ -23,21 +24,56 @@ const CYAN: [number, number, number] = [0.2078, 0.851, 0.9098]; // #35D9E8 Fluor
 
 /** A bubble as the eye sees it: clear centre, refracted rim, specular glints. */
 export const GLSL_BUBBLE_SPRITE = /* glsl */ `
-  vec3 bubbleSprite(vec2 pc, float seed, out float a) {
-    vec2 p = pc - 0.5;
-    float r = length(p) * 2.0;
+  // A sphere imposter: per-pixel normal of a real 3D bubble, so it shades
+  // like one from any angle. Thin-film iridescence by view angle, a bright
+  // environment from the surface above, a dark abyss below, a specular key
+  // and fill, the focused caustic on the far side and a gentle wobble.
+  // Returns premultiplied colour; a is coverage for normal blending.
+  vec3 bubbleSprite(vec2 pc, float seed, float t, out float a) {
     vec3 cyan = vec3(0.2078, 0.851, 0.9098);
     vec3 ivory = vec3(0.898, 0.882, 0.839);
     vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
-    float rim = smoothstep(1.0, 0.86, r) * smoothstep(0.55, 0.9, r);
-    float inner = smoothstep(0.86, 0.0, r) * 0.08;
-    float ang = atan(p.y, p.x);
-    vec3 film = mix(cyan, uvc, 0.5 + 0.5 * sin(ang * 2.0 + seed * 6.28));
-    float hl = smoothstep(0.24, 0.0, length(p - vec2(-0.17, 0.19)));
-    float hl2 = smoothstep(0.1, 0.0, length(p - vec2(0.15, -0.16))) * 0.5;
-    vec3 col = film * rim * 0.75 + cyan * inner + ivory * (hl + hl2);
-    a = clamp(rim + hl + inner, 0.0, 1.0) * step(r, 1.0);
-    return col;
+    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
+    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
+    vec3 abyss = vec3(0.0275, 0.1098, 0.0824);
+    vec2 p = (pc - 0.5) * 2.0;
+    p.y = -p.y;
+    // Wobble: an oscillating squash along a slowly turning axis.
+    float ang = seed * 6.2832 + t * 0.6;
+    float cs = cos(ang), sn = sin(ang);
+    vec2 q = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y);
+    float w = 0.06 * sin(t * (5.0 + seed * 4.0) + seed * 31.0);
+    q *= vec2(1.0 + w, 1.0 - w) * 1.1;
+    p = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
+    float r2 = dot(p, p);
+    if (r2 >= 1.0) { a = 0.0; return vec3(0.0); }
+    float r = sqrt(r2);
+    vec3 N = vec3(p, sqrt(1.0 - r2));
+    float ndv = N.z;
+    vec3 R = 2.0 * ndv * N - vec3(0.0, 0.0, 1.0);
+    float fres = 0.03 + 0.97 * pow(1.0 - ndv, 3.2);
+    // Environment: the lit surface above, the abyss below.
+    float sky = smoothstep(-0.25, 0.85, R.y);
+    vec3 env = mix(abyss + cyan * 0.12, mix(cyan, ivory, 0.6) * 1.2, sky);
+    // Thin-film interference shifts with angle and time, kept on palette.
+    float film = ndv * 2.6 + seed * 3.0 + t * 0.15;
+    vec3 band = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.33, 0.67)));
+    vec3 irid = (cyan * band.x + uvc * band.y + orchid * band.z * 0.6 + bio * 0.25) / (band.x + band.y + band.z * 0.6 + 0.25);
+    vec3 col = env * fres * 0.8 + irid * fres * 0.75;
+    // Specular key (upper left) and a soft fill (lower right).
+    vec3 L1 = normalize(vec3(-0.45, 0.62, 0.64));
+    vec3 L2 = normalize(vec3(0.55, -0.4, 0.73));
+    float s1 = pow(max(dot(R, L1), 0.0), 120.0) * 2.6;
+    float s2 = pow(max(dot(R, L2), 0.0), 26.0) * 0.35;
+    col += ivory * s1 + cyan * s2;
+    // Light focused through the sphere lands on the far side.
+    float caus = smoothstep(0.42, 0.0, length(p - vec2(0.3, -0.36))) * (0.18 + 0.1 * sin(t * 2.0 + seed * 9.0));
+    col += mix(cyan, ivory, 0.4) * caus;
+    // Dark refracted interior ring just inside the rim (total internal reflection).
+    float tir = smoothstep(0.7, 0.9, r) * (1.0 - smoothstep(0.9, 0.985, r));
+    float aa = 1.0 - smoothstep(0.965, 1.0, r);
+    a = clamp(0.1 + fres * 0.85 + tir * 0.22 + s1 + caus * 0.5, 0.0, 1.0) * aa;
+    return col * aa;
   }
 `;
 
@@ -277,11 +313,15 @@ void main() {
   vec3 pos = position;
   float cycle = fract(aSeed.x + uTime * (0.045 + aSeed.y * 0.04));
   pos.y = -uHeight + cycle * uHeight;
-  pos.x += sin(uTime * (0.9 + aSeed.z) + aSeed.x * 12.0) * 0.24;
-  pos.z += cos(uTime * (0.7 + aSeed.y) + aSeed.z * 10.0) * 0.22;
+  // Bubbles spiral as they rise (bigger ones zig-zag wider), and the whole
+  // column sways with the current.
+  float ph = uTime * (2.2 + aSeed.y * 2.6) + aSeed.x * 40.0;
+  float rad = 0.08 + 0.28 * aSeed.z;
+  pos.x += sin(ph) * rad + sin(uTime * 0.35 + aSeed.x * 12.0) * 0.45;
+  pos.z += cos(ph) * rad * 0.8 + cos(uTime * 0.28 + aSeed.z * 10.0) * 0.35;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp((26.0 + aSeed.z * aSeed.z * 70.0) / max(1.0, -mv.z), 2.0, 22.0);
+  gl_PointSize = clamp((60.0 + aSeed.z * aSeed.z * 220.0) / max(1.0, -mv.z), 3.0, 72.0);
   vSeed = aSeed.x;
   vAlpha = smoothstep(0.0, 0.14, cycle) * smoothstep(1.0, 0.82, cycle) * (0.35 + aSeed.y * 0.45);
 }
@@ -291,12 +331,13 @@ const BUBBLE_FRAG = /* glsl */ `
 precision highp float;
 varying float vAlpha;
 varying float vSeed;
+uniform float uTime;
 ${GLSL_BUBBLE_SPRITE}
 void main() {
   float a;
-  vec3 col = bubbleSprite(gl_PointCoord, vSeed, a);
-  if (a < 0.01) discard;
-  gl_FragColor = vec4(col * vAlpha * 1.4, 1.0);
+  vec3 col = bubbleSprite(gl_PointCoord, vSeed, uTime, a);
+  if (a * vAlpha < 0.004) discard;
+  gl_FragColor = vec4(col * vAlpha * 1.3, a * vAlpha);
 }
 `;
 
@@ -408,7 +449,10 @@ export function createBotanicalOceanicLayers(options: {
     fragmentShader: BUBBLE_FRAG,
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    // Premultiplied normal blending: the bubble body slightly occludes what
+    // is behind it, as a real refracting sphere does, instead of only adding light.
+    blending: NormalBlending,
+    premultipliedAlpha: true,
     uniforms: {
       uTime: { value: 0 },
       uHeight: { value: bubbleHeight },

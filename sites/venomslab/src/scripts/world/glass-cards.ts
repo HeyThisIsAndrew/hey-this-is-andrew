@@ -91,6 +91,7 @@ export interface GlassCard {
   prevPos: Vector3;
   motion: number;
   halo: Mesh | null;
+  slabMat: ShaderMaterial;
 }
 
 interface Ring {
@@ -200,7 +201,7 @@ const CARD_FRAG = /* glsl */ `
     ca = max(ca, desc.a * hv);
 
     // Projection body: barely-there tint, denser when focused for reading.
-    float body = mix(0.1, 0.62, uFocus) + 0.06 * uHover;
+    float body = mix(0.2, 0.66, uFocus) + 0.06 * uHover;
     vec3 col = mix(blackEm * 0.6, cyan * 0.08 + blackEm * 0.5, vUv.y) ;
     float contentA = gl_FrontFacing ? mix(0.86, 1.0, uFocus) : 0.22;
     col = mix(col, content * mix(1.08, 1.0, uFocus), clamp(ca * contentA, 0.0, 1.0));
@@ -220,7 +221,7 @@ const CARD_FRAG = /* glsl */ `
     alpha = max(alpha, grid * 1.6);
 
     // Edge glow: emerald/cyan primary, ultraviolet on the far edge; soft bloom falloff.
-    float rim = smoothstep(-0.022, -0.003, d);
+    float rim = smoothstep(-0.032, -0.004, d);
     float halo = smoothstep(-0.11, 0.0, d) * 0.35;
     float far = smoothstep(0.35, 1.0, gl_FrontFacing ? vUv.x : 1.0 - vUv.x);
     vec3 edgeCol = mix(mix(bio, cyan, vUv.y), uvc, far * 0.85);
@@ -236,6 +237,171 @@ const CARD_FRAG = /* glsl */ `
     gl_FragColor = vec4(applyFog(col), alpha);
   }
 `;
+
+// The hologram slab: the projection has volume. Glowing edge walls give the
+// card a real thickness, a back layer and a mid layer of light sit behind
+// the face, so turning cards read as a projected block, not a sheet.
+const SLAB_VERT = /* glsl */ `
+  attribute float aPart;
+  attribute float aDepth;
+  varying vec2 vUv;
+  varying vec3 vN, vEye;
+  varying float vFogDepth, vPart, vDepth;
+  void main() {
+    vUv = uv;
+    vPart = aPart;
+    vDepth = aDepth;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vEye = -mv.xyz;
+    vFogDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const SLAB_FRAG = /* glsl */ `
+  uniform float uTime, uHover, uFocus, uSeed, uDissolve, uMotion;
+  varying vec2 vUv;
+  varying vec3 vN, vEye;
+  varying float vPart, vDepth;
+  ${GLSL_FOG}
+  float sdRound(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+  }
+  float hash(float n) { return fract(sin(n) * 43758.5453); }
+  void main() {
+    float cell = hash(dot(floor(vUv * vec2(40.0, 54.0)), vec2(1.0, 57.0)) + uSeed * 7.0 + vPart);
+    if (cell < uDissolve * 1.05 - 0.02) discard;
+    vec3 blackEm = vec3(0.0275, 0.1098, 0.0824);
+    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
+    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 N = normalize(vN);
+    vec3 V = normalize(vEye);
+    float ndv = abs(dot(N, V));
+    float fres = pow(1.0 - ndv, 1.6);
+    float settle = 1.0 - uFocus;
+    float flick = 0.93 + 0.07 * sin(uTime * 2.3 + uSeed * 11.0);
+    float far = smoothstep(0.35, 1.0, vUv.x);
+    vec3 edgeCol = mix(mix(bio, cyan, vUv.y), uvc, far * 0.85);
+    vec3 col;
+    float alpha;
+    if (vPart < 0.5) {
+      // Edge wall: bright front and back lips, a lit body between them,
+      // scan ticks running through the thickness.
+      float lip = exp(-pow(vDepth * 9.0, 2.0)) + exp(-pow((1.0 - vDepth) * 9.0, 2.0)) * 0.8;
+      float ticks = 0.5 + 0.5 * sin(vUv.x * 260.0 + vUv.y * 260.0 - uTime * 2.0);
+      float lum = 0.36 + 0.55 * lip + 0.12 * ticks + 0.35 * fres;
+      col = edgeCol * lum * (0.8 + 0.5 * uHover) * flick;
+      alpha = clamp(0.42 + 0.45 * lip + 0.2 * fres, 0.0, 0.95);
+    } else {
+      vec2 c = vUv - 0.5;
+      float d = sdRound(c, vec2(0.5), 0.045);
+      if (d > 0.0) discard;
+      float rim = smoothstep(-0.03, -0.004, d);
+      bool back = vPart > 1.5;
+      // Back layer: denser tinted body; mid layer: a parallax grid of light.
+      vec2 g = abs(fract((vUv + vec2(uSeed * 0.3, 0.0)) * vec2(10.0, 13.0)) - 0.5);
+      float grid = 1.0 - smoothstep(0.0, 0.03, min(g.x, g.y));
+      float sl = 0.5 + 0.5 * sin(vUv.y * 160.0 + uTime * 1.1);
+      vec3 body = mix(blackEm * 0.9, blackEm * 0.6 + cyan * 0.1, vUv.y);
+      if (back) {
+        col = body * (0.9 + 0.1 * sl) + edgeCol * rim * 0.7 + mix(bio, uvc, fres) * fres * 0.15;
+        alpha = 0.26 + 0.08 * uHover + rim * 0.5 + 0.12 * uFocus;
+      } else {
+        col = cyan * grid * 0.4 * settle + edgeCol * rim * 0.45 + body * 0.4;
+        alpha = 0.06 + grid * 0.22 * settle + rim * 0.3;
+      }
+      col *= flick;
+    }
+    gl_FragColor = vec4(applyFog(col), alpha * (1.0 - 0.15 * clamp(uMotion, 0.0, 1.0)));
+  }
+`;
+
+/** Edge walls + back and mid layers for a curved card of the given size. */
+function slabGeometry(width: number, height: number, arcRadius: number, thick: number): BufferGeometry {
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const nrm: number[] = [];
+  const part: number[] = [];
+  const depth: number[] = [];
+  const idx: number[] = [];
+  const place = (u: number, v: number, dz: number, out: number[], nOut: number[]) => {
+    const x = (u - 0.5) * width;
+    const a = x / arcRadius;
+    const nx = Math.sin(a), nz = Math.cos(a);
+    out.push(Math.sin(a) * arcRadius - nx * dz, (v - 0.5) * height, Math.cos(a) * arcRadius - arcRadius - nz * dz);
+    nOut.push(nx, 0, nz);
+  };
+  // Perimeter of the rounded rectangle in uv space (matches the face SDF).
+  const rr = 0.045;
+  const perim: [number, number, number, number][] = []; // u, v, outward nu, nv
+  const corners: [number, number, number][] = [[1 - rr, 1 - rr, 0], [rr, 1 - rr, Math.PI / 2], [rr, rr, Math.PI], [1 - rr, rr, Math.PI * 1.5]];
+  const SIDE = 14, ARC = 6;
+  corners.forEach(([cu, cv, a0], ci) => {
+    for (let k = 0; k <= ARC; k += 1) {
+      const a = a0 + (k / ARC) * (Math.PI / 2);
+      perim.push([cu + Math.cos(a) * rr, cv + Math.sin(a) * rr, Math.cos(a), Math.sin(a)]);
+    }
+    const [nu0, nv0] = [corners[(ci + 1) % 4][0], corners[(ci + 1) % 4][1]];
+    const a1 = a0 + Math.PI / 2;
+    const su = cu + Math.cos(a1) * rr, sv = cv + Math.sin(a1) * rr;
+    const eu = nu0 + Math.cos(a1) * rr, ev = nv0 + Math.sin(a1) * rr;
+    for (let k = 1; k < SIDE; k += 1) {
+      const t = k / SIDE;
+      perim.push([su + (eu - su) * t, sv + (ev - sv) * t, Math.cos(a1), Math.sin(a1)]);
+    }
+  });
+  const base = 0;
+  for (let i = 0; i < perim.length; i += 1) {
+    const [u, v, nu, nv] = perim[i];
+    for (const dz of [0, 1]) {
+      const p: number[] = [];
+      const n: number[] = [];
+      place(u, v, dz * thick, p, n);
+      pos.push(...p);
+      // Wall normal: outward in the card plane.
+      const a = ((u - 0.5) * width) / arcRadius;
+      nrm.push(nu * Math.cos(a), nv, -nu * Math.sin(a));
+      uvs.push(u, v);
+      part.push(0);
+      depth.push(dz);
+    }
+  }
+  const P = perim.length;
+  for (let i = 0; i < P; i += 1) {
+    const a = base + i * 2, b = base + ((i + 1) % P) * 2;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  // Back (part 2) and mid (part 1) layers.
+  const GX = 20, GY = 4;
+  for (const [pp, dz] of [[2, 1], [1, 0.5]] as const) {
+    const start = pos.length / 3;
+    for (let j = 0; j <= GY; j += 1) {
+      for (let i = 0; i <= GX; i += 1) {
+        const u = i / GX, v = j / GY;
+        place(u, v, dz * thick, pos, nrm);
+        uvs.push(u, v);
+        part.push(pp);
+        depth.push(dz);
+      }
+    }
+    for (let j = 0; j < GY; j += 1) {
+      for (let i = 0; i < GX; i += 1) {
+        const a = start + j * (GX + 1) + i;
+        idx.push(a, a + 1, a + GX + 1, a + 1, a + GX + 2, a + GX + 1);
+      }
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aPart', new Float32BufferAttribute(part, 1));
+  geo.setAttribute('aDepth', new Float32BufferAttribute(depth, 1));
+  geo.setIndex(idx);
+  return geo;
+}
 
 const HALO_FRAG = /* glsl */ `
   // Specimens scatter their projection into the water: a soft caustic halo.
@@ -623,8 +789,11 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
 
     const w = isMobile ? opts.width * 0.82 : opts.width;
     const h = isMobile ? opts.height * 0.82 : opts.height;
-    const geo = curvedPanel(w, h, (isMobile ? opts.mobileRadius : opts.radius) + 0.2);
+    const arcR = (isMobile ? opts.mobileRadius : opts.radius) + 0.2;
+    const geo = curvedPanel(w, h, arcR);
     disposables.push(geo);
+    const slabGeo = slabGeometry(w, h, arcR, w * 0.075);
+    disposables.push(slabGeo);
 
     specs.forEach((spec, index) => {
       const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -688,6 +857,26 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
       mesh.userData.cardId = spec.id;
       mesh.renderOrder = 4;
       group.add(mesh);
+      const slabMat = new ShaderMaterial({
+        vertexShader: SLAB_VERT,
+        fragmentShader: SLAB_FRAG,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uHover: { value: 0 },
+          uFocus: { value: 0 },
+          uMotion: { value: 0 },
+          uDissolve: { value: 0 },
+          uSeed: { value: mat.uniforms.uSeed.value },
+          uFogDensity: { value: FOG_DENSITY },
+        },
+      });
+      disposables.push(slabMat);
+      const slab = new Mesh(slabGeo, slabMat);
+      slab.renderOrder = 3;
+      mesh.add(slab);
       let halo: Mesh | null = null;
       if (spec.kind === 'specimen') {
         const haloMat = new ShaderMaterial({
@@ -722,6 +911,7 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
         prevPos: new Vector3(Number.NaN, 0, 0),
         motion: 0,
         halo,
+        slabMat,
       };
       ring.cards.push(card);
       cards.push(card);
@@ -842,6 +1032,12 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
           c.mat.uniforms.uFocus.value = f;
           c.mat.uniforms.uMotion.value = c.motion;
           c.mat.uniforms.uDissolve.value = dissolve;
+          const su = c.slabMat.uniforms;
+          su.uTime.value = time;
+          su.uHover.value = c.hover;
+          su.uFocus.value = f;
+          su.uMotion.value = c.motion;
+          su.uDissolve.value = dissolve;
           if (c.halo) {
             const hm = c.halo.material as ShaderMaterial;
             hm.uniforms.uTime.value = time;
