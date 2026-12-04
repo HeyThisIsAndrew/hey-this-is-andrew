@@ -8,17 +8,13 @@ import {
   Color,
   CylinderGeometry,
   DirectionalLight,
-  DoubleSide,
   EquirectangularReflectionMapping,
   Float32BufferAttribute,
   FogExp2,
   Group,
   HemisphereLight,
-  InstancedMesh,
   MathUtils,
-  Matrix4,
   Mesh,
-  MeshPhysicalMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -26,13 +22,10 @@ import {
   Object3D,
   Points,
   PointsMaterial,
-  Quaternion,
   Raycaster,
   Scene,
   ShaderMaterial,
   SRGBColorSpace,
-  Texture,
-  TextureLoader,
   TorusGeometry,
   TubeGeometry,
   Vector2,
@@ -55,11 +48,14 @@ import {
   type BotanicalOceanicController,
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
+import { createSpineTree, type SpineTree } from './world/spine-tree.ts';
+import { createGlassCards, type CardSpec, type GlassCard, type GlassCardSystem } from './world/glass-cards.ts';
 import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
 import {
   createArtificialCell,
   createLiquidOrganism,
+  createMobius,
   createSingularity,
   createTrefoil,
   PALETTE,
@@ -146,7 +142,7 @@ void main() {
   vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
   vec3 cyan = vec3(0.2078, 0.851, 0.9098);          // #35D9E8 (shader-only)
   vec3 oxblood = vec3(0.3961, 0.1686, 0.2078);      // #652B35
-  vec3 gold = vec3(0.7020, 0.6039, 0.4392);         // #B39A70
+  vec3 ivory = vec3(0.898, 0.8824, 0.8392);         // #E5E1D6
 
   // Per-floor weights (L-01 .. L-05) so every chamber has its own air.
   float w1 = clamp(1.0 - abs(uMorph - 1.0), 0.0, 1.0);
@@ -168,13 +164,13 @@ void main() {
   col += impEmerald * wisps * 0.16;
   col += venomEmerald * caustic * 0.09;
   col += biolum * pow(caustic, 3.2) * 0.07 * (1.0 - w3 * 0.7);
-  col += gold * max(0.0, causticHi - caustic) * 0.22;
+  col += cyan * max(0.0, causticHi - caustic) * 0.16;
   col += oxblood * max(0.0, causticLo - caustic) * 0.2;
 
   // L-03: brutalist shadow with a low Oxblood hearth glowing up from below.
   float hearth = exp(-2.6 * length((vUv - vec2(0.68, -0.08)) * vec2(1.15, 2.1)));
   col += oxblood * hearth * 0.34 * w3;
-  col += gold * pow(hearth, 3.0) * 0.06 * w3;
+  col += ivory * pow(hearth, 3.0) * 0.03 * w3;
 
   // L-04: abyssal caustic god-rays fanning down from the surface overhead.
   float ray = pow(0.5 + 0.5 * sin(p.x * 7.0 + p.y * 1.4 + fbm(vec2(p.x * 3.0, uTime * 0.12)) * 5.0), 7.0);
@@ -211,114 +207,6 @@ void main() {
 `;
 
 // ── Horizon Plunge Threshold Membrane Shader ───────────────────────────────
-const HORIZON_VERT = `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const HORIZON_FRAG = `
-precision highp float;
-varying vec2 vUv;
-uniform float uTime;
-uniform float uVelocity;
-
-void main() {
-  vec2 centered = vUv * 2.0 - 1.0;
-  float radial = length(centered * vec2(0.7, 1.1));
-  float wave = sin(centered.x * 8.0 + uTime * 1.4) * cos(centered.y * 6.0 - uTime * 1.1) * 0.04;
-  float portal = smoothstep(0.18, 0.65, radial + wave);
-  float edgeFade = 1.0 - smoothstep(0.55, 1.05, length(centered));
-
-  vec3 base = vec3(0.0275, 0.1098, 0.0824); // #071C15
-  vec3 rim = vec3(0.2706, 0.8392, 0.6275);  // #45D6A0
-  float rimBand = smoothstep(0.15, 0.32, radial + wave) * (1.0 - smoothstep(0.32, 0.56, radial + wave));
-  vec3 col = mix(base, rim, rimBand * (0.65 + min(0.35, abs(uVelocity) * 0.25)));
-  float alpha = portal * edgeFade * 0.72 + rimBand * edgeFade * 0.36;
-
-  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.9));
-}
-`;
-
-// ── World-Space 3D Glass Artwork Showcase Card Shader ──────────────────────
-const ARTWORK_VERT = `
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vViewPos;
-uniform float uTime;
-uniform float uVelocity;
-uniform float uHover;
-
-void main() {
-  vUv = uv;
-  vec3 p = position;
-  float wave = sin(uv.x * 3.14159 + uTime * 1.6) * sin(uv.y * 3.14159) * (0.04 + abs(uVelocity) * 0.035 + uHover * 0.03);
-  p.z += wave;
-  vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
-  vViewPos = -mvPos.xyz;
-  vNormal = normalize(normalMatrix * normal);
-  gl_Position = projectionMatrix * mvPos;
-}
-`;
-
-const ARTWORK_FRAG = `
-precision highp float;
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vViewPos;
-
-uniform sampler2D uMap;
-uniform float uHasMap;
-uniform float uTime;
-uniform float uVelocity;
-uniform float uHover;
-uniform vec3 uRimColor;
-
-float roundedRectSdf(vec2 p, vec2 halfSize, float radius) {
-  vec2 q = abs(p) - halfSize + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-}
-
-void main() {
-  vec2 centered = vUv - 0.5;
-  float d = roundedRectSdf(centered, vec2(0.49, 0.49), 0.055);
-  if (d > 0.0) discard;
-
-  float edgeMask = 1.0 - smoothstep(-0.025, 0.0, d);
-  float borderBand = smoothstep(-0.016, -0.005, d) * (1.0 - smoothstep(-0.005, 0.0, d));
-
-  // Subtle refractive liquid ripple & velocity RGB chromatic edge split
-  float ripple = sin(vUv.y * 14.0 + uTime * 1.4) * 0.0025 * (0.5 + uHover);
-  float ca = min(0.016, abs(uVelocity) * 0.0075 + uHover * 0.004);
-
-  vec3 texCol = vec3(0.0275, 0.1098, 0.0824);
-  if (uHasMap > 0.5) {
-    vec2 uvR = clamp(vUv + vec2(ca + ripple, 0.0), 0.01, 0.99);
-    vec2 uvG = clamp(vUv + vec2(ripple * 0.5, 0.0), 0.01, 0.99);
-    vec2 uvB = clamp(vUv + vec2(-ca + ripple, 0.0), 0.01, 0.99);
-    float r = texture2D(uMap, uvR).r;
-    float g = texture2D(uMap, uvG).g;
-    float b = texture2D(uMap, uvB).b;
-    texCol = vec3(r, g, b);
-  } else {
-    float g = smoothstep(0.15, 0.85, vUv.y);
-    texCol = mix(vec3(0.035, 0.055, 0.047), vec3(0.027, 0.361, 0.259), g * 0.45);
-  }
-
-  // Frosted specular sheen & Fresnel glass edge
-  float fres = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPos))), 0.0, 1.0), 2.2);
-  vec3 col = mix(texCol, uRimColor, 0.08 + uHover * 0.10);
-  col += uRimColor * fres * (0.28 + uHover * 0.38);
-  col += uRimColor * borderBand * (0.72 + uHover * 0.45);
-
-  float alpha = mix(0.84, 0.96, uHover) * (0.94 + 0.06 * edgeMask);
-  gl_FragColor = vec4(col, alpha);
-}
-`;
-
-// ── Rippling Wet Reflective Subterranean Pool Shader (Zone 3) ───────────────
 const POOL_VERT = `
 varying vec2 vUv;
 varying vec3 vWorldPos;
@@ -356,8 +244,7 @@ void main() {
   vec3 obsidian = vec3(0.012, 0.02, 0.017);
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
   vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
-  vec3 pearl = vec3(0.92, 0.96, 0.9);
-  vec3 gold = vec3(0.7020, 0.6039, 0.4392);         // #B39A70
+  vec3 pearl = vec3(0.898, 0.8824, 0.8392); // Laboratory Ivory
 
   // Mirror of the vortex: a vertical smear of light toward the viewer,
   // broken up by the ripples like a reflection on wet concrete.
@@ -370,7 +257,7 @@ void main() {
   col += biolum * smear * (0.22 + 0.4 * glint);
   col += pearl * smear * glint * 0.18;
   col += biolum * halo * (0.25 + 0.5 * glint);
-  col += gold * exp(-d * 0.6) * glint * 0.12;
+  col += pearl * exp(-d * 0.6) * glint * 0.1;
   col += biolum * 0.05 * uInteract * exp(-length(centered - (uPointer - 0.5)) * 4.0);
 
   float edgeFade = 1.0 - smoothstep(0.3, 0.5, length(centered));
@@ -443,7 +330,7 @@ function createStudioEnvTexture(): CanvasTexture | null {
   paintSoftbox(128, 18, 86, 14, 0, 'rgba(229, 225, 214, 0.95)', 'rgba(229, 225, 214, 0.28)');
   paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(69, 214, 160, 0.92)', 'rgba(69, 214, 160, 0.24)');
   paintSoftbox(204, 78, 60, 16, 0.24, 'rgba(0, 143, 101, 0.88)', 'rgba(7, 92, 66, 0.28)');
-  paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(179, 154, 112, 0.72)', 'rgba(179, 154, 112, 0.16)');
+  paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(229, 225, 214, 0.72)', 'rgba(229, 225, 214, 0.16)');
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
@@ -468,21 +355,7 @@ interface WorldDataPayload {
   observations: WorldArtworkItem[];
   specimens: WorldArtworkItem[];
   dnaNav?: DnaModuleConfig[];
-}
-
-interface ArtworkPlaneBundle {
-  mesh: Mesh;
-  mat: ShaderMaterial;
-  baseX: number;
-  baseY: number;
-  baseZ: number;
-  baseRotY: number;
-  baseRotX: number;
-  href: string;
-  hoverTarget: number;
-  hoverCurrent: number;
-  isOrbital: boolean;
-  orbitAngle: number;
+  cards?: { experiments: CardSpec[]; notes: CardSpec[]; theories: CardSpec[]; specimens: CardSpec[] };
 }
 
 interface WorldKeyframe {
@@ -495,20 +368,48 @@ interface WorldKeyframe {
   lookZ: number;
 }
 
-// Unified continuous vertical world coordinate spline (y = 0 -> y = -112)
+// Unified continuous vertical world coordinate spline (y = 0 -> y = -112).
+// Doc 2 §4 order: V (0) → trefoil (-8) → cell (-17) → DNA (-22..-36, L-01)
+// → spine (-37..-57, L-02) → tree (-57..-76, L-03) → water surface (-79.6)
+// → ocean (L-04) → Möbius (-95) → singularity (L-05).
 const WORLD_KEYFRAMES: WorldKeyframe[] = [
   { pos: 0.0, camX: 0.0, camY: 0.0, camZ: 6.2, lookX: 0.0, lookY: 0.0, lookZ: 0.0 },
-  { pos: 0.18, camX: 0.15, camY: -0.16, camZ: 5.6, lookX: 0, lookY: -0.24, lookZ: 0 },
-  { pos: 0.35, camX: -0.48, camY: -3.2, camZ: 3.9, lookX: 0, lookY: -4.3, lookZ: -0.3 },
-  { pos: 0.5, camX: 0.0, camY: -11.5, camZ: 5.4, lookX: 0.0, lookY: -15.5, lookZ: -0.6 },
-  // Pass within a few metres of the first glass plate, then reveal the full axis.
-  { pos: 0.76, camX: -0.42, camY: -26.1, camZ: 4.55, lookX: 0, lookY: -26.4, lookZ: 1.1 },
+  { pos: 0.16, camX: 0.15, camY: -0.4, camZ: 5.8, lookX: 0.1, lookY: -0.8, lookZ: 0 },
+  // State 02: the V gives way to the trefoil knot.
+  { pos: 0.32, camX: 0.1, camY: -7.2, camZ: 5.6, lookX: 0.7, lookY: -8.0, lookZ: -1.6 },
+  // State 03: through the horizon membrane into the artificial cell.
+  { pos: 0.52, camX: 0.2, camY: -16.4, camZ: 5.2, lookX: 0.8, lookY: -17.2, lookZ: -1.5 },
+  // State 04: the helix is released; pass the first glass plate, then reveal the axis.
+  { pos: 0.76, camX: -0.42, camY: -25.6, camZ: 4.8, lookX: 0, lookY: -26.4, lookZ: 1.1 },
   { pos: 1.0, camX: 0.0, camY: -29.0, camZ: 6.4, lookX: 0.0, lookY: -29.0, lookZ: -1.5 },
-  { pos: 2.0, camX: -0.9, camY: -49.0, camZ: 6.8, lookX: 0.0, lookY: -50.0, lookZ: -1.2 },
-  { pos: 3.0, camX: 0.9, camY: -68.0, camZ: 6.2, lookX: 0.4, lookY: -68.5, lookZ: -1.2 },
+  // State 05: the spinal column.
+  { pos: 1.55, camX: -0.5, camY: -40.0, camZ: 6.6, lookX: 0.0, lookY: -41.0, lookZ: -1.6 },
+  { pos: 2.0, camX: -0.9, camY: -49.0, camZ: 6.8, lookX: 0.0, lookY: -50.0, lookZ: -1.4 },
+  // State 06: through the canopy, then the whole trunk.
+  { pos: 2.5, camX: -0.4, camY: -57.8, camZ: 8.2, lookX: 0.0, lookY: -59.2, lookZ: -1.8 },
+  { pos: 3.0, camX: 0.6, camY: -65.2, camZ: 10.6, lookX: 0.0, lookY: -63.6, lookZ: -1.8 },
+  // State 07: down the roots and through the water surface.
+  { pos: 3.5, camX: 0.4, camY: -77.0, camZ: 7.6, lookX: 0.4, lookY: -79.0, lookZ: -1.6 },
   { pos: 4.0, camX: -0.4, camY: -85.0, camZ: 6.9, lookX: 0.0, lookY: -85.5, lookZ: -1.0 },
+  // State 08: the Möbius structure.
+  { pos: 4.5, camX: 0.2, camY: -94.6, camZ: 6.6, lookX: 0.8, lookY: -95.0, lookZ: -1.8 },
   { pos: 5.0, camX: 0.0, camY: -105.2, camZ: 7.6, lookX: 0.0, lookY: -106.4, lookZ: -1.5 },
 ];
+
+// Doc 2 §4 states, keyed by scroll morph (floors 0..5). States 02, 03 and 08
+// live in the transit between floors; the HUD reports whichever one is in view.
+const MORPH_STATES: { until: number; label: string }[] = [
+  { until: 0.24, label: 'STATE 01 · THE SYMBOL' },
+  { until: 0.42, label: 'STATE 02 · MATHEMATICAL STRUCTURE' },
+  { until: 0.66, label: 'STATE 03 · ARTIFICIAL CELL' },
+  { until: 1.3, label: 'STATE 04 · THE DNA' },
+  { until: 2.3, label: 'STATE 05 · ANATOMICAL STRUCTURE' },
+  { until: 3.38, label: 'STATE 06 · BOTANICAL STRUCTURE' },
+  { until: 4.3, label: 'STATE 07 · OCEANIC ENVIRONMENT' },
+  { until: 4.78, label: 'STATE 08 · MÖBIUS STRUCTURE' },
+  { until: Infinity, label: 'STATE 09 · THE SINGULARITY' },
+];
+const stateForMorph = (m: number) => MORPH_STATES.find((s) => m < s.until)!.label;
 
 const FLOOR_META = [
   { code: 'L-00', depthNum: 0 },
@@ -523,9 +424,10 @@ const FLOOR_META = [
 // (typography owns the left column, like frameDnaAxis on L-01); on phones
 // it sits on the centre line behind the copy.
 const HERO = {
-  cell: { x: 1.55, mobileX: 0, y: -49, z: -1.5 },
-  knot: { x: 1.5, mobileX: 0, y: -68, z: -1.6 },
+  knot: { x: 1.5, mobileX: 0, y: -8, z: -1.6 },
+  cell: { x: 1.55, mobileX: 0, y: -17, z: -1.5 },
   organism: { x: 1.5, mobileX: 0, y: -85, z: -1.8 },
+  mobius: { x: 1.5, mobileX: 0, y: -95, z: -1.8 },
   singularity: { x: 0, mobileX: 0, y: -104.6, z: -2.4 },
 };
 
@@ -583,6 +485,7 @@ function initVenomElevator(): void {
   const hud = document.getElementById('venom-elevator-hud');
   const hudCode = hud?.querySelector<HTMLElement>('[data-hud-code]') ?? null;
   const hudDepth = hud?.querySelector<HTMLElement>('[data-hud-depth]') ?? null;
+  const hudState = hud?.querySelector<HTMLElement>('[data-hud-state]') ?? null;
   const hudTicks = hud?.querySelector<HTMLElement>('[data-hud-ticks]') ?? null;
   const hudIndicator = hud?.querySelector<HTMLElement>('[data-hud-indicator]') ?? null;
   const hudShaftTrack = hud?.querySelector<HTMLElement>('.v-hud-shaft') ?? null;
@@ -686,9 +589,15 @@ function initVenomElevator(): void {
   const updateHudFromProgress = (progress: number, allowPulse = true) => {
     const p = MathUtils.clamp(progress, 0, 1);
     scrollProgress = p;
-    const domMorph = computeDomMorphTarget();
-    const floorIdx = floorEls.length ? computeDomFloorIndex() : Math.min(5, Math.round(domMorph));
+    const rawMorph = computeDomMorphTarget();
+    // Snap the counter onto a floor when the visitor is parked at it, and onto
+    // -500m at the very bottom, so the readout always agrees with the elevator.
+    const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    const nearest = Math.round(rawMorph);
+    const domMorph = atBottom ? 5 : Math.abs(rawMorph - nearest) < 0.06 ? nearest : rawMorph;
+    const floorIdx = atBottom ? 5 : floorEls.length ? computeDomFloorIndex() : Math.min(5, Math.round(domMorph));
     const depthMeters = Math.round((domMorph / 5.0) * -500);
+    if (hudState) hudState.textContent = stateForMorph(domMorph);
     const depthStr = depthMeters === 0 ? '000m' : `${depthMeters}m`;
 
     setActiveFloorUi(floorIdx, allowPulse);
@@ -826,7 +735,6 @@ function initVenomElevator(): void {
   let scene: Scene | null = null;
   let camera: PerspectiveCamera | null = null;
   let liquidBgMat: ShaderMaterial | null = null;
-  let horizonMat: ShaderMaterial | null = null;
   let poolMat: ShaderMaterial | null = null;
   let keyLight: DirectionalLight | null = null;
   let emeraldBack: DirectionalLight | null = null;
@@ -846,23 +754,28 @@ function initVenomElevator(): void {
   let perfSlowFor = 0;
   let perfStep = 0;
   const transitionTint = new Color();
+  // Palette grade keys per state (V, DNA, spine, tree, ocean, singularity).
+  const SHADOW_KEYS = [0x8b5cf6, 0x35d9e8, 0x652b35, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((c) => new Color(c));
+  const HI_KEYS = [0xe5e1d6, 0x35d9e8, 0xe5e1d6, 0xff5470, 0x35d9e8, 0xd54beb].map((c) => new Color(c));
+  const gradeShadow = new Color();
+  const gradeHi = new Color();
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
-  const FLOOR_TINTS = [0x008f65, 0x45d6a0, 0x45d6a0, 0x652b35, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
-  let zoneSpine: Group | null = null;
+  const FLOOR_TINTS = [0x008f65, 0x35d9e8, 0x45d6a0, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
+  let spineTree: SpineTree | null = null;
+  let mobius: Sculpture | null = null;
+  let zoneMobius: Group | null = null;
   let zoneCell: Group | null = null;
   let zoneKnot: Group | null = null;
   let zoneOrganism: Group | null = null;
   let zoneSublevel: Group | null = null;
   const sublevelMats: ShaderMaterial[] = [];
-  let layoutMobile = isMobile;
   let organismCenterX = HERO.organism.x;
 
   let dnaNavRig: DnaNavigationController | null = null;
   let botanicalOceanic: BotanicalOceanicController | null = null;
 
   // Interactive 3D World Showcase Artwork Glass Planes & Spark Trail Pool
-  const artworkPlanes: ArtworkPlaneBundle[] = [];
-  const artworkMeshes: Mesh[] = [];
+  let glassCards: GlassCardSystem | null = null;
   // Hero sculptures that can be selected for an eased camera focus (root → local pick radius).
   const FOCUS_RADIUS = new Map<Object3D, number>();
   const raycaster = new Raycaster();
@@ -937,25 +850,6 @@ function initVenomElevator(): void {
       dynamicAccentLight.position.set(0.8, -2.2, 3.8);
       scene.add(hemi, amb, keyLight, emeraldBack, rimLight, dynamicAccentLight);
 
-      const makePhysical = (
-        params: NonNullable<ConstructorParameters<typeof MeshPhysicalMaterial>[0]>,
-        rimVec: [number, number, number] = [0.271, 0.839, 0.627],
-        rimPower = 1.65,
-      ): MeshPhysicalMaterial => {
-        const mat = new MeshPhysicalMaterial(params);
-        const key = `${rimVec.join(',')}-${rimPower}-${params.flatShading ? 'flat' : 'smooth'}`;
-        mat.customProgramCacheKey = () => `venom-fresnel-${key}`;
-        mat.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-             float vFres = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.35);
-             totalEmissiveRadiance += vec3(${rimVec[0].toFixed(3)}, ${rimVec[1].toFixed(3)}, ${rimVec[2].toFixed(3)}) * vFres * ${rimPower.toFixed(2)};`,
-          );
-        };
-        disposables.push(mat);
-        return mat;
-      };
 
       const bokehTex = createBokehSporeTexture();
       if (bokehTex) disposables.push(bokehTex);
@@ -990,121 +884,19 @@ function initVenomElevator(): void {
         entrance = createEntrance(isMobile, disposables);
         scene.add(entrance.root);
 
-        // Tilted horizon plunge membrane threshold at y = -14
-        const hGeo = new PlaneGeometry(26, 12, 1, 1);
-        horizonMat = new ShaderMaterial({
-          vertexShader: HORIZON_VERT,
-          fragmentShader: HORIZON_FRAG,
-          transparent: true,
-          depthWrite: false,
-          side: DoubleSide,
-          uniforms: {
-            uTime: { value: 0 },
-            uVelocity: { value: 0 },
-          },
-        });
-        const hMesh = new Mesh(hGeo, horizonMat);
-        hMesh.position.set(0, -14, -0.5);
-        hMesh.rotation.x = -0.36;
-        scene.add(hMesh);
-        disposables.push(hGeo, horizonMat);
+        // (The old y = -14 horizon plane is gone: the cell membrane is the threshold now.)
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // ZONE 1 (y = -18 -> -42): Biomechanical DNA spine behind the L-01 axis.
-      // It ends above L-02 so nothing pierces the cell or the knot below.
+      // STATES 05–06 (y = -36 -> -92): the helix condenses into a vertebral
+      // spine, which grows into the great tree whose roots become coral.
       // ════════════════════════════════════════════════════════════════════
-      {
-        zoneSpine = new Group();
-        scene.add(zoneSpine);
-        const SPINE_TOP = -18;
-        const SPINE_SPAN = 24;
-        const spinePts: Vector3[] = [];
-        const numSpine = 24;
-        for (let i = 0; i <= numSpine; i += 1) {
-          const t = i / numSpine;
-          const y = SPINE_TOP - t * SPINE_SPAN;
-          const x = Math.sin(t * Math.PI * 1.32) * 0.42;
-          const z = -1.65 + Math.cos(t * Math.PI * 1.0) * 0.28;
-          spinePts.push(new Vector3(x, y, z));
-        }
-        const spineCurve = new CatmullRomCurve3(spinePts, false);
-        const outerSpineGeo = new TubeGeometry(spineCurve, isMobile ? 80 : 120, 0.22, isMobile ? 14 : 20, false);
-        const outerSpineMat = makePhysical({
-          color: 0x075c42,
-          emissive: 0x042d1f,
-          emissiveIntensity: 0.48,
-          roughness: 0.08,
-          metalness: 0.22,
-          clearcoat: 1.0,
-          envMapIntensity: 2.25,
-          transparent: true,
-          opacity: 0.42,
-          depthWrite: false,
-        });
-        zoneSpine.add(new Mesh(outerSpineGeo, outerSpineMat));
-        disposables.push(outerSpineGeo);
-
-        const strandSteps = isMobile ? 70 : 100;
-        const strandAPts: Vector3[] = [];
-        const strandBPts: Vector3[] = [];
-        const rungMatrices: Matrix4[] = [];
-        const upAxis = new Vector3(0, 1, 0);
-
-        for (let i = 0; i <= strandSteps; i += 1) {
-          const u = i / strandSteps;
-          const c = spineCurve.getPointAt(u);
-          const tan = spineCurve.getTangentAt(u).normalize();
-          const b1 = new Vector3(-tan.y, tan.x, 0).normalize();
-          const b2 = new Vector3().crossVectors(tan, b1).normalize();
-          const twist = u * Math.PI * 8.3;
-          const hr = 0.26;
-          const pA = c.clone().addScaledVector(b1, Math.cos(twist) * hr).addScaledVector(b2, Math.sin(twist) * hr);
-          const pB = c.clone().addScaledVector(b1, -Math.cos(twist) * hr).addScaledVector(b2, -Math.sin(twist) * hr);
-          strandAPts.push(pA);
-          strandBPts.push(pB);
-
-          if (i % 2 === 0) {
-            const mid = new Vector3().addVectors(pA, pB).multiplyScalar(0.5);
-            const dir = new Vector3().subVectors(pB, pA);
-            const q = new Quaternion().setFromUnitVectors(upAxis, dir.clone().normalize());
-            const m = new Matrix4().compose(mid, q, new Vector3(1, dir.length(), 1));
-            rungMatrices.push(m);
-          }
-        }
-
-        const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), isMobile ? 90 : 130, 0.024, 8, false);
-        const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), isMobile ? 90 : 130, 0.024, 8, false);
-        const strandMat = makePhysical({
-          color: 0x45d6a0,
-          emissive: 0x45d6a0,
-          emissiveIntensity: 1.0,
-          roughness: 0.16,
-          metalness: 0.15,
-        });
-        zoneSpine.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMat));
-        disposables.push(strandGeoA, strandGeoB);
-
-        const rungGeo = new CylinderGeometry(0.013, 0.013, 1, 6, 1);
-        const rungMat = makePhysical({
-          color: 0x008f65,
-          emissive: 0x008f65,
-          emissiveIntensity: 0.72,
-          roughness: 0.2,
-          metalness: 0.5,
-        });
-        const rungInst = new InstancedMesh(rungGeo, rungMat, rungMatrices.length);
-        for (let i = 0; i < rungMatrices.length; i += 1) {
-          rungInst.setMatrixAt(i, rungMatrices[i]);
-        }
-        rungInst.instanceMatrix.needsUpdate = true;
-        zoneSpine.add(rungInst);
-        disposables.push(rungGeo);
-      }
+      spineTree = createSpineTree(isMobile, disposables);
+      scene.add(spineTree.root);
 
       // ════════════════════════════════════════════════════════════════════
-      // L-02 (y = -49): Artificial Cell · L-03 (y = -68): Trefoil & Möbius
-      // L-04 (y = -85): Liquid Organism — all custom studio shaders.
+      // State 02 (y = -8): Trefoil · State 03 (y = -17): Artificial Cell
+      // State 07 (y = -85): Liquid Organism · State 08 (y = -95): Möbius.
       // ════════════════════════════════════════════════════════════════════
       {
         cellSculpture = createArtificialCell(isMobile, disposables);
@@ -1125,117 +917,51 @@ function initVenomElevator(): void {
         zoneOrganism = organism.root;
         FOCUS_RADIUS.set(organism.root, 1.3);
         scene.add(zoneOrganism);
+
+        mobius = createMobius(isMobile, disposables);
+        zoneMobius = mobius.root;
+        FOCUS_RADIUS.set(mobius.root, 2.0);
+        scene.add(zoneMobius);
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // 3D WORLD SHOWCASE GLASS ARTWORK PLANES (Experiments, Notes, Specimens)
+      // 3D GLASS CARDS (Doc 2 §5): curved smoked-emerald glass panels orbiting
+      // the axis: Experiments round the DNA, Lab Notes round the spine, Venom
+      // Theories round the trunk, Specimens round the ocean organism.
       // ════════════════════════════════════════════════════════════════════
       {
-        const texLoader = new TextureLoader();
-        const planeGeo = new PlaneGeometry(1, 1, 8, 8);
-        disposables.push(planeGeo);
-
-        const spawnArtworkPlane = (
-          item: WorldArtworkItem,
-          aspectW: number,
-          aspectH: number,
-          x: number,
-          y: number,
-          z: number,
-          rotY: number,
-          rotX: number,
-          rimHex: number,
-          isOrbital = false,
-          orbitAngle = 0,
-        ) => {
-          const mat = new ShaderMaterial({
-            vertexShader: ARTWORK_VERT,
-            fragmentShader: ARTWORK_FRAG,
-            transparent: true,
-            side: DoubleSide,
-            uniforms: {
-              uMap: { value: null },
-              uHasMap: { value: 0 },
-              uTime: { value: 0 },
-              uVelocity: { value: 0 },
-              uHover: { value: 0 },
-              uRimColor: { value: new Color(rimHex) },
-            },
+        glassCards = createGlassCards(isMobile, disposables);
+        scene.add(glassCards.root);
+        const c = worldData.cards;
+        if (c) {
+          glassCards.addRing(c.experiments, {
+            axis: { x: 0, mobileX: 0, z: -1.65 },
+            radius: 3.3, mobileRadius: 2.0,
+            yTop: -34.6, yStep: 2.3, angle0: 0.55, angleStep: 2.09,
+            width: 1.72, height: 2.32, morphAnchor: 1.3,
+            visibleFrom: -18, visibleTo: -50,
           });
-          disposables.push(mat);
-
-          if (item.src) {
-            texLoader.load(
-              item.src,
-              (tex: Texture) => {
-                if (scope.signal.aborted) {
-                  tex.dispose();
-                  return;
-                }
-                tex.colorSpace = SRGBColorSpace;
-                mat.uniforms.uMap.value = tex;
-                mat.uniforms.uHasMap.value = 1;
-                disposables.push(tex);
-              },
-              undefined,
-              () => {},
-            );
-          }
-
-          const mesh = new Mesh(planeGeo, mat);
-          mesh.scale.set(aspectW, aspectH, 1);
-          mesh.position.set(isMobile ? x * 0.42 : x, y, z);
-          mesh.rotation.set(rotX, rotY, 0);
-          mesh.userData.href = item.href;
-          scene!.add(mesh);
-          artworkMeshes.push(mesh);
-          artworkPlanes.push({
-            mesh,
-            mat,
-            baseX: x,
-            baseY: y,
-            baseZ: z,
-            baseRotY: rotY,
-            baseRotX: rotX,
-            href: item.href,
-            hoverTarget: 0,
-            hoverCurrent: 0,
-            isOrbital,
-            orbitAngle,
+          glassCards.addRing(c.notes, {
+            axis: { x: 0, mobileX: 0, z: -1.65 },
+            radius: 3.0, mobileRadius: 1.9,
+            yTop: -45.0, yStep: 2.9, angle0: -0.45, angleStep: 2.2,
+            width: 1.66, height: 2.26, morphAnchor: 2.0,
+            visibleFrom: -32, visibleTo: -63,
           });
-        };
-
-        // L-01 Experiments (3 portrait glass planes framing the DNA Navigation Hub)
-        const expLayouts: [number, number, number, number, number][] = [
-          [2.75, -21.0, -2.5, -0.26, 0.05],
-          [-2.35, -36.5, -2.6, 0.22, -0.04],
-          [2.85, -39.6, -2.7, -0.30, 0.06],
-        ];
-        worldData.experiments.slice(0, 3).forEach((item, i) => {
-          const [px, py, pz, ry, rx] = expLayouts[i];
-          spawnArtworkPlane(item, 1.92, 2.4, px, py, pz, ry, rx, 0x45d6a0);
-        });
-
-        // L-02 Observations (3 archival/microscope vertical glass slabs)
-        // Pushed back and to the right of the cell so no slab crosses its centre.
-        const obsLayouts: [number, number, number, number, number][] = [
-          [4.1, -45.6, -4.2, -0.46, 0.04],
-          [5.0, -51.6, -5.0, -0.52, -0.04],
-          [2.6, -56.2, -5.8, -0.32, 0.05],
-        ];
-        worldData.observations.slice(0, 3).forEach((item, i) => {
-          const [px, py, pz, ry, rx] = obsLayouts[i];
-          spawnArtworkPlane(item, 1.68, 2.75, px, py, pz, ry, rx, 0xb39a70);
-        });
-
-        // L-04 Specimens (6 glass slabs orbiting smoothly around Liquid Organism)
-        const specCount = Math.min(6, worldData.specimens.length);
-        for (let i = 0; i < specCount; i += 1) {
-          const angle = (i / Math.max(1, specCount)) * Math.PI * 2;
-          const ox = HERO.organism.x + Math.cos(angle) * 2.7;
-          const oz = -2.4 + Math.sin(angle) * 2.1;
-          const oy = -82.0 - (i / Math.max(1, specCount - 1)) * 6.0;
-          spawnArtworkPlane(worldData.specimens[i], 1.65, 2.06, ox, oy, oz, -angle * 0.25, 0.04, 0xb39a70, true, angle);
+          glassCards.addRing(c.theories, {
+            axis: { x: 0, mobileX: 0, z: -1.9 },
+            radius: 2.5, mobileRadius: 1.85,
+            yTop: -66.3, yStep: 1.9, angle0: 0.4, angleStep: 2.4,
+            width: 1.86, height: 2.5, morphAnchor: 3.0,
+            visibleFrom: -54, visibleTo: -79,
+          });
+          glassCards.addRing(c.specimens, {
+            axis: { x: HERO.organism.x, mobileX: 0, z: -2.0 },
+            radius: 3.05, mobileRadius: 2.0,
+            yTop: -81.6, yStep: 1.25, angle0: 0.0, angleStep: (Math.PI * 2) / Math.max(1, c.specimens.length),
+            width: 1.46, height: 1.9, morphAnchor: 4.0,
+            visibleFrom: -70, visibleTo: -99,
+          });
         }
       }
 
@@ -1250,7 +976,7 @@ function initVenomElevator(): void {
           base: [0.008, 0.014, 0.012],
           band: PALETTE.impEmerald,
           hot: [0.5, 0.58, 0.54],
-          warm: PALETTE.gold,
+          warm: PALETTE.ultraviolet,
           rim: [0.05, 0.26, 0.19],
           rimPower: 2.6,
           localScale: 0.35,
@@ -1260,7 +986,7 @@ function initVenomElevator(): void {
           base: [0.006, 0.01, 0.009],
           band: [0.02, 0.18, 0.13],
           hot: [0.38, 0.44, 0.41],
-          warm: PALETTE.gold,
+          warm: PALETTE.ultraviolet,
           rim: [0.03, 0.16, 0.12],
           rimPower: 2.8,
           localScale: 0.3,
@@ -1353,10 +1079,11 @@ function initVenomElevator(): void {
       }
 
       botanicalOceanic = createBotanicalOceanicLayers({ isMobile, disposables });
-      scene.add(botanicalOceanic.botanicalGroup, botanicalOceanic.oceanicGroup);
+      scene.add(botanicalOceanic.oceanicGroup);
 
       if (stage) {
-        stage.dataset.artworkPlanes = String(artworkMeshes.length);
+        stage.dataset.artworkPlanes = String(glassCards?.cards.length ?? 0);
+        stage.dataset.glassCards = String(glassCards?.cards.length ?? 0);
         stage.dataset.dnaModules = String(dnaNavRig?.getModuleCount() ?? 0);
         stage.dataset.oceanicReady = '1';
       }
@@ -1374,14 +1101,8 @@ function initVenomElevator(): void {
         liquidBgMat?.uniforms.uResolution.value.set(w, h);
         if (liquidBgMat) liquidBgMat.uniforms.uMobile.value = mobileViewport ? 1.0 : 0.0;
 
-        const xFactor = mobileViewport ? 0.42 : 1.0;
-        for (const bundle of artworkPlanes) {
-          if (!bundle.isOrbital) bundle.mesh.position.x = bundle.baseX * xFactor;
-          else bundle.mesh.scale.set(1.65 * (mobileViewport ? 0.74 : 1), 2.06 * (mobileViewport ? 0.74 : 1), 1);
-        }
 
         // Tablet widths split the difference between centred and editorial framing.
-        layoutMobile = mobileViewport;
         const frame = w >= 960 ? 1 : w >= 768 ? 0.55 : 0;
         const place = (obj: Group | null, h: { x: number; mobileX: number; y: number; z: number }, mobileScale: number) => {
           if (!obj) return;
@@ -1391,6 +1112,9 @@ function initVenomElevator(): void {
         place(zoneCell, HERO.cell, 0.82);
         place(zoneKnot, HERO.knot, 0.8);
         place(zoneOrganism, HERO.organism, 0.82);
+        place(zoneMobius, HERO.mobius, 0.72);
+        spineTree?.layout({ mobile: mobileViewport });
+        glassCards?.layout({ mobile: mobileViewport, frame });
         if (singularity) singularity.root.scale.setScalar(mobileViewport ? 0.74 : 1);
         organismCenterX = MathUtils.lerp(HERO.organism.mobileX, HERO.organism.x, frame);
         evolution?.layout({
@@ -1559,8 +1283,9 @@ function initVenomElevator(): void {
   const focusDir = new Vector3();
   const focusScale = new Vector3();
 
-  const focusIn = (center: Vector3, distance: number, onArrive?: () => void, duration = 1.15) => {
-    if (!camera) return;
+  const focusFinalCam = new Vector3();
+  const focusIn = (center: Vector3, distance: number, onArrive?: () => void, duration = 1.15): Vector3 => {
+    if (!camera) return focusFinalCam;
     focusDir.copy(camera.position).sub(center);
     focusDir.y *= 0.35;
     if (focusDir.lengthSq() < 1e-4) focusDir.set(0, 0, 1);
@@ -1576,6 +1301,7 @@ function initVenomElevator(): void {
     focusCam.lookX = center.x - slide;
     focusCam.lookY = center.y;
     focusCam.lookZ = center.z;
+    focusFinalCam.set(focusCam.x, focusCam.y, focusCam.z);
     focusScrollY = window.scrollY;
     focusTween?.kill();
     focusTween = gsap.to(focusCam, {
@@ -1584,6 +1310,7 @@ function initVenomElevator(): void {
       ease: 'power3.inOut',
       onComplete: onArrive,
     });
+    return focusFinalCam;
   };
 
   const focusOut = (duration = 0.95) => {
@@ -1627,27 +1354,143 @@ function initVenomElevator(): void {
     focusIn(focusCenter.clone(), r * (camera && camera.aspect < 0.85 ? 4.6 : 3.6));
   };
 
-  const focusArtworkThenNavigate = (mesh: Mesh, href: string) => {
+  // ── 3D glass card focus (Doc 2 §5 + Venom's Dec 3 notes) ──────────────
+  // Click/tap 1 focuses: the camera eases to the card, the card turns toward
+  // the camera, comes forward and clears. Click/tap 2 (or ENTER) travels
+  // through it into the section. Esc, the back button, a click on empty
+  // space or scrolling away returns.
+  const cardFocusUi = document.getElementById('v-card-focus');
+  const cardFocusCode = cardFocusUi?.querySelector<HTMLElement>('[data-card-focus-code]') ?? null;
+  const cardFocusTitle = cardFocusUi?.querySelector<HTMLElement>('[data-card-focus-title]') ?? null;
+  const cardFocusEnter = cardFocusUi?.querySelector<HTMLAnchorElement>('[data-card-focus-enter]') ?? null;
+  const cardFocusBack = cardFocusUi?.querySelector<HTMLButtonElement>('[data-card-focus-back]') ?? null;
+  let cardHistoryPushed = false;
+  const cardFocusPos = new Vector3();
+  const cardCamPos = new Vector3();
+
+  const setCardUi = (card: GlassCard | null) => {
+    if (stage) stage.dataset.cardFocus = card?.spec.id ?? '';
+    document.documentElement.classList.toggle('v-card-focused', !!card);
+    if (!cardFocusUi) return;
+    if (!card) {
+      cardFocusUi.hidden = true;
+      cardFocusUi.classList.remove('is-open');
+      return;
+    }
+    if (cardFocusCode) cardFocusCode.textContent = card.spec.code;
+    if (cardFocusTitle) cardFocusTitle.textContent = card.spec.title;
+    if (cardFocusEnter) {
+      cardFocusEnter.href = card.spec.href;
+      cardFocusEnter.textContent = `${card.spec.cta} →`;
+    }
+    cardFocusUi.hidden = false;
+    requestAnimationFrame(() => cardFocusUi.classList.add('is-open'));
+  };
+
+  const focusCard = (card: GlassCard, fromKeyboard = false) => {
+    if (!camera || !glassCards || focusNavigating) return;
+    const reduce = motionQuery.matches;
+    const { opts } = card.ring;
+    const mobileVp = window.innerWidth < 768;
+    const w = opts.width * (isMobile ? 0.82 : 1);
+    const h = opts.height * (isMobile ? 0.82 : 1);
+    const tanHalf = Math.tan(MathUtils.degToRad(camera.fov * 0.5));
+    // Fit the card: ~72% of the screen height on desktop, ~84% of the width on phones.
+    const distance = Math.max(h / (2 * tanHalf * 0.72), mobileVp ? w / (2 * tanHalf * camera.aspect * 0.84) : 0, 1.4);
+    glassCards.ringPosition(card, cardFocusPos);
+    // Bring the card forward toward the viewer, off the orbit.
+    cardCamPos.copy(camera.position).sub(cardFocusPos).setY(0).normalize();
+    cardFocusPos.addScaledVector(cardCamPos, 0.9);
+    const finalCam = focusIn(cardFocusPos.clone(), distance, undefined, reduce ? 0.01 : 1.15);
+    glassCards.focus(card, cardFocusPos, finalCam);
+    focusedRoot = card.mesh;
+    setCardUi(card);
+    if (!cardHistoryPushed && !fromKeyboard) {
+      try {
+        history.pushState({ ...(history.state ?? {}), venomCard: card.spec.id }, '');
+        cardHistoryPushed = true;
+      } catch { /* history unavailable (sandboxed iframe) */ }
+    }
+  };
+
+  const releaseFocus = (fromPopState = false) => {
+    if (glassCards?.focused) {
+      glassCards.clearFocus();
+      setCardUi(null);
+      if (cardHistoryPushed && !fromPopState) {
+        cardHistoryPushed = false;
+        history.back();
+      }
+      cardHistoryPushed = false;
+    }
+    focusOut();
+  };
+
+  const enterCard = (card: GlassCard) => {
+    const href = card.spec.href;
     if (motionQuery.matches || focusNavigating) {
       window.location.href = href;
       return;
     }
     focusNavigating = true;
-    mesh.getWorldPosition(focusCenter);
-    const h = Math.max(mesh.scale.x, mesh.scale.y);
-    focusedRoot = mesh;
-    focusIn(focusCenter.clone(), 1.15 + h * 0.9, () => {
+    if (cardHistoryPushed) {
+      // Replace the focus entry so Back from the section returns to the lab, not to focus.
+      try { history.replaceState({ ...(history.state ?? {}), venomCard: null }, ''); } catch { /* noop */ }
+      cardHistoryPushed = false;
+    }
+    if (glassCards?.focused !== card) focusCard(card);
+    card.mesh.getWorldPosition(cardFocusPos);
+    // Travel through the panel into the section.
+    focusIn(cardFocusPos.clone(), 0.35, () => {
       window.location.href = href;
-    }, 0.9);
+    }, 0.85);
   };
+
+  scope.on(window, 'popstate', () => {
+    if (glassCards?.focused) releaseFocus(true);
+  });
+  // Automated QA only: report where a card sits on screen so tests can click it.
+  if (navigator.webdriver) {
+    (window as unknown as { __venomCardScreen?: (id: string) => { x: number; y: number; visible: boolean } | null }).__venomCardScreen = (id: string) => {
+      const card = glassCards?.cardById(id);
+      if (!card || !camera) return null;
+      const v = card.mesh.getWorldPosition(new Vector3()).project(camera);
+      return { x: (v.x + 1) * 0.5 * window.innerWidth, y: (1 - v.y) * 0.5 * window.innerHeight, visible: card.ring.group.visible && v.z < 1 };
+    };
+  }
+  if (cardFocusBack) scope.on(cardFocusBack, 'click', () => releaseFocus());
+  if (cardFocusEnter) {
+    scope.on(cardFocusEnter, 'click', (e) => {
+      const card = glassCards?.focused;
+      if (!card || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      enterCard(card);
+    });
+  }
+  // Keyboard: the accessible card links drive the same 3D focus.
+  for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-card-id]'))) {
+    scope.on(link, 'focus', () => {
+      const card = glassCards?.cardById(link.dataset.cardId ?? '');
+      if (card && document.documentElement.classList.contains('v-world-3d')) focusCard(card, true);
+    });
+    scope.on(link, 'blur', (e) => {
+      const next = (e as FocusEvent).relatedTarget as HTMLElement | null;
+      if (!next?.closest('[data-card-id], #v-card-focus') && glassCards?.focused) releaseFocus();
+    });
+  }
 
   scope.on(window, 'pageshow', () => {
     // Returning via back/forward cache: ease back out to the scroll-driven camera.
     focusNavigating = false;
+    if (glassCards?.focused) {
+      glassCards.clearFocus();
+      setCardUi(null);
+      cardHistoryPushed = false;
+    }
     if (focusCam.mix > 0.001) focusOut(0.7);
   });
   scope.on(window, 'keydown', (e) => {
-    if (e.key === 'Escape' && focusedRoot && !focusNavigating) focusOut();
+    if (e.key === 'Escape' && focusedRoot && !focusNavigating) releaseFocus();
   });
   scope.cleanup(() => {
     focusTween?.kill();
@@ -1893,13 +1736,11 @@ function initVenomElevator(): void {
       dnaNavRig?.clearModuleHover();
     }
 
-    if (camera && artworkMeshes.length) {
+    if (camera && glassCards?.meshes.length) {
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(artworkMeshes, false);
+      const hits = overInteractiveDom ? [] : raycaster.intersectObjects(glassCards.meshes, false);
       hoveredMesh = hits.length > 0 ? (hits[0].object as Mesh) : null;
-      for (const b of artworkPlanes) {
-        b.hoverTarget = b.mesh === hoveredMesh ? 1 : 0;
-      }
+      glassCards.setHover(glassCards.cardForMesh(hoveredMesh));
     }
 
     const hoverSculpture = !hoveredMesh && hitModIdx < 0 && !overInteractiveDom ? pickSculpture(pointerNdc) : null;
@@ -1935,7 +1776,7 @@ function initVenomElevator(): void {
   scope.on(window, 'pointerleave', () => {
     targetInteract = 0.28;
     hoveredMesh = null;
-    for (const b of artworkPlanes) b.hoverTarget = 0;
+    glassCards?.setHover(null);
     dnaNavRig?.clearModuleHover();
     if (dnaDragActive) {
       dnaDragActive = false;
@@ -1968,22 +1809,24 @@ function initVenomElevator(): void {
       }
     }
     if (focusNavigating) return;
-    if (artworkMeshes.length) {
+    if (glassCards?.meshes.length) {
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(artworkMeshes, false);
-      const hitMesh = hits[0]?.object as Mesh | undefined;
-      const href = hitMesh?.userData?.href as string | undefined;
-      if (hitMesh && href) {
-        focusArtworkThenNavigate(hitMesh, href);
+      const hits = raycaster.intersectObjects(glassCards.meshes, false);
+      const card = glassCards.cardForMesh(hits[0]?.object as Mesh | undefined);
+      if (card) {
+        // First click/tap focuses; a second one on the focused card enters it.
+        if (glassCards.focused === card) enterCard(card);
+        else focusCard(card);
         return;
       }
     }
     const picked = pickSculpture(pointerNdc);
     if (picked && picked !== focusedRoot && !motionQuery.matches) {
+      if (glassCards?.focused) releaseFocus();
       focusSculpture(picked);
     } else if (focusedRoot) {
       // Second click (on the object or empty space) eases back out.
-      focusOut();
+      releaseFocus();
     }
   });
 
@@ -2198,7 +2041,7 @@ function initVenomElevator(): void {
 
       const camPosX = kf.camX * xScale + (smoothPtrX - 0.5) * 1.1 * smoothInteract;
       const camPosY = kf.camY + l00PortraitOffset - (smoothPtrY - 0.5) * 0.65 * smoothInteract;
-      const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph);
+      const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph, focusCam.mix);
       const flyMix = dnaCamFly.mix;
       let px = camPosX;
       let py = camPosY;
@@ -2215,7 +2058,7 @@ function initVenomElevator(): void {
         lz = MathUtils.lerp(lz, dnaCamFly.lookZ, flyMix);
       }
       // Selected-object focus: ease-in/ease-out dolly layered over the scroll camera.
-      if (focusedRoot && !focusNavigating && Math.abs(window.scrollY - focusScrollY) > 60) focusOut();
+      if (focusedRoot && !focusNavigating && Math.abs(window.scrollY - focusScrollY) > 60) releaseFocus();
       const focusMix = focusCam.mix;
       if (focusMix > 0.001) {
         // Keep a little pointer parallax alive while focused so the shot still breathes.
@@ -2248,10 +2091,10 @@ function initVenomElevator(): void {
         dynamicAccentLight.position.set(0.8, camPosY - 2.2, 3.8);
 
         const sOxblood = MathUtils.smoothstep(smoothMorph, 2.35, 3.0) * (1 - MathUtils.smoothstep(smoothMorph, 3.2, 3.85));
-        const sGold = MathUtils.smoothstep(smoothMorph, 3.4, 4.1);
+        const sDeep = MathUtils.smoothstep(smoothMorph, 3.4, 4.1);
         dynamicAccentLight.color.setHex(0x45d6a0);
-        if (sOxblood > 0.05) dynamicAccentLight.color.lerp({ r: 0.72, g: 0.24, b: 0.31 } as never, sOxblood);
-        if (sGold > 0.05) dynamicAccentLight.color.lerp({ r: 0.85, g: 0.71, b: 0.45 } as never, sGold);
+        if (sOxblood > 0.05) dynamicAccentLight.color.lerp({ r: 0.3961, g: 0.1686, b: 0.2078 } as never, sOxblood);
+        if (sDeep > 0.05) dynamicAccentLight.color.lerp({ r: 0.2078, g: 0.851, b: 0.9098 } as never, sDeep);
       }
 
       if (liquidBgMat) {
@@ -2260,10 +2103,6 @@ function initVenomElevator(): void {
         liquidBgMat.uniforms.uVelocity.value = smoothVelocity;
         liquidBgMat.uniforms.uPointer.value.set(smoothPtrX, smoothPtrY);
         liquidBgMat.uniforms.uInteract.value = smoothInteract;
-      }
-      if (horizonMat) {
-        horizonMat.uniforms.uTime.value = elapsed;
-        horizonMat.uniforms.uVelocity.value = smoothVelocity;
       }
       if (poolMat) {
         poolMat.uniforms.uTime.value = elapsed;
@@ -2280,18 +2119,22 @@ function initVenomElevator(): void {
       const ptrX = 0.5 + (smoothPtrX - 0.5) * smoothInteract;
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
-      if (zoneSpine) zoneSpine.visible = camY < -6 && camY > -58;
+      spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
       evolution?.update(elapsed, camY, pixels, ptrX);
       if (zoneCell && cellSculpture) {
-        zoneCell.visible = camY < -35 && camY > -64;
+        zoneCell.visible = camY < -3 && camY > -34;
         if (zoneCell.visible) {
           setPointPixels(zoneCell, pixels);
           cellSculpture.update(elapsed, ptrX, ptrY);
         }
       }
       if (zoneKnot && trefoil) {
-        zoneKnot.visible = camY < -52 && camY > -84;
+        zoneKnot.visible = camY < -0.6 && camY > -26;
         if (zoneKnot.visible) trefoil.update(elapsed, ptrX, ptrY);
+      }
+      if (zoneMobius && mobius) {
+        zoneMobius.visible = camY < -84 && camY > -108;
+        if (zoneMobius.visible) mobius.update(elapsed, ptrX, ptrY);
       }
       if (zoneOrganism && organism) {
         zoneOrganism.visible = camY < -70 && camY > -100;
@@ -2306,25 +2149,7 @@ function initVenomElevator(): void {
         }
       }
 
-      // Animate all 3D glass artwork showcase planes
-      for (const b of artworkPlanes) {
-        b.hoverCurrent += (b.hoverTarget - b.hoverCurrent) * Math.min(1, dt * 8);
-        b.mat.uniforms.uTime.value = elapsed;
-        b.mat.uniforms.uVelocity.value = smoothVelocity;
-        b.mat.uniforms.uHover.value = b.hoverCurrent;
-
-        if (b.isOrbital) {
-          const orbitAng = b.orbitAngle + elapsed * 0.12 + (smoothMorph - 4.0) * 0.55;
-          const rX = layoutMobile ? 1.95 : 2.7;
-          const rZ = layoutMobile ? 1.7 : 2.1;
-          b.mesh.position.x = organismCenterX + Math.cos(orbitAng) * rX;
-          b.mesh.position.z = (layoutMobile ? -3.4 : -2.4) + Math.sin(orbitAng) * rZ;
-          b.mesh.rotation.y = -orbitAng * 0.25 + (smoothPtrX - 0.5) * 0.15;
-        } else {
-          b.mesh.position.y = b.baseY + Math.sin(elapsed * 0.9 + b.baseX) * 0.08;
-          b.mesh.rotation.y = b.baseRotY + (smoothPtrX - 0.5) * 0.12 * smoothInteract;
-        }
-      }
+      glassCards?.update(dt, elapsed, smoothMorph, camera, ptrX);
 
       // Update pointer light-trail spark pool
       if (sparkGeo) {
@@ -2371,6 +2196,8 @@ function initVenomElevator(): void {
           transition: crossing,
           velocity: smoothVelocity,
           tint: transitionTint,
+          shadowKey: gradeShadow.copy(SHADOW_KEYS[fl]).lerp(SHADOW_KEYS[Math.min(5, fl + 1)], fr),
+          hiKey: gradeHi.copy(HI_KEYS[fl]).lerp(HI_KEYS[Math.min(5, fl + 1)], fr),
         });
       } else {
         renderer.render(scene, camera);

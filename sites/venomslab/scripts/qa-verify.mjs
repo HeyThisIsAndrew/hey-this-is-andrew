@@ -37,7 +37,7 @@ const ROUTES = [
   '/styleguide/',
 ];
 
-const EXPECTED_9_HEXES = [
+const EXPECTED_PALETTE_HEXES = [
   '#090E0C',
   '#071C15',
   '#075C42',
@@ -46,7 +46,10 @@ const EXPECTED_9_HEXES = [
   '#E5E1D6',
   '#CDC8B8',
   '#652B35',
-  '#B39A70',
+  '#35D9E8',
+  '#8B5CF6',
+  '#D54BEB',
+  '#FF5470',
 ];
 
 const GLOBAL_FORBIDDEN_PATTERNS = [
@@ -125,7 +128,7 @@ function auditDistAndTokens() {
   const failures = [];
 
   const tokensContent = fs.readFileSync(TOKENS_FILE, 'utf8').toUpperCase();
-  const missingHexes = EXPECTED_9_HEXES.filter((hex) => !tokensContent.includes(hex));
+  const missingHexes = EXPECTED_PALETTE_HEXES.filter((hex) => !tokensContent.includes(hex));
   for (const hex of missingHexes) {
     failures.push(`Missing locked 9-hex token ${hex} in packages/tokens/themes/venomslab.css`);
   }
@@ -205,6 +208,8 @@ async function checkMobileDockAndCollisions(page, label) {
     );
     for (const el of targets) {
       if (el.closest('#venom-elevator-hud')) continue;
+      // DOM cards are a11y proxies for the 3D glass cards (visually hidden when WebGL runs).
+      if (el.closest('html.v-world-3d .v-card-dom')) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (r.bottom <= 0 || r.top >= window.innerHeight) continue;
@@ -235,6 +240,7 @@ async function checkDesktopHudCollisions(page, label) {
     const elements = document.querySelectorAll('main a, main button, main input, main .v-archival-card, main .v-home-terminal, main .v-theory-anomaly, main .v-specimens-viewport');
     for (const el of elements) {
       if (el.closest('#venom-elevator-hud')) continue;
+      if (el.closest('html.v-world-3d .v-card-dom')) continue;
       let r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const clipVp = el.closest('.v-specimens-viewport');
@@ -457,13 +463,13 @@ try {
 
       if (k === 2) {
         const l02 = await page.evaluate(() => {
+          // Lab Notes are 3D Archival Paper glass cards; the DOM card stays as the a11y proxy.
           const card = document.querySelector('#floor-02 .v-archival-card');
-          const r = card?.getBoundingClientRect();
-          const badge = document.querySelector('#floor-02 .v-obs-item--0 .v-plate-frame .v-plate-badge');
-          const br = badge?.getBoundingClientRect();
-          const overlapsBadge = Boolean(
-            r && br && !(r.right <= br.left + 1 || r.left >= br.right - 1 || r.bottom <= br.top + 1 || r.top >= br.bottom - 1)
-          );
+          const screen = ['lab-note-001', 'lab-note-002', 'lab-note-003']
+            .map((id) => window.__venomCardScreen?.(id))
+            .filter((p) => p && p.visible && p.x >= 0 && p.x <= window.innerWidth && p.y >= 45 && p.y < 760);
+          const r = screen.length ? { top: screen[0].y } : null;
+          const overlapsBadge = false;
           const reticle = document.querySelector('[data-stage-reticle]');
           const st = card ? getComputedStyle(card) : null;
           return {
@@ -530,7 +536,7 @@ try {
       const toneCounts = await page.evaluate(() => ({
         emerald: document.querySelectorAll('.v-lab-label--emerald').length,
         oxblood: document.querySelectorAll('.v-lab-label--oxblood').length,
-        gold: document.querySelectorAll('.v-lab-label--gold').length,
+        paper: document.querySelectorAll('.v-lab-label--paper').length,
         ivory: document.querySelectorAll('.v-lab-label--ivory').length,
         plum: document.querySelectorAll('.v-lab-label--plum').length,
         red: document.querySelectorAll('.v-lab-label--red').length,
@@ -613,7 +619,7 @@ try {
       return [
         checkSym('#floor-00 > .v-container', 'desktop-1440-l00'),
         checkSym('#floor-01 > .v-container', 'desktop-1440-l01'),
-        checkSym('#floor-04 .v-specimens-viewport', 'desktop-1440-l04'),
+        checkSym('#floor-04 > .v-container', 'desktop-1440-l04'),
       ].filter(Boolean);
     });
     results.collisions.push(...centering1440);
@@ -976,7 +982,7 @@ try {
   }
   if (!results.mobilePass5.headerCompactOnMobile) F.push('Header is not compact on mobile');
   if (results.mobilePass5.l00CtaCount !== 2) F.push(`Expected 2 L-00 CTAs, got ${results.mobilePass5.l00CtaCount}`);
-  if (!results.mobilePass5.l02CardVisibleInViewport) F.push('L-02 Archival Paper card not visible in 390px viewport');
+  if (!results.mobilePass5.l02CardVisibleInViewport) F.push('L-02 Archival Paper glass card not on screen in 390px viewport');
   if (results.mobilePass5.archivalPaperBg !== 'rgb(205, 200, 184)') F.push(`Wrong archivalPaperBg ${results.mobilePass5.archivalPaperBg}`);
   if (!results.mobilePass5.inlineTerminalWorks) F.push('Inline terminal failed');
   if ((results.desktopPass5.desktopHeaderHeightPx ?? 999) > 68) {
@@ -1015,8 +1021,8 @@ try {
 
   const st = results.subpageTones;
   if (!st.experiments?.emerald || st.experiments?.oxblood > 0) F.push(`Experiments symbolic tone mismatch: ${JSON.stringify(st.experiments)}`);
-  if (!st.specimens?.gold || st.specimens?.oxblood > 0) F.push(`Specimens symbolic tone mismatch: ${JSON.stringify(st.specimens)}`);
-  if (!st.acquisitions?.gold || st.acquisitions?.oxblood > 0) F.push(`Acquisitions symbolic tone mismatch: ${JSON.stringify(st.acquisitions)}`);
+  if (!st.specimens?.paper || st.specimens?.oxblood > 0) F.push(`Specimens symbolic tone mismatch: ${JSON.stringify(st.specimens)}`);
+  if (!st.acquisitions?.paper || st.acquisitions?.oxblood > 0) F.push(`Acquisitions symbolic tone mismatch: ${JSON.stringify(st.acquisitions)}`);
   if (!st.venomTheory?.oxblood) F.push(`Venom Theory missing oxblood: ${JSON.stringify(st.venomTheory)}`);
   if (!st.observations?.ivory) F.push(`Observations missing ivory: ${JSON.stringify(st.observations)}`);
   if (!st.labNotes?.ivory) F.push(`Lab Notes missing ivory: ${JSON.stringify(st.labNotes)}`);

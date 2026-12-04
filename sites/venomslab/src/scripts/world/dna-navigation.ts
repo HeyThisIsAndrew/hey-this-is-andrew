@@ -1,5 +1,10 @@
 import {
+  AdditiveBlending,
+  BufferGeometry,
   CatmullRomCurve3,
+  Color,
+  MeshBasicMaterial,
+  Points,
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -73,11 +78,18 @@ varying vec3 vViewVec;
 uniform float uTime;
 uniform float uPulseUv;
 uniform float uPulseAmp;
+uniform vec3 uHueA;
+uniform vec3 uHueB;
+uniform float uReveal;
 
 void main() {
-  vec3 emerald = vec3(0.027, 0.361, 0.259);
-  vec3 biolum = vec3(0.271, 0.839, 0.627);
-  vec3 electric = vec3(0.208, 0.851, 0.910);
+  // The helix is written top to bottom as the particles land.
+  float front = uReveal * 1.3;
+  float shown = 1.0 - smoothstep(front - 0.18, front, vUv.x);
+  if (shown < 0.01) discard;
+  vec3 emerald = uHueA * 0.42;
+  vec3 biolum = uHueA;
+  vec3 electric = uHueB;
 
   float ambientWave = exp(-pow(fract(vUv.x * 2.4 - uTime * 0.32) - 0.5, 2.0) * 52.0);
   float targeted = exp(-pow(vUv.x - uPulseUv, 2.0) * 140.0) * uPulseAmp;
@@ -85,7 +97,58 @@ void main() {
 
   vec3 col = mix(emerald, biolum, 0.45 + 0.55 * ambientWave);
   col += electric * (targeted * 1.45 + fres * 0.42);
-  gl_FragColor = vec4(col, 0.95);
+  // A hot seam right at the writing front.
+  col += vec3(0.898, 0.882, 0.839) * exp(-pow((vUv.x - front + 0.09) * 18.0, 2.0)) * (1.0 - step(1.0, uReveal)) * 0.9;
+  gl_FragColor = vec4(col, 0.95 * shown);
+}
+`;
+
+const SWARM_VERT = `
+attribute vec3 aOffset;
+attribute vec3 aColor;
+attribute vec2 aSeed;
+uniform float uTime;
+uniform float uAssemble;
+uniform float uDisperse;
+uniform float uPixels;
+varying vec3 vColor;
+varying float vAlpha;
+varying float vFly;
+void main() {
+  // Each particle lands on its own schedule (top of the helix first).
+  float a = clamp((uAssemble - aSeed.x * 0.55) / 0.45, 0.0, 1.0);
+  float e = a * a * (3.0 - 2.0 * a);
+  float fly = 1.0 - e;
+  vec3 off = aOffset;
+  float sw = uTime * 0.25 + aSeed.y * 6.28;
+  off.xz = mat2(cos(sw), -sin(sw), sin(sw), cos(sw)) * off.xz;
+  vec3 p = position + off * fly;
+  // Spiral in: swing around the axis while approaching.
+  float spin = fly * 2.4;
+  p.xz = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * p.xz;
+  // Leaving State 04 the swarm rains down into the spine.
+  p.y -= uDisperse * (2.0 + aSeed.y * 9.0);
+  p.x += uDisperse * sin(aSeed.y * 40.0) * 0.6;
+  // Resting particles shimmer on the surface.
+  p += normalize(position + vec3(0.001)) * 0.02 * sin(uTime * 3.0 + aSeed.y * 50.0) * (1.0 - fly);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vColor = aColor;
+  vFly = fly;
+  vAlpha = (0.3 + 1.2 * fly) * smoothstep(0.0, 0.08, uAssemble) * (1.0 - uDisperse * 0.85);
+  gl_PointSize = clamp(uPixels * (0.01 + 0.055 * fly + 0.01 * aSeed.y) / max(0.5, -mv.z), 1.5, 22.0);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const SWARM_FRAG = `
+varying vec3 vColor;
+varying float vAlpha;
+varying float vFly;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float core = smoothstep(0.5, 0.0, d);
+  vec3 col = mix(vColor, vec3(0.898, 0.882, 0.839), pow(core, 4.0) * 0.6);
+  gl_FragColor = vec4(col * core * core * vAlpha * 1.25, 1.0);
 }
 `;
 
@@ -215,14 +278,20 @@ export interface DnaNavigationController {
   getModuleByIndex: (index: number) => DnaModuleConfig | undefined;
   getModuleCount: () => number;
   getTelemetry: () => DnaTelemetrySnapshot;
+  /** Current Y rotation of the helix axis (the State 05 spine continues it). */
+  getAxisSpin: () => number;
 }
 
 // Keep the navigation and the continuous spine on the same world axis.
 // An off-centre projection reserves space for the copy and keeps picking accurate.
-export function frameDnaAxis(camera: PerspectiveCamera, width: number, morph: number): number {
+export function frameDnaAxis(camera: PerspectiveCamera, width: number, morph: number, focusMix = 0): number {
   const weight = MathUtils.smoothstep(morph, .76, .98) * (1 - MathUtils.smoothstep(morph, 1.1, 1.48));
+  // The same axis carries the State 05 spine and the State 06 trunk, so the
+  // editorial off-centre framing holds from L-01 through L-03.
+  const axisWeight = MathUtils.smoothstep(morph, .76, .98) * (1 - MathUtils.smoothstep(morph, 3.3, 3.75));
   const wide = width >= 1024;
-  const shift = wide ? Math.min(0.21, 310 / width) * weight : 0;
+  // A focused object owns the frame: fade the editorial offset out while focusing.
+  const shift = wide ? Math.min(0.21, 310 / width) * axisWeight * (1 - focusMix) : 0;
   if (shift) {
     camera.setViewOffset(camera.aspect, 1, -shift * camera.aspect, 0, camera.aspect, 1);
   } else if (camera.view?.enabled) {
@@ -279,6 +348,7 @@ export function createDnaNavigationRig(
 
   const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), strandSteps, 0.032, 8, false);
   const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), strandSteps, 0.032, 8, false);
+  // Two-tone backbone: Cyan and Ultraviolet strands, Orchid/Cyan pulses.
   const strandMat = new ShaderMaterial({
     vertexShader: NEURAL_STRAND_VERT,
     fragmentShader: NEURAL_STRAND_FRAG,
@@ -287,10 +357,16 @@ export function createDnaNavigationRig(
       uTime: { value: 0 },
       uPulseUv: { value: 0.5 },
       uPulseAmp: { value: 0.0 },
+      uHueA: { value: new Vector3(0.2078, 0.851, 0.9098) },
+      uHueB: { value: new Vector3(0.8353, 0.2941, 0.9216) },
+      uReveal: { value: 1 },
     },
   });
-  axisGroup.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMat));
-  disposables.push(strandGeoA, strandGeoB, strandMat);
+  const strandMatB = strandMat.clone();
+  strandMatB.uniforms.uHueA.value = new Vector3(0.5451, 0.3608, 0.9647);
+  strandMatB.uniforms.uHueB.value = new Vector3(0.2078, 0.851, 0.9098);
+  axisGroup.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMatB));
+  disposables.push(strandGeoA, strandGeoB, strandMat, strandMatB);
 
   const coreGeo = new CylinderGeometry(0.11, 0.11, helixHeight, 12, 1);
   const coreMat = new MeshStandardMaterial({
@@ -305,21 +381,79 @@ export function createDnaNavigationRig(
   axisGroup.add(new Mesh(coreGeo, coreMat));
   disposables.push(coreGeo, coreMat);
 
-  const rungGeo = new CylinderGeometry(0.015, 0.015, 1, 6, 1);
-  const rungMat = new MeshStandardMaterial({
-    color: 0x45d6a0,
-    emissive: 0x008f65,
-    emissiveIntensity: 0.9,
-    roughness: 0.18,
-    metalness: 0.45,
-  });
-  const rungInst = new InstancedMesh(rungGeo, rungMat, rungMatrices.length);
+  // Base pairs: each rung is two bases in palette colours (A–T Cyan/Orchid,
+  // G–C Coral/Ultraviolet), like a real double helix.
+  const rungGeo = new CylinderGeometry(0.017, 0.017, 0.5, 6, 1);
+  rungGeo.translate(0, 0.25, 0);
+  const rungMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
+  const rungInst = new InstancedMesh(rungGeo, rungMat, rungMatrices.length * 2);
+  const BASES = [[0x35d9e8, 0xd54beb], [0xff5470, 0x8b5cf6], [0xd54beb, 0x35d9e8], [0x8b5cf6, 0xff5470]].map(([x, y]) => [new Color(x), new Color(y)]);
+  const flip = new Matrix4().makeRotationZ(Math.PI);
   for (let i = 0; i < rungMatrices.length; i += 1) {
-    rungInst.setMatrixAt(i, rungMatrices[i]);
+    const pair = BASES[(i * 7 + (i >> 2)) % 4];
+    rungInst.setMatrixAt(i * 2, rungMatrices[i]);
+    rungInst.setMatrixAt(i * 2 + 1, rungMatrices[i].clone().multiply(flip));
+    rungInst.setColorAt(i * 2, pair[0]);
+    rungInst.setColorAt(i * 2 + 1, pair[1]);
   }
   rungInst.instanceMatrix.needsUpdate = true;
+  if (rungInst.instanceColor) rungInst.instanceColor.needsUpdate = true;
   axisGroup.add(rungInst);
   disposables.push(rungGeo, rungMat);
+
+  // ── 1b. Particle assembly: the helix condenses out of a swarm ───────────
+  const swarmCount = isMobile ? 1400 : 3200;
+  const sTarget = new Float32Array(swarmCount * 3);
+  const sOffset = new Float32Array(swarmCount * 3);
+  const sColor = new Float32Array(swarmCount * 3);
+  const sSeed = new Float32Array(swarmCount * 2);
+  {
+    const curveA = new CatmullRomCurve3(strandAPts);
+    const curveB = new CatmullRomCurve3(strandBPts);
+    const tmp = new Vector3();
+    const cA = new Color(0x35d9e8), cB = new Color(0x8b5cf6);
+    for (let i = 0; i < swarmCount; i += 1) {
+      const kind = Math.random();
+      let col: Color;
+      let u: number;
+      if (kind < 0.36) { u = Math.random(); curveA.getPoint(u, tmp); col = cA; }
+      else if (kind < 0.72) { u = Math.random(); curveB.getPoint(u, tmp); col = cB; }
+      else {
+        // On a base pair.
+        u = Math.random();
+        const pa = curveA.getPoint(u), pb = curveB.getPoint(u);
+        const f = Math.random();
+        tmp.copy(pa).lerp(pb, f);
+        col = BASES[Math.floor(Math.random() * 4)][f < 0.5 ? 0 : 1];
+      }
+      tmp.x += (Math.random() - 0.5) * 0.05; tmp.z += (Math.random() - 0.5) * 0.05;
+      sTarget.set([tmp.x, tmp.y, tmp.z], i * 3);
+      // Start scattered in a wide, slowly swirling cloud, mostly above.
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 1.0 + Math.pow(Math.random(), 0.7) * 4.2;
+      sOffset.set([Math.cos(ang) * rad, 6 + Math.random() * 11 - u * 5, Math.sin(ang) * rad * 0.7], i * 3);
+      sColor.set([col.r, col.g, col.b], i * 3);
+      // Delay follows the writing order (top first), plus jitter.
+      sSeed.set([MathUtils.clamp(u * 0.75 + Math.random() * 0.25, 0, 1), Math.random()], i * 2);
+    }
+  }
+  const swarmGeo = new BufferGeometry();
+  swarmGeo.setAttribute('position', new Float32BufferAttribute(sTarget, 3));
+  swarmGeo.setAttribute('aOffset', new Float32BufferAttribute(sOffset, 3));
+  swarmGeo.setAttribute('aColor', new Float32BufferAttribute(sColor, 3));
+  swarmGeo.setAttribute('aSeed', new Float32BufferAttribute(sSeed, 2));
+  const swarmMat = new ShaderMaterial({
+    vertexShader: SWARM_VERT,
+    fragmentShader: SWARM_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uAssemble: { value: 1 }, uDisperse: { value: 0 }, uPixels: { value: 900 } },
+  });
+  const swarm = new Points(swarmGeo, swarmMat);
+  swarm.frustumCulled = false;
+  axisGroup.add(swarm);
+  disposables.push(swarmGeo, swarmMat);
 
   // ── 2. 6 Motorized Smoked-Emerald Glass Modules ──────────────────────────
   const chromeMat = new MeshStandardMaterial({
@@ -329,9 +463,9 @@ export function createDnaNavigationRig(
     roughness: 0.14,
     metalness: 0.85,
   });
-  const encoderGoldMat = new MeshStandardMaterial({
-    color: 0xb39a70,
-    emissive: 0x4b3f2a,
+  const encoderIvoryMat = new MeshStandardMaterial({
+    color: 0xe5e1d6,
+    emissive: 0x652b35,
     emissiveIntensity: 0.32,
     roughness: 0.25,
     metalness: 0.8,
@@ -341,7 +475,7 @@ export function createDnaNavigationRig(
   const outerRingGeo = new TorusGeometry(isMobile ? 0.56 : 0.78, 0.018, 8, isMobile ? 28 : 40);
   const innerRingGeo = new TorusGeometry(isMobile ? 0.44 : 0.62, 0.014, 8, isMobile ? 24 : 36);
   const armGeo = new CylinderGeometry(0.016, 0.016, 1, 8, 1);
-  disposables.push(chromeMat, encoderGoldMat, glassGeo, collarGeo, outerRingGeo, innerRingGeo, armGeo);
+  disposables.push(chromeMat, encoderIvoryMat, glassGeo, collarGeo, outerRingGeo, innerRingGeo, armGeo);
 
   const orbitRadius = isMobile ? 1.78 : 2.65;
   const texLoader = new TextureLoader();
@@ -384,7 +518,7 @@ export function createDnaNavigationRig(
     collar.rotation.x = Math.PI / 2;
     holder.add(collar);
 
-    const arm = new Mesh(armGeo, encoderGoldMat);
+    const arm = new Mesh(armGeo, encoderIvoryMat);
     arm.scale.set(1, orbitRadius, 1);
     arm.position.set(Math.sin(phi) * (orbitRadius * 0.5), 0, Math.cos(phi) * (orbitRadius * 0.5));
     arm.quaternion.setFromUnitVectors(
@@ -400,7 +534,7 @@ export function createDnaNavigationRig(
 
     const ringOuter = new Mesh(outerRingGeo, chromeMat);
     ringOuter.position.z = -0.06;
-    const ringInner = new Mesh(innerRingGeo, encoderGoldMat);
+    const ringInner = new Mesh(innerRingGeo, encoderIvoryMat);
     ringInner.position.z = -0.04;
     mechPivot.add(ringOuter, ringInner);
 
@@ -558,9 +692,23 @@ export function createDnaNavigationRig(
     axisGroup.rotation.y = currentAngle * 0.45 + elapsed * 0.14;
 
     pulseAmp = Math.max(0, pulseAmp - dt * 1.65);
-    strandMat.uniforms.uTime.value = elapsed;
-    strandMat.uniforms.uPulseUv.value = pulseUv;
-    strandMat.uniforms.uPulseAmp.value = pulseAmp;
+    // Scroll-driven assembly: the swarm arrives over States 03→04 and writes
+    // the helix; leaving State 04 it rains down into the spine.
+    const assemble = MathUtils.smoothstep(scrollMorph, 0.4, 0.97);
+    const disperse = MathUtils.smoothstep(scrollMorph, 1.22, 1.75);
+    swarmMat.uniforms.uTime.value = elapsed;
+    swarmMat.uniforms.uAssemble.value = assemble;
+    swarmMat.uniforms.uDisperse.value = disperse;
+    swarmMat.uniforms.uPixels.value = window.innerHeight * Math.min(window.devicePixelRatio || 1, 2);
+    const reveal = MathUtils.smoothstep(assemble, 0.25, 1);
+    rungMat.opacity = MathUtils.smoothstep(assemble, 0.55, 1);
+    rungMat.visible = rungMat.opacity > 0.01;
+    for (const m of [strandMat, strandMatB]) {
+      m.uniforms.uTime.value = elapsed;
+      m.uniforms.uPulseUv.value = pulseUv;
+      m.uniforms.uPulseAmp.value = pulseAmp;
+      m.uniforms.uReveal.value = reveal;
+    }
 
     const damp = 1 - Math.exp(-9.0 * dt);
 
@@ -643,6 +791,7 @@ export function createDnaNavigationRig(
   return {
     rootGroup,
     interactiveMeshes,
+    getAxisSpin: () => axisGroup.rotation.y,
     spinBySteps,
     focusModule,
     alignModuleForEntry: (index: number) => {

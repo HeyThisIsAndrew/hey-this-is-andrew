@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
 import {
   createArtificialCell,
   createLiquidOrganism,
+  createMobius,
   createSingularity,
   createTrefoil,
 } from '../src/scripts/world/sculptures.ts';
@@ -27,6 +27,7 @@ for (const mobile of [false, true]) {
     const sculptures = [
       createArtificialCell(mobile, resources),
       createTrefoil(mobile, resources),
+      createMobius(mobile, resources),
       createLiquidOrganism(mobile, resources),
       createSingularity(mobile, resources),
     ];
@@ -39,37 +40,30 @@ for (const mobile of [false, true]) {
     for (const s of sculptures) s.root.traverse((o) => assert.ok(!o.isLight, 'no lights in sculptures'));
   });
 
-  test(`L-03 veins frame the knot without entering it on ${label}`, () => {
+  test(`State 05–06 spine and tree register every resource and cull by depth on ${label}`, async () => {
+    const { createSpineTree } = await import('../src/scripts/world/spine-tree.ts');
+    const resources = [];
+    const st = createSpineTree(mobile, resources);
+    finiteGeometry(st.root, resources);
+    st.layout({ mobile });
+    st.update(1, -49, 900, 0.4);
+    assert.equal(st.spine.visible, true);
+    st.update(1, -68, 900, 0.4);
+    assert.equal(st.tree.visible, true);
+    assert.equal(st.spine.visible, false);
+    st.update(1, -10, 900, 0);
+    assert.equal(st.spine.visible || st.tree.visible, false);
+    st.root.traverse((o) => assert.ok(!o.isLight, 'no lights'));
+  });
+
+  test(`State 07 ocean stays culled above the water on ${label}`, () => {
     const resources = [];
     const layers = createBotanicalOceanicLayers({ isMobile: mobile, disposables: resources });
-    finiteGeometry(layers.botanicalGroup, resources);
     finiteGeometry(layers.oceanicGroup, resources);
-    // Everything the trefoil owns (knot, Möbius band, gold orbit) fits in this sphere.
-    const knot = createTrefoil(mobile, []);
-    let knotRadius = 0;
-    knot.root.traverse((o) => {
-      if (!o.isMesh) return;
-      const pos = o.geometry.attributes.position;
-      const v = new Vector3();
-      for (let i = 0; i < pos.count; i += 1) {
-        v.fromBufferAttribute(pos, i).multiply(o.scale);
-        knotRadius = Math.max(knotRadius, v.length());
-      }
-    });
-    let minR = Infinity;
-    layers.botanicalGroup.traverse((o) => {
-      if (!o.isMesh) return;
-      const pos = o.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i += 1) {
-        minR = Math.min(minR, Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)));
-      }
-    });
-    assert.ok(minR > knotRadius, `veins stay outside the knot (${minR.toFixed(2)} > ${knotRadius.toFixed(2)})`);
     layers.layout({ knotX: 0, organismX: 0, mobile: true });
-    layers.update(1, -68, 0.5, 0.5);
-    assert.equal(layers.botanicalGroup.visible, true);
     layers.update(1, -10, 0.5, 0.5);
-    assert.equal(layers.botanicalGroup.visible, false);
     assert.equal(layers.oceanicGroup.visible, false);
+    layers.update(1, -85, 0.5, 0.5);
+    assert.equal(layers.oceanicGroup.visible, true);
   });
 }
