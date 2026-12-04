@@ -75,6 +75,7 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform sampler2D tBloomB;
   uniform float uTime;
   uniform float uTransition;
+  uniform float uWater; // signed camera height above the water
   uniform float uVelocity;
   uniform float uBloom;
   uniform float uWide;
@@ -102,10 +103,26 @@ const COMPOSITE_FRAG = /* glsl */ `
     // Lens chromatic aberration: hairline at rest, spreads while travelling.
     float ab = (0.0009 + uTransition * 0.0065 + min(abs(uVelocity), 2.0) * 0.0012) * (0.25 + r2 * 2.2);
     vec2 dir = normalize(c + 1e-5) * ab;
+    float contact = 1.0 - smoothstep(0.0,1.35,abs(uWater));
+    float meniscus = 0.0;
+    if (contact > 0.0) {
+      // The horizon sits above centre as the camera looks down. The wet
+      // boundary sweeps upward on descent and retraces its path on ascent.
+      float x = ca.x;
+      float line = c.y - 0.18 + 0.85*uWater
+        + 0.020*sin(11.0*x+uTime*1.2) + 0.009*sin(26.0*x-uTime*1.7);
+      float band = exp(-13.0*abs(line))*contact;
+      float ripple = sin(54.0*line+2.4*sin(7.0*x+uTime)-uTime*2.5);
+      uv += vec2(0.005*sin(16.0*x+uTime),0.021*ripple)*band;
+      dir += vec2(0.001,0.0035*ripple)*band;
+      meniscus = band*(0.14+0.59*exp(-210.0*abs(line)))*(0.79+0.21*ripple);
+    }
     vec3 col;
     col.r = texture2D(tScene, uv + dir).r;
     col.g = texture2D(tScene, uv).g;
     col.b = texture2D(tScene, uv - dir).b;
+
+    col += vec3(0.2078,0.851,0.9098)*meniscus;
 
     // Two-level bloom: tight core + wide atmospheric halo.
     vec3 bA = texture2D(tBloomA, uv).rgb;
@@ -149,6 +166,7 @@ export interface CinematicPost {
 export interface PostFrame {
   time: number;
   transition: number;
+  waterDistance: number;
   velocity: number;
   tint: Color;
   /** State key colour for the shadows (palette grade). */
@@ -211,6 +229,7 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       tBloomB: { value: b1.texture },
       uTime: { value: 0 },
       uTransition: { value: 0 },
+      uWater: { value: 100 },
       uVelocity: { value: 0 },
       uBloom: { value: opts.mobile ? 0.8 : 1.0 },
       uWide: { value: 1 },
@@ -292,6 +311,7 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       // 4. Composite back to the screen.
       composite.uniforms.uTime.value = frame.time;
       composite.uniforms.uTransition.value = frame.transition;
+      composite.uniforms.uWater.value = frame.waterDistance;
       composite.uniforms.uVelocity.value = frame.velocity;
       composite.uniforms.uTint.value.copy(frame.tint);
       if (frame.shadowKey) composite.uniforms.uShadowKey.value.copy(frame.shadowKey);

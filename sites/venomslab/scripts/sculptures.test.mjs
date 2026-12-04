@@ -7,7 +7,7 @@ import {
   createSingularity,
   createTrefoil,
 } from '../src/scripts/world/sculptures.ts';
-import { createBotanicalOceanicLayers } from '../src/scripts/world/botanical-oceanic.ts';
+import { createBotanicalOceanicLayers, WATER_Y } from '../src/scripts/world/botanical-oceanic.ts';
 
 const finiteGeometry = (root, resources) => {
   root.traverse((obj) => {
@@ -48,8 +48,27 @@ for (const mobile of [false, true]) {
     st.layout({ mobile });
     st.update(1, -49, 900, 0.4);
     assert.equal(st.spine.visible, true);
+    const shell = st.spine.getObjectByName('glass-vertebrae');
+    const marrow = st.spine.getObjectByName('spinal-marrow');
+    for (const mesh of [shell, marrow, st.spine.getObjectByName('glass-discs')]) {
+      assert.ok(mesh.material.transparent && !mesh.material.depthWrite);
+      assert.equal(mesh.material.uniforms.uTime.value, 1);
+    }
+    assert.equal(marrow.geometry, shell.geometry);
+    assert.equal(marrow.count, shell.count);
+    for (let i = 0; i < shell.count; i++) {
+      const offset = i * 16;
+      const outer = shell.instanceMatrix.array.slice(offset, offset + 16);
+      const inner = marrow.instanceMatrix.array.slice(offset, offset + 16);
+      assert.deepEqual(inner.slice(12), outer.slice(12));
+      assert.ok(inner.slice(0, 12).every((v, j) => Math.abs(v - outer[j] * 0.82) < 1e-6));
+    }
     st.update(1, -68, 900, 0.4);
     assert.equal(st.tree.visible, true);
+    const bark = st.tree.getObjectByName('tree-and-anemones');
+    const { aLevel, position } = bark.geometry.attributes;
+    const bulbs = Array.from(aLevel.array.keys()).filter(i => aLevel.getX(i) === 4);
+    assert.ok(bulbs.length > 0 && bulbs.every(i => position.getY(i) < WATER_Y));
     assert.equal(st.spine.visible, false);
     st.update(1, -10, 900, 0);
     assert.equal(st.spine.visible || st.tree.visible, false);
@@ -65,5 +84,19 @@ for (const mobile of [false, true]) {
     assert.equal(layers.oceanicGroup.visible, false);
     layers.update(1, -85, 0.5, 0.5);
     assert.equal(layers.oceanicGroup.visible, true);
+    const particles = layers.oceanicGroup.getObjectByName('marine-particles');
+    assert.equal(new Set(particles.geometry.attributes.aKind.array).size, 4);
+    const u = particles.material.uniforms;
+    layers.update(3, WATER_Y + 1, 0.5, 0.5);
+    assert.equal(u.uDirection.value, -1);
+    layers.update(4, WATER_Y - 0.1, 0.5, 0.5);
+    layers.update(4.5, WATER_Y + 0.01, 0.5, 0.5, 844);
+    assert.equal(u.uDirection.value, 1);
+    assert.equal(u.uAge.value, 0.5);
+    assert.equal(u.uPixels.value, 844);
+    assert.ok(u.uNear.value > 0.99);
+    layers.update(8, WATER_Y - 5, 0.5, 0.5);
+    assert.equal(u.uNear.value, 0);
+    assert.equal(u.uAge.value, 0);
   });
 }

@@ -29,70 +29,66 @@ const FOG = /* glsl */ `
   float fogFactor() { float d = uFogDensity * vFogDepth; return 1.0 - exp(-d * d); }
 `;
 
-// ── State 06: botanical veins framing the L-03 knot ─────────────────────────
-const WATER_SURFACE_VERT = /* glsl */ `
+// Height and analytic slope share the same wave phases. Broad swells move
+// the mesh, finer capillary waves break up reflections without more vertices.
+const WAVES = /* glsl */ `
   uniform float uTime;
-  varying vec2 vUv;
-  varying vec3 vNormalDir;
-  varying vec3 vViewVec;
-  varying float vFogDepth;
-  float h(vec2 p) {
-    return sin(p.x * 0.75 + uTime * 1.1) * cos(p.y * 0.62 - uTime * 0.9) * 0.22
-      + sin((p.x + p.y) * 1.25 - uTime * 1.6) * 0.08
-      + sin(p.x * 2.7 - p.y * 1.9 + uTime * 2.3) * 0.03;
+  vec3 wave(vec2 p, vec2 k, float speed, float amplitude) {
+    float t = dot(p,k) + speed*uTime;
+    return amplitude * vec3(sin(t), k*cos(t));
   }
+  vec3 swell(vec2 p) {
+    return wave(p,vec2(0.73,0.28),1.04,0.115)
+         + wave(p,vec2(-0.54,1.18),-1.29,0.074)
+         + wave(p,vec2(1.63,-1.04),1.62,0.036);
+  }
+`;
+const WATER_SURFACE_VERT = /* glsl */ `
+  ${WAVES}
+  varying vec2 vPlane;
+  varying vec3 vEye;
+  varying float vFogDepth;
   void main() {
-    vUv = uv;
+    vPlane = position.xy;
     vec3 pos = position;
-    pos.z += h(pos.xy);
-    float e = 0.05;
-    vec3 n = normalize(vec3(-(h(pos.xy + vec2(e, 0.0)) - h(pos.xy - vec2(e, 0.0))) / (2.0 * e),
-                            -(h(pos.xy + vec2(0.0, e)) - h(pos.xy - vec2(0.0, e))) / (2.0 * e), 1.0));
-    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    vNormalDir = normalize(normalMatrix * n);
-    vViewVec = -mv.xyz;
+    pos.z += swell(vPlane).x;
+    vec4 mv = modelViewMatrix * vec4(pos,1.0);
+    vEye = -mv.xyz;
     vFogDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
   }
 `;
-
 const WATER_SURFACE_FRAG = /* glsl */ `
-  uniform float uTime;
-  varying vec2 vUv;
-  varying vec3 vNormalDir;
-  varying vec3 vViewVec;
+  ${WAVES}
   ${FOG}
-  float caustic(vec2 p, float t) {
-    vec2 q = p;
-    float c = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      q += vec2(sin(q.y * 1.7 + t * (0.6 + 0.1 * fi)), cos(q.x * 1.5 - t * (0.5 + 0.13 * fi))) * 0.42;
-      c += abs(sin(q.x * 2.1 + q.y * 1.3));
-    }
-    c /= 3.0;
-    return pow(1.0 - c, 4.0);
-  }
+  uniform mat3 normalMatrix;
+  varying vec2 vPlane;
+  varying vec3 vEye;
   void main() {
-    vec2 centered = (vUv - 0.5) * 2.0;
-    float radial = clamp(1.0 - dot(centered, centered), 0.0, 1.0);
-    if (radial < 0.01) discard;
-    float c = caustic(vUv * 14.0, uTime * 0.8);
-    float c2 = caustic(vUv * 22.0 + 3.1, -uTime * 0.65);
-    float caustics = clamp(c * 0.8 + c2 * 0.45, 0.0, 1.0);
-    vec3 N = normalize(vNormalDir) * (gl_FrontFacing ? 1.0 : -1.0);
-    vec3 V = normalize(vViewVec);
-    float fres = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.0);
-    // Snell's window: looking up, the sky through the surface reads as a bright disc.
-    float window = smoothstep(0.55, 0.05, length(centered)) * 0.35;
-    vec3 deepWater = vec3(0.027, 0.110, 0.082);
-    vec3 biolum = vec3(0.271, 0.839, 0.627);
-    vec3 electric = vec3(0.208, 0.851, 0.910);
-    vec3 uvRim = vec3(0.545, 0.361, 0.965);
-    vec3 col = deepWater * 0.8 + mix(biolum, electric, 0.6) * (caustics * 1.25 + window);
-    col += mix(electric, uvRim, 0.4) * fres * 0.45;
-    float alpha = radial * (0.32 + caustics * 0.55 + window + fres * 0.18) * (1.0 - 0.55 * fogFactor());
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+    vec3 w = swell(vPlane);
+    vec2 p = vPlane + 0.42*w.yz;
+    w += wave(p,vec2(3.2,4.9),-2.1,0.013) + wave(p,vec2(-7.1,3.1),2.7,0.008)
+       + wave(p,vec2(12.0,-9.2),3.2,0.003);
+    vec3 N = normalize(normalMatrix * vec3(-w.yz,1.0));
+    vec3 V = normalize(vEye);
+    float mu = clamp(abs(dot(N,V)),0.0,1.0);
+    float fres = 0.02 + 0.98*pow(1.0-mu,5.0);
+    // Water to air, n = 1.333. Soften the critical angle over rippled normals.
+    float tir = gl_FrontFacing ? 0.0 : 1.0-smoothstep(0.63,0.69,mu);
+    float reflection = mix(fres,1.0,tir);
+    vec3 R = reflect(-V,N);
+    float glint = pow(max(dot(R,normalize(vec3(-0.35,0.44,-0.83))),0.0),54.0);
+    float caustic = pow(1.0-smoothstep(0.0,0.15,abs(w.y+0.63*w.z)),3.0);
+    vec3 cyan = vec3(0.2078,0.851,0.9098);
+    vec3 violet = vec3(0.5451,0.3608,0.9647);
+    vec3 transmitted = vec3(0.0275,0.1098,0.0824) + cyan*(0.08+0.22*caustic);
+    vec3 reflected = mix(violet,cyan,0.5+0.48*R.y)*(0.25+0.35*caustic+0.23*R.y);
+    vec3 col = mix(transmitted,reflected,reflection) + cyan*glint*0.94;
+    float contact = 1.0-smoothstep(0.0,1.5,length(vEye));
+    col += cyan*contact*pow(1.0-mu,2.0)*0.62;
+    float fade = (1.0-smoothstep(15.0,24.0,length(vPlane)))*(1.0-fogFactor());
+    // The scene already drawn under the sheet supplies transmitted light.
+    gl_FragColor = vec4(col,fade*clamp(0.17+0.51*reflection+0.32*glint+0.2*contact,0.0,0.87));
   }
 `;
 
@@ -122,8 +118,11 @@ const LIGHT_SHAFT_FRAG = /* glsl */ `
     float s2 = sin(x * 13.0 - uTime * 0.8 + uSeed * 9.0);
     float striation = 0.45 + 0.35 * s * s + 0.2 * s2;
     float flicker = 0.75 + 0.25 * sin(uTime * 0.9 + uSeed * 12.0);
-    vec3 col = mix(vec3(0.271, 0.839, 0.627), vec3(0.208, 0.851, 0.910), vUv.y);
-    float a = horiz * vert * striation * flicker * uGain * (1.0 - fogFactor());
+    float depth = 1.0-vUv.y;
+    float lattice = pow(1.0-abs(sin(2.4*s+1.6*s2+vUv.y*7.0)), 6.0);
+    striation += lattice * 0.7 * vUv.y;
+    vec3 col = mix(vec3(0.5451,0.3608,0.9647), vec3(0.2078,0.851,0.9098), exp(-2.1*depth));
+    float a = horiz * vert * striation * flicker * uGain * 1.36 * (1.0 - fogFactor());
     gl_FragColor = vec4(col * a, 1.0);
   }
 `;
@@ -204,36 +203,87 @@ const TENDRIL_FRAG = /* glsl */ `
   }
 `;
 
+// One point batch for rising air, plankton, entrained bubbles and spray.
+// Point coordinates reconstruct a spherical normal for the lit meniscus.
 const BUBBLE_VERT = /* glsl */ `
 attribute vec3 aSeed;
-uniform float uTime;
-uniform float uHeight;
-varying float vAlpha;
-
+attribute float aKind;
+uniform float uTime, uPixels, uAge, uNear, uDirection;
+varying float vAlpha, vSnow, vSize;
+varying vec3 vTint;
 void main() {
   vec3 pos = position;
-  float cycle = fract(aSeed.x + uTime * (0.045 + aSeed.y * 0.04));
-  pos.y = -uHeight + cycle * uHeight;
-  pos.x += sin(uTime * (0.9 + aSeed.z) + aSeed.x * 12.0) * 0.24;
-  pos.z += cos(uTime * (0.7 + aSeed.y) + aSeed.z * 10.0) * 0.22;
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  float size = pow(aSeed.z,3.0);
+  float phase = aSeed.x*6.2832;
+  float t = uTime*(0.55+aSeed.y);
+  float diameter = 0.026+0.16*size;
+  vSnow = 0.0;
+  if (aKind < 1.5) {
+    vSnow = step(0.5,aKind);
+    float cycle = fract(aSeed.x + uTime*mix(0.032+size*0.056,0.009,vSnow));
+    pos.y = -17.0*mix(1.0-cycle,cycle,vSnow);
+    pos.x += 0.16*sin(t*1.8+phase)+0.12*cos(t+phase);
+    pos.z += 0.15*cos(t*1.2+phase);
+    diameter = mix(diameter,0.021+0.083*size,vSnow);
+    vAlpha = smoothstep(0.0,0.045,cycle)*(1.0-smoothstep(0.96,1.0,cycle));
+  } else {
+    float age = max(0.0,uAge-aSeed.y*0.16);
+    float life = age/(1.35+0.85*aSeed.z);
+    float burst = smoothstep(0.0,0.13,age)*(1.0-smoothstep(0.37,1.0,life));
+    float settle = 1.0-smoothstep(1.6,2.3,age);
+    float spread = (1.0-exp(-1.8*age))*settle;
+    pos.x += sin(phase)*spread*1.15 + 0.11*sin(t*3.0+phase);
+    pos.z += spread*(0.4+1.7*aSeed.y);
+    if (aKind < 2.5) {
+      pos.y += -uDirection*spread*(0.5+1.4*aSeed.y) + age*settle*(0.52+size*0.9);
+      diameter *= 1.42;
+      vAlpha = max(0.26*uNear*(1.0-smoothstep(0.0,0.3,age)*settle),burst)
+        * (1.0-smoothstep(-0.02,0.16,pos.y));
+    } else {
+      pos.y = age*(1.7+2.3*aSeed.z)-4.9*age*age;
+      diameter *= 0.45;
+      vAlpha = burst*smoothstep(-0.09,0.04,pos.y);
+    }
+  }
+  vec4 mv = modelViewMatrix * vec4(pos,1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp((10.0 + aSeed.z * 14.0) / max(1.0, -mv.z), 1.5, 5.5);
-  vAlpha = smoothstep(0.0, 0.14, cycle) * smoothstep(1.0, 0.82, cycle) * (0.35 + aSeed.y * 0.45);
+  vSize = clamp(diameter*uPixels*projectionMatrix[1][1]/max(0.2,-2.0*mv.z),2.0,92.0);
+  gl_PointSize = vSize;
+  vAlpha *= smoothstep(0.35,1.6,-mv.z)*(1.0-smoothstep(10.0,24.0,-mv.z));
+  vec3 cyan = vec3(0.2078,0.851,0.9098);
+  vec3 uv = vec3(0.5451,0.3608,0.9647);
+  vec3 orchid = vec3(0.8353,0.2941,0.9216);
+  vec3 coral = vec3(1.0,0.3294,0.4392);
+  vTint = mix(cyan,uv,0.54*smoothstep(0.0,12.0,-pos.y));
+  if (aSeed.y > 0.54) vTint = mix(uv,orchid,smoothstep(0.54,0.89,aSeed.y));
+  if (aSeed.y > 0.94) vTint = coral;
+  if (vAlpha < 0.002) gl_Position = vec4(2.0,2.0,2.0,1.0);
 }
 `;
 
 const BUBBLE_FRAG = /* glsl */ `
-precision highp float;
-varying float vAlpha;
-
+varying float vAlpha, vSnow, vSize;
+varying vec3 vTint;
 void main() {
-  vec2 p = gl_PointCoord - 0.5;
-  float r = length(p);
-  if (r > 0.5) discard;
-  float ring = smoothstep(0.5, 0.28, r) * (0.45 + 0.55 * smoothstep(0.18, 0.42, r));
-  vec3 col = mix(vec3(0.271, 0.839, 0.627), vec3(0.208, 0.851, 0.910), 0.6);
-  gl_FragColor = vec4(col, ring * vAlpha);
+  vec2 p = gl_PointCoord*2.0-1.0;
+  float r2 = dot(p,p);
+  if (r2 > 1.0) discard;
+  float aa = min(0.48,2.0/vSize);
+  float mask = 1.0-smoothstep(1.0-aa,1.0,r2);
+  if (vSnow > 0.5) {
+    float mote = exp(-5.0*r2)+0.23*exp(-1.8*r2);
+    gl_FragColor = vec4(vTint,mask*mote*vAlpha*0.87);
+    return;
+  }
+  vec3 N = vec3(p,sqrt(max(0.0,1.0-r2)));
+  float rim = pow(1.0-N.z,2.4) + 0.54*exp(-42.0*(N.z-0.38)*(N.z-0.38));
+  vec3 ray = refract(vec3(0.0,0.0,-1.0),N,1.333);
+  float arc = smoothstep(0.19,0.33,ray.y)*(1.0-smoothstep(0.34,0.48,ray.y));
+  float spec = pow(max(0.0,dot(N,normalize(vec3(-0.38,-0.52,0.77)))),94.0);
+  vec3 ivory = vec3(0.898,0.882,0.839);
+  vec3 col = vTint*(0.065+rim*1.32+0.36*arc)+ivory*(spec+0.22*rim);
+  col = mix(vTint*0.53,col,smoothstep(2.0,8.0,vSize));
+  gl_FragColor = vec4(col,mask*vAlpha);
 }
 `;
 
@@ -241,7 +291,7 @@ export interface BotanicalOceanicController {
   oceanicGroup: Group;
   /** Anchor the layers to the hero sculptures for the current viewport. */
   layout: (opts: { knotX: number; organismX: number; mobile: boolean }) => void;
-  update: (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => void;
+  update: (elapsed: number, cameraY: number, ptrX: number, ptrY: number, pixels?: number) => void;
 }
 
 export const KNOT_Y = -68;
@@ -264,7 +314,7 @@ export function createBotanicalOceanicLayers(options: {
   oceanicGroup.position.set(1.5, WATER_Y, -1.2);
   oceanicGroup.visible = false;
 
-  const waterGeo = new PlaneGeometry(48, 48, isMobile ? 28 : 56, isMobile ? 28 : 56);
+  const waterGeo = new PlaneGeometry(48, 48, isMobile ? 64 : 104, isMobile ? 64 : 104);
   const waterMat = new ShaderMaterial({
     vertexShader: WATER_SURFACE_VERT,
     fragmentShader: WATER_SURFACE_FRAG,
@@ -322,37 +372,35 @@ export function createBotanicalOceanicLayers(options: {
     disposables.push(mat);
   }
 
-  // Ascending bubbles & marine particles
-  const bubbleCount = isMobile ? 90 : 210;
-  const bubbleHeight = 17;
-  const bPos = new Float32Array(bubbleCount * 3);
-  const bSeed = new Float32Array(bubbleCount * 3);
-  for (let i = 0; i < bubbleCount; i += 1) {
-    const ang = rand() * Math.PI * 2;
-    const rad = 1.6 + rand() * (isMobile ? 3.2 : 5.4);
-    bPos[i * 3] = Math.cos(ang) * rad;
-    bPos[i * 3 + 1] = -rand() * bubbleHeight;
-    bPos[i * 3 + 2] = Math.sin(ang) * rad - 1.4;
-    bSeed[i * 3] = rand();
-    bSeed[i * 3 + 1] = rand();
-    bSeed[i * 3 + 2] = rand();
+  // Keep the particle distribution independent of the jellyfish animation.
+  const particleRand = rng(9176);
+  const counts = isMobile ? [145, 540, 150, 35] : [320, 1350, 330, 72];
+  const positions: number[] = [], seeds: number[] = [], kinds: number[] = [];
+  for (const [kind, count] of counts.entries()) {
+    for (let i = 0; i < count; i++) {
+      const surface = kind >= 2;
+      positions.push((particleRand()-0.5)*(surface ? 8 : 18),
+        surface ? -0.1-particleRand()*1.8 : 0, surface ? 1+particleRand()*5.8 : -7+particleRand()*13);
+      seeds.push(particleRand(),particleRand(),particleRand());
+      kinds.push(kind);
+    }
   }
   const bubbleGeo = new BufferGeometry();
-  bubbleGeo.setAttribute('position', new Float32BufferAttribute(bPos, 3));
-  bubbleGeo.setAttribute('aSeed', new Float32BufferAttribute(bSeed, 3));
+  bubbleGeo.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  bubbleGeo.setAttribute('aSeed', new Float32BufferAttribute(seeds, 3));
+  bubbleGeo.setAttribute('aKind', new Float32BufferAttribute(kinds, 1));
   const bubbleMat = new ShaderMaterial({
-    vertexShader: BUBBLE_VERT,
-    fragmentShader: BUBBLE_FRAG,
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
+    vertexShader: BUBBLE_VERT, fragmentShader: BUBBLE_FRAG,
+    transparent: true, depthWrite: false, blending: AdditiveBlending,
     uniforms: {
-      uTime: { value: 0 },
-      uHeight: { value: bubbleHeight },
+      uTime: { value: 0 }, uPixels: { value: 900 }, uAge: { value: 0 },
+      uNear: { value: 0 }, uDirection: { value: 1 },
     },
   });
   const bubblePoints = new Points(bubbleGeo, bubbleMat);
+  bubblePoints.name = 'marine-particles';
   bubblePoints.frustumCulled = false;
+  bubblePoints.renderOrder = 1;
   oceanicGroup.add(bubblePoints);
   disposables.push(bubbleGeo, bubbleMat);
 
@@ -428,14 +476,30 @@ export function createBotanicalOceanicLayers(options: {
     void knotX;
     void mobile;
     oceanicGroup.position.x = organismX;
+    bubblePoints.position.x = -organismX;
   };
 
-  const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => {
+  // A small dead band prevents camera bob at the interface from continually
+  // restarting the burst. Re-arm on either side, including on reverse scroll.
+  let side = 0;
+  let crossedAt = -Infinity;
+  const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number, pixels = 900) => {
+    const distance = cameraY - WATER_Y;
+    const next = Math.abs(distance) > 0.035 ? Math.sign(distance) : side;
+    if (side && next !== side) {
+      crossedAt = elapsed;
+      bubbleMat.uniforms.uDirection.value = side;
+    }
+    side = next;
     const oceanVisible = cameraY < -64 && cameraY > -98;
     oceanicGroup.visible = oceanVisible;
     if (oceanVisible) {
       waterMat.uniforms.uTime.value = elapsed;
       bubbleMat.uniforms.uTime.value = elapsed;
+      bubbleMat.uniforms.uPixels.value = pixels;
+      const age = elapsed - crossedAt;
+      bubbleMat.uniforms.uAge.value = age < 2.5 ? age : 0;
+      bubbleMat.uniforms.uNear.value = 1 - MathUtils.smoothstep(Math.abs(distance), 0, 1.6);
       for (const sm of shaftMats) {
         sm.uniforms.uTime.value = elapsed;
       }
