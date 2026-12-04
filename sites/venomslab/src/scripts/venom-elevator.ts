@@ -55,6 +55,7 @@ import {
   type BotanicalOceanicController,
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
+import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
 import {
   createArtificialCell,
@@ -838,6 +839,15 @@ function initVenomElevator(): void {
   let organism: ReturnType<typeof createLiquidOrganism> | null = null;
   let singularity: ReturnType<typeof createSingularity> | null = null;
   let evolution: EvolutionStream | null = null;
+  let post: CinematicPost | null = null;
+  // Adaptive quality: steps down (bloom → pixel ratio → bypass) only when frames run long.
+  let prCap = 2;
+  let perfEma = 16;
+  let perfSlowFor = 0;
+  let perfStep = 0;
+  const transitionTint = new Color();
+  // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
+  const FLOOR_TINTS = [0x008f65, 0x45d6a0, 0x45d6a0, 0x652b35, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
   let zoneSpine: Group | null = null;
   let zoneCell: Group | null = null;
   let zoneKnot: Group | null = null;
@@ -883,6 +893,8 @@ function initVenomElevator(): void {
 
       scene = new Scene();
       scene.fog = new FogExp2(0x090e0c, 0.028);
+      post = createCinematicPost(renderer, { mobile: isMobile });
+      disposables.push({ dispose: () => post?.dispose() });
 
       camera = new PerspectiveCamera(44, Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight), 0.1, 65);
       camera.position.set(0, 0, 6.2);
@@ -1354,7 +1366,7 @@ function initVenomElevator(): void {
         const w = Math.max(1, window.innerWidth);
         const h = Math.max(1, window.innerHeight);
         const mobileViewport = w < 768;
-        const pr = Math.min(window.devicePixelRatio || 1, mobileViewport ? 1.5 : 2);
+        const pr = Math.min(window.devicePixelRatio || 1, mobileViewport ? 1.5 : 2, prCap);
         renderer.setPixelRatio(pr);
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
@@ -1391,6 +1403,7 @@ function initVenomElevator(): void {
           organismX: organismCenterX,
           mobile: mobileViewport,
         });
+        post?.resize();
       };
 
       resizeStage();
@@ -2130,6 +2143,25 @@ function initVenomElevator(): void {
     const morphDt = Math.min(0.2, Math.max(0.001, deltaMs * 0.001));
     elapsed += dt;
 
+    // Adaptive quality (skipped under automation so QA captures stay deterministic).
+    if (renderer && !navigator.webdriver && deltaMs > 0 && deltaMs < 250) {
+      perfEma += (deltaMs - perfEma) * 0.05;
+      perfSlowFor = perfEma > 24 ? perfSlowFor + dt : Math.max(0, perfSlowFor - dt * 0.5);
+      if (perfSlowFor > 2 && perfStep < 3) {
+        perfStep += 1;
+        perfSlowFor = 0;
+        perfEma = 16;
+        if (perfStep === 1) post?.setQuality(1);
+        if (perfStep >= 2) {
+          prCap = perfStep === 2 ? 1.25 : 1;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, prCap));
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+          post?.resize();
+        }
+        if (perfStep === 3) post?.setQuality(2);
+      }
+    }
+
     const dy = window.scrollY - lastScrollY;
     lastScrollY = window.scrollY;
     const targetVel = MathUtils.clamp(dy / Math.max(dt * 1200, 1), -2.2, 2.2);
@@ -2327,7 +2359,22 @@ function initVenomElevator(): void {
         botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY);
       }
 
-      renderer.render(scene, camera);
+      if (post) {
+        // Membrane crossing: peaks midway between two biological states while moving.
+        const fl = Math.floor(MathUtils.clamp(smoothMorph, 0, 5));
+        const fr = MathUtils.clamp(smoothMorph, 0, 5) - fl;
+        const moving = Math.min(1, Math.abs(smoothVelocity) / 1.1);
+        const crossing = Math.pow(Math.sin(fr * Math.PI), 2) * (0.35 + 0.65 * moving);
+        transitionTint.copy(FLOOR_TINTS[fl]).lerp(FLOOR_TINTS[Math.min(5, fl + 1)], fr);
+        post.render(scene, camera, {
+          time: elapsed,
+          transition: crossing,
+          velocity: smoothVelocity,
+          tint: transitionTint,
+        });
+      } else {
+        renderer.render(scene, camera);
+      }
     }
   };
 
