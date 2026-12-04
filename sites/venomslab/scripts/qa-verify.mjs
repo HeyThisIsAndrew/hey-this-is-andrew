@@ -285,15 +285,24 @@ const results = {
 
 console.error('Static audit', results.htmlAudit);
 const server = spawn(
-  'pnpm',
-  ['--filter', 'venomslab', 'exec', 'astro', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--ignore-lock'],
-  { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'inherit'] }
+  process.execPath,
+  [path.join(SITE_DIR, 'node_modules/astro/bin/astro.mjs'), 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--ignore-lock'],
+  { cwd: SITE_DIR, stdio: ['ignore', 'ignore', 'inherit'] }
 );
 
 let browser;
 try {
   await waitForServer(`${BASE_URL}/`);
-  browser = await chromium.launch({ headless: true });
+  const executablePath = process.env.VENOM_CHROMIUM || (fs.existsSync('/opt/pw-browsers/chromium') && fs.statSync('/opt/pw-browsers/chromium').isFile() ? '/opt/pw-browsers/chromium' : undefined);
+  browser = await chromium.launch({
+    headless: true, executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  if (process.env.VENOM_QA_SCENES === '1') {
+    const { captureScenes } = await import('./qa-scenes.mjs');
+    const errors = await captureScenes(browser, BASE_URL, SHOT_DIR);
+    console.error('Scene errors', errors);
+    results.failures.push(...errors);
+  }
 
   // 1. Mobile homepage transfer size (< 2 MB target)
   {
