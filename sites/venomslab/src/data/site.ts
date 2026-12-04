@@ -11,9 +11,9 @@ export const url = (path: string) => {
 };
 
 export const SITE = {
-  name: 'VENOMSLAB',
+  name: 'The Venom Lab',
   tagline: 'An ongoing study of the impossible.',
-  description: 'VENOMSLAB — Independent experimental archive and visual laboratory of VENOM (@venomesssa). Showcase preview.',
+  description: 'The Venom Lab — Independent experimental archive and visual laboratory of VENOM (@venomesssa). Showcase preview.',
 };
 
 export const OS_NAV_TABS = [
