@@ -23,6 +23,7 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   PointLight,
+  Object3D,
   Points,
   PointsMaterial,
   Quaternion,
@@ -850,6 +851,8 @@ function initVenomElevator(): void {
   // Interactive 3D World Showcase Artwork Glass Planes & Spark Trail Pool
   const artworkPlanes: ArtworkPlaneBundle[] = [];
   const artworkMeshes: Mesh[] = [];
+  // Hero sculptures that can be selected for an eased camera focus (root → local pick radius).
+  const FOCUS_RADIUS = new Map<Object3D, number>();
   const raycaster = new Raycaster();
   const pointerNdc = new Vector2(0, 0);
   const SPARK_COUNT = 36;
@@ -876,7 +879,7 @@ function initVenomElevator(): void {
       renderer.toneMappingExposure = 1.24;
       renderer.setClearColor(0x090e0c, 1);
 
-      scene = new Scene(); (window as any).__vScene = scene;
+      scene = new Scene();
       scene.fog = new FogExp2(0x090e0c, 0.028);
 
       camera = new PerspectiveCamera(44, Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight), 0.1, 65);
@@ -1092,14 +1095,17 @@ function initVenomElevator(): void {
       {
         cellSculpture = createArtificialCell(isMobile, disposables);
         zoneCell = cellSculpture.root;
+        FOCUS_RADIUS.set(cellSculpture.root, 1.25);
         scene.add(zoneCell);
 
         trefoil = createTrefoil(isMobile, disposables);
         zoneKnot = trefoil.root;
+        FOCUS_RADIUS.set(trefoil.root, 1.6);
         scene.add(zoneKnot);
 
         organism = createLiquidOrganism(isMobile, disposables);
         zoneOrganism = organism.root;
+        FOCUS_RADIUS.set(organism.root, 1.3);
         scene.add(zoneOrganism);
       }
 
@@ -1295,6 +1301,7 @@ function initVenomElevator(): void {
         singularity = createSingularity(isMobile, disposables);
         singularity.root.position.set(HERO.singularity.x, HERO.singularity.y, cz);
         zoneSublevel.add(singularity.root);
+        FOCUS_RADIUS.set(singularity.root, 1.2);
 
         // Rippling wet reflective floor (y = -111.2)
         const poolGeo = new PlaneGeometry(36, 26, 1, 1);
@@ -1517,6 +1524,111 @@ function initVenomElevator(): void {
   let dnaTransitionTl: gsap.core.Timeline | null = null;
   const dnaCamFly = { mix: 0, x: 0, y: -29, z: 4, lookX: 0, lookY: -29, lookZ: -2 };
   const dnaTargetVec = new Vector3();
+
+  // ── Object focus camera: eased dolly in/out when a sculpture or artwork is selected ──
+  const focusCam = { mix: 0, x: 0, y: 0, z: 0, lookX: 0, lookY: 0, lookZ: 0 };
+  let focusTween: gsap.core.Tween | null = null;
+  let focusedRoot: Object3D | null = null;
+  let focusScrollY = 0;
+  let focusNavigating = false;
+  const focusCenter = new Vector3();
+  const focusDir = new Vector3();
+  const focusScale = new Vector3();
+
+  const focusIn = (center: Vector3, distance: number, onArrive?: () => void, duration = 1.15) => {
+    if (!camera) return;
+    focusDir.copy(camera.position).sub(center);
+    focusDir.y *= 0.35;
+    if (focusDir.lengthSq() < 1e-4) focusDir.set(0, 0, 1);
+    focusDir.normalize();
+    // Freeze the start pose at the current camera so the blend begins exactly where we are.
+    // On wide screens keep the subject in the right-hand third (the copy column stays clear):
+    // slide camera + target together along X so the object lands at ~NDC x = 0.36.
+    const wide = camera.aspect > 1.2;
+    const slide = wide ? 0.36 * Math.tan(MathUtils.degToRad(camera.fov * 0.5)) * camera.aspect * distance : 0;
+    focusCam.x = center.x + focusDir.x * distance - slide;
+    focusCam.y = center.y + focusDir.y * distance;
+    focusCam.z = center.z + focusDir.z * distance;
+    focusCam.lookX = center.x - slide;
+    focusCam.lookY = center.y;
+    focusCam.lookZ = center.z;
+    focusScrollY = window.scrollY;
+    focusTween?.kill();
+    focusTween = gsap.to(focusCam, {
+      mix: 1,
+      duration,
+      ease: 'power3.inOut',
+      onComplete: onArrive,
+    });
+  };
+
+  const focusOut = (duration = 0.95) => {
+    focusedRoot = null;
+    if (focusCam.mix <= 0.001 && !focusTween) return;
+    focusTween?.kill();
+    focusTween = gsap.to(focusCam, {
+      mix: 0,
+      duration,
+      ease: 'power2.inOut',
+      onComplete: () => { focusTween = null; },
+    });
+  };
+
+  const pickSculpture = (ndc: Vector2): Object3D | null => {
+    if (!camera) return null;
+    raycaster.setFromCamera(ndc, camera);
+    let best: Object3D | null = null;
+    let bestDist = Infinity;
+    for (const [root, radius] of FOCUS_RADIUS) {
+      let shown = true;
+      for (let o: Object3D | null = root; o; o = o.parent) {
+        if (!o.visible) { shown = false; break; }
+      }
+      if (!shown) continue;
+      root.getWorldPosition(focusCenter);
+      root.getWorldScale(focusScale);
+      const r = radius * focusScale.x;
+      if (raycaster.ray.distanceSqToPoint(focusCenter) > r * r) continue;
+      const d = camera.position.distanceTo(focusCenter);
+      if (d < bestDist) { bestDist = d; best = root; }
+    }
+    return best;
+  };
+
+  const focusSculpture = (root: Object3D) => {
+    root.getWorldPosition(focusCenter);
+    root.getWorldScale(focusScale);
+    const r = (FOCUS_RADIUS.get(root) ?? 1.2) * focusScale.x;
+    focusedRoot = root;
+    focusIn(focusCenter.clone(), r * (camera && camera.aspect < 0.85 ? 4.6 : 3.6));
+  };
+
+  const focusArtworkThenNavigate = (mesh: Mesh, href: string) => {
+    if (motionQuery.matches || focusNavigating) {
+      window.location.href = href;
+      return;
+    }
+    focusNavigating = true;
+    mesh.getWorldPosition(focusCenter);
+    const h = Math.max(mesh.scale.x, mesh.scale.y);
+    focusedRoot = mesh;
+    focusIn(focusCenter.clone(), 1.15 + h * 0.9, () => {
+      window.location.href = href;
+    }, 0.9);
+  };
+
+  scope.on(window, 'pageshow', () => {
+    // Returning via back/forward cache: ease back out to the scroll-driven camera.
+    focusNavigating = false;
+    if (focusCam.mix > 0.001) focusOut(0.7);
+  });
+  scope.on(window, 'keydown', (e) => {
+    if (e.key === 'Escape' && focusedRoot && !focusNavigating) focusOut();
+  });
+  scope.cleanup(() => {
+    focusTween?.kill();
+    focusTween = null;
+  });
 
   const syncDnaTelemetryUi = (force = false) => {
     if (!dnaNavRig || !dnaPanel) return;
@@ -1766,7 +1878,10 @@ function initVenomElevator(): void {
       }
     }
 
-    document.body.style.cursor = (hoveredMesh || hitModIdx >= 0) && !overInteractiveDom ? 'pointer' : '';
+    const hoverSculpture = !hoveredMesh && hitModIdx < 0 && !overInteractiveDom ? pickSculpture(pointerNdc) : null;
+    document.body.style.cursor = (hoveredMesh || hitModIdx >= 0 || hoverSculpture) && !overInteractiveDom
+      ? (hoverSculpture && hoverSculpture === focusedRoot ? 'zoom-out' : hoverSculpture ? 'zoom-in' : 'pointer')
+      : '';
   };
 
   scope.on(window, 'pointermove', onPointerMove, { passive: true });
@@ -1828,12 +1943,23 @@ function initVenomElevator(): void {
         return;
       }
     }
-    if (!artworkMeshes.length) return;
-    raycaster.setFromCamera(pointerNdc, camera);
-    const hits = raycaster.intersectObjects(artworkMeshes, false);
-    const href = hits[0]?.object?.userData?.href as string | undefined;
-    if (href) {
-      window.location.href = href;
+    if (focusNavigating) return;
+    if (artworkMeshes.length) {
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(artworkMeshes, false);
+      const hitMesh = hits[0]?.object as Mesh | undefined;
+      const href = hitMesh?.userData?.href as string | undefined;
+      if (hitMesh && href) {
+        focusArtworkThenNavigate(hitMesh, href);
+        return;
+      }
+    }
+    const picked = pickSculpture(pointerNdc);
+    if (picked && picked !== focusedRoot && !motionQuery.matches) {
+      focusSculpture(picked);
+    } else if (focusedRoot) {
+      // Second click (on the object or empty space) eases back out.
+      focusOut();
     }
   });
 
@@ -2031,22 +2157,37 @@ function initVenomElevator(): void {
       const camPosY = kf.camY + l00PortraitOffset - (smoothPtrY - 0.5) * 0.65 * smoothInteract;
       const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph);
       const flyMix = dnaCamFly.mix;
+      let px = camPosX;
+      let py = camPosY;
+      let pz = camPosZ;
+      let lx = kf.lookX * xScale;
+      let ly = kf.lookY + l00PortraitOffset;
+      let lz = kf.lookZ;
       if (flyMix > 0.001) {
-        camera.position.set(
-          MathUtils.lerp(camPosX, dnaCamFly.x, flyMix),
-          MathUtils.lerp(camPosY, dnaCamFly.y, flyMix),
-          MathUtils.lerp(camPosZ, dnaCamFly.z, flyMix),
-        );
-        camera.lookAt(
-          MathUtils.lerp(kf.lookX * xScale, dnaCamFly.lookX, flyMix),
-          MathUtils.lerp(kf.lookY + l00PortraitOffset, dnaCamFly.lookY, flyMix),
-          MathUtils.lerp(kf.lookZ, dnaCamFly.lookZ, flyMix),
-        );
-      } else {
-        camera.position.set(camPosX, camPosY, camPosZ);
-        camera.lookAt(kf.lookX * xScale, kf.lookY + l00PortraitOffset, kf.lookZ);
+        px = MathUtils.lerp(px, dnaCamFly.x, flyMix);
+        py = MathUtils.lerp(py, dnaCamFly.y, flyMix);
+        pz = MathUtils.lerp(pz, dnaCamFly.z, flyMix);
+        lx = MathUtils.lerp(lx, dnaCamFly.lookX, flyMix);
+        ly = MathUtils.lerp(ly, dnaCamFly.lookY, flyMix);
+        lz = MathUtils.lerp(lz, dnaCamFly.lookZ, flyMix);
       }
-      camera.rotation.z += -(smoothPtrX - 0.5) * 0.045 * smoothInteract * (1 - flyMix);
+      // Selected-object focus: ease-in/ease-out dolly layered over the scroll camera.
+      if (focusedRoot && !focusNavigating && Math.abs(window.scrollY - focusScrollY) > 60) focusOut();
+      const focusMix = focusCam.mix;
+      if (focusMix > 0.001) {
+        // Keep a little pointer parallax alive while focused so the shot still breathes.
+        const breatheX = (smoothPtrX - 0.5) * 0.25 * smoothInteract;
+        const breatheY = -(smoothPtrY - 0.5) * 0.18 * smoothInteract;
+        px = MathUtils.lerp(px, focusCam.x + breatheX, focusMix);
+        py = MathUtils.lerp(py, focusCam.y + breatheY, focusMix);
+        pz = MathUtils.lerp(pz, focusCam.z, focusMix);
+        lx = MathUtils.lerp(lx, focusCam.lookX, focusMix);
+        ly = MathUtils.lerp(ly, focusCam.lookY, focusMix);
+        lz = MathUtils.lerp(lz, focusCam.lookZ, focusMix);
+      }
+      camera.position.set(px, py, pz);
+      camera.lookAt(lx, ly, lz);
+      camera.rotation.z += -(smoothPtrX - 0.5) * 0.045 * smoothInteract * (1 - Math.max(flyMix, focusMix));
 
       if (stage) {
         stage.dataset.cameraY = camPosY.toFixed(2);

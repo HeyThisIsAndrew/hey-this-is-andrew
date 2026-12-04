@@ -14,7 +14,7 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { taperedTube } from './sculptures';
+import { taperedTube } from './sculptures.ts';
 
 const FOG_DENSITY = 0.028;
 
@@ -50,7 +50,6 @@ const VEIN_FRAG = /* glsl */ `
   varying vec3 vN, vEye;
   varying vec2 vUv;
   ${FOG}
-  float strip(float x, float w) { return exp(-x * x / (w * w)); }
   void main() {
     vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(vEye);
@@ -60,7 +59,8 @@ const VEIN_FRAG = /* glsl */ `
     vec3 col = vec3(0.012, 0.045, 0.034);
     col += vec3(0.0, 0.5608, 0.3961) * fres * 0.55;
     col += vec3(0.2706, 0.8392, 0.6275) * pow(1.0 - nv, 5.0) * 0.6;
-    col += vec3(0.9, 0.97, 0.9) * strip(dot(R, normalize(vec3(0.6, 0.7, 0.3))) - 0.93, 0.06) * 0.45;
+    float sd = 1.0 - dot(R, normalize(vec3(0.6, 0.7, 0.3)));
+    col += vec3(0.9, 0.97, 0.9) * exp(-sd * sd / 0.004) * 0.45;
     // Sap pulse travelling root → tip.
     float pulse = pow(0.5 + 0.5 * sin(vUv.x * 9.0 - uTime * 0.9 + uSeed * 6.2831), 18.0);
     col += vec3(0.2706, 0.8392, 0.6275) * pulse * 0.9;
@@ -341,7 +341,7 @@ export function createBotanicalOceanicLayers(options: {
       const x = r * Math.cos(theta);
       // Veins that wrap in front are pulled back so they never pass between camera and knot.
       const sinT = Math.sin(theta);
-      const z = sinT > 0 ? -r * sinT * 0.95 - 0.6 : -r * sinT * 0.45 - 0.6;
+      const z = sinT > 0 ? -r * sinT * 0.95 - 0.6 : -r * sinT * 0.8 - 0.3;
       pts.push(new Vector3(mirror ? -x : x, top - t * fall + 0.35 * Math.sin(t * 7 + index), z));
     }
     const geo = taperedTube(pts, segs, radial, 0.034 + rand() * 0.018, 0.0025);

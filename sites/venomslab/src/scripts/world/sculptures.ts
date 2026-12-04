@@ -8,6 +8,7 @@ import {
   Group,
   InstancedMesh,
   MathUtils,
+  Matrix3,
   Matrix4,
   Mesh,
   Points,
@@ -109,6 +110,8 @@ const GLSL_SNOISE = /* glsl */ `
 
 const GLSL_STRIP = /* glsl */ `
   float strip(float x, float w) { return exp(-x * x / (w * w)); }
+  // Softbox highlight: peaks when the reflection points straight at the light.
+  float spot(vec3 R, vec3 L, float w) { float d = 1.0 - clamp(dot(R, normalize(L)), -1.0, 1.0); return exp(-d * d / (w * w)); }
 `;
 
 // Cheap animated caustic network (two warped sine lattices).
@@ -302,8 +305,8 @@ const MEMBRANE_FRAG = /* glsl */ `
     col += cyan * pore * 0.05 * (0.4 + fres);
     col += pearl * pow(1.0 - nv, 7.0) * 0.55;
     vec3 R = reflect(-V, N);
-    col += pearl * strip(dot(R, normalize(vec3(0.52, 0.78, 0.35))) - 0.94, 0.045) * 0.75;
-    col += cyan * strip(dot(R, normalize(vec3(-0.7, 0.2, 0.5))) - 0.9, 0.07) * 0.22;
+    col += pearl * spot(R, vec3(0.52, 0.78, 0.35), 0.018) * 0.6 * (gl_FrontFacing ? 1.0 : 0.0);
+    col += cyan * spot(R, vec3(-0.7, 0.2, 0.5), 0.05) * 0.18;
     col *= gl_FrontFacing ? 1.0 : 0.38;
     gl_FragColor = vec4(col * (1.0 - fogFactor()), 1.0);
   }
@@ -608,8 +611,8 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
     band: [0.3, 0.1, 0.13],
     hot: [0.95, 0.93, 0.9],
     warm: PALETTE.gold,
-    rim: [0.52, 0.16, 0.22],
-    rimPower: 1.9,
+    rim: [0.42, 0.12, 0.17],
+    rimPower: 2.1,
     localScale: 0.55,
     pulse: 1.1,
     pulseFreq: 2,
@@ -664,43 +667,42 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
 // L-04 · LIQUID ORGANISM — GPU-displaced black-emerald ferrofluid.
 // ════════════════════════════════════════════════════════════════════════
 
-const FERRO_VERT = /* glsl */ `
-  uniform float uTime;
-  uniform vec2 uPush;
-  varying vec3 vN, vEye, vWorldN, vWorld;
-  varying float vRidge, vFogDepth;
-  ${GLSL_SNOISE}
+// Shared liquid height field: evaluated per-vertex for the silhouette and per-fragment
+// for the shading normal, so razor-sharp softbox highlights never reveal the tessellation.
+const FERRO_FIELD = /* glsl */ `
   float field(vec3 d, out float ridge) {
     float t = uTime;
-    float n1 = snoise(d * 1.25 + vec3(0.0, t * 0.27, t * 0.19));
-    float r = 1.0 - abs(snoise(d * 2.6 + vec3(t * 0.38, -t * 0.24, 0.0) + n1 * 0.45));
+    float n1 = snoise(d * 0.95 + vec3(0.0, t * 0.22, t * 0.15));
+    float rn = snoise(d * 1.7 + vec3(t * 0.26, -t * 0.18, 0.0) + n1 * 0.35);
+    // Soft |x|: keeps the crest rounded so vertex normals stay continuous.
+    float r = (1.0 - sqrt(rn * rn + 0.012)) / 0.8905;
     r = r * r * r;
     ridge = r;
-    float spikes = pow(max(snoise(d * 4.4 - vec3(0.0, t * 0.5, 0.0)), 0.0), 2.0);
-    return 0.12 * n1 + 0.09 * r + 0.06 * spikes + dot(d.xy, uPush);
+    float sn = snoise(d * 2.2 - vec3(0.0, t * 0.3, 0.0));
+    float spikes = pow(0.5 * (sn + sqrt(sn * sn + 0.02)), 3.0);
+    return 0.13 * n1 + 0.07 * r + 0.035 * spikes + dot(d.xy, uPush);
   }
   vec3 displaced(vec3 d, float radius, out float ridge) {
     return d * radius * (1.0 + field(d, ridge));
   }
+`;
+
+const FERRO_VERT = /* glsl */ `
+  uniform float uTime;
+  uniform vec2 uPush;
+  varying vec3 vEye, vWorld, vDir;
+  varying float vFogDepth;
+  ${GLSL_SNOISE}
+  ${FERRO_FIELD}
   void main() {
     float radius = length(position);
     vec3 d = normalize(position);
-    vec3 helper = abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-    vec3 t1 = normalize(cross(d, helper));
-    vec3 t2 = cross(d, t1);
-    float ridge, r1, r2;
-    const float e = 0.012;
+    float ridge;
     vec3 p0 = displaced(d, radius, ridge);
-    vec3 p1 = displaced(normalize(d + t1 * e), radius, r1);
-    vec3 p2 = displaced(normalize(d + t2 * e), radius, r2);
-    vec3 n = normalize(cross(p1 - p0, p2 - p0));
-    if (dot(n, d) < 0.0) n = -n;
-    vRidge = ridge;
+    vDir = d;
     vec4 world = modelMatrix * vec4(p0, 1.0);
     vWorld = world.xyz;
-    vWorldN = normalize(mat3(modelMatrix) * n);
     vec4 mv = viewMatrix * world;
-    vN = normalMatrix * n;
     vEye = -mv.xyz;
     vFogDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -708,14 +710,33 @@ const FERRO_VERT = /* glsl */ `
 `;
 
 const FERRO_FRAG = /* glsl */ `
-  varying vec3 vN, vEye, vWorldN, vWorld;
-  varying float vRidge;
+  varying vec3 vEye, vWorld, vDir;
   uniform float uTime;
+  uniform vec2 uPush;
+  uniform mat3 uModelRot;
+  ${GLSL_SNOISE}
+  ${FERRO_FIELD}
   ${GLSL_FOG}
   ${GLSL_STRIP}
   ${GLSL_CAUSTIC}
+  vec3 surf(vec3 d, out float ridge) {
+    return d * (1.0 + field(d, ridge));
+  }
   void main() {
-    vec3 N = normalize(vN);
+    // Per-fragment analytic-ish normal from the shared field (finite differences on the sphere).
+    vec3 d = normalize(vDir);
+    vec3 helper = abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 t1 = normalize(cross(d, helper));
+    vec3 t2 = cross(d, t1);
+    const float e = 0.008;
+    float vRidge, r1, r2;
+    vec3 p0 = surf(d, vRidge);
+    vec3 p1 = surf(normalize(d + t1 * e), r1);
+    vec3 p2 = surf(normalize(d + t2 * e), r2);
+    vec3 nObj = normalize(cross(p1 - p0, p2 - p0));
+    if (dot(nObj, d) < 0.0) nObj = -nObj;
+    vec3 vWorldN = normalize(uModelRot * nObj);
+    vec3 N = normalize(mat3(viewMatrix) * vWorldN);
     vec3 V = normalize(vEye);
     float nv = clamp(dot(N, V), 0.0, 1.0);
     float fres = pow(1.0 - nv, 3.0);
@@ -727,16 +748,16 @@ const FERRO_FRAG = /* glsl */ `
     vec3 uv = vec3(0.5451, 0.3608, 0.9647);
     // Obsidian base with very sharp studio softboxes: this is what sells "wet".
     vec3 col = vec3(0.012, 0.024, 0.02);
-    col += pearl * strip(dot(R, normalize(vec3(0.55, 0.75, 0.38))) - 0.965, 0.022) * 1.35;
-    col += pearl * strip(R.y - 0.86, 0.05) * 0.38;
-    col += jade * strip(dot(R, normalize(vec3(-0.85, 0.25, 0.45))) - 0.93, 0.06) * 0.55;
-    col += vec3(0.75, 0.64, 0.46) * strip(dot(R, normalize(vec3(0.2, -0.55, 0.8))) - 0.95, 0.05) * 0.2;
+    col += pearl * spot(R, vec3(0.55, 0.75, 0.38), 0.05) * 0.95;
+    col += pearl * smoothstep(0.9, 0.97, R.y) * 0.22;
+    col += jade * spot(R, vec3(-0.85, 0.25, 0.45), 0.14) * 0.4;
+    col += vec3(0.75, 0.64, 0.46) * spot(R, vec3(0.2, -0.55, 0.8), 0.06) * 0.18;
     // Electric bioluminescent ridges along the crests of the liquid.
     float ridge = pow(vRidge, 5.0);
     col += biolum * ridge * (0.22 + 0.78 * fres) * 0.95;
     col += cyan * pow(vRidge, 11.0) * 0.55;
     // Ultraviolet grazing rim and an emerald depth tint.
-    col += uv * fres * 0.4;
+    col += uv * fres * 0.22;
     col += vec3(0.0, 0.5608, 0.3961) * pow(1.0 - nv, 1.6) * 0.12;
     // Caustic light from the water surface overhead.
     float c = caustic(vWorld.xz * 1.35 + vec2(0.0, uTime * 0.15), uTime * 0.7);
@@ -746,17 +767,22 @@ const FERRO_FRAG = /* glsl */ `
 `;
 
 export function createLiquidOrganism(isMobile: boolean, disposables: Disposables) {
-  const geo = new SphereGeometry(1.12, isMobile ? 80 : 128, isMobile ? 60 : 96);
+  const geo = new SphereGeometry(1.12, isMobile ? 96 : 176, isMobile ? 72 : 132);
   const mat = new ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uPush: { value: new Float32Array([0, 0]) },
+      uModelRot: { value: new Matrix3() },
       uFogDensity: { value: FOG_DENSITY },
     },
     vertexShader: FERRO_VERT,
     fragmentShader: FERRO_FRAG,
   });
   const mesh = new Mesh(geo, mat);
+  // World rotation for the fragment-space normal; matrixWorld is current by render time.
+  mesh.onBeforeRender = () => {
+    (mat.uniforms.uModelRot.value as Matrix3).setFromMatrix4(mesh.matrixWorld);
+  };
   const root = new Group();
   root.add(mesh);
   disposables.push(geo, mat);
