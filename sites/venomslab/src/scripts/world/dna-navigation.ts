@@ -329,9 +329,9 @@ export function createDnaNavigationRig(
     roughness: 0.14,
     metalness: 0.85,
   });
-  const encoderGoldMat = new MeshStandardMaterial({
-    color: 0xb39a70,
-    emissive: 0x4b3f2a,
+  const encoderIvoryMat = new MeshStandardMaterial({
+    color: 0xe5e1d6,
+    emissive: 0x652b35,
     emissiveIntensity: 0.32,
     roughness: 0.25,
     metalness: 0.8,
@@ -341,7 +341,7 @@ export function createDnaNavigationRig(
   const outerRingGeo = new TorusGeometry(isMobile ? 0.56 : 0.78, 0.018, 8, isMobile ? 28 : 40);
   const innerRingGeo = new TorusGeometry(isMobile ? 0.44 : 0.62, 0.014, 8, isMobile ? 24 : 36);
   const armGeo = new CylinderGeometry(0.016, 0.016, 1, 8, 1);
-  disposables.push(chromeMat, encoderGoldMat, glassGeo, collarGeo, outerRingGeo, innerRingGeo, armGeo);
+  disposables.push(chromeMat, encoderIvoryMat, glassGeo, collarGeo, outerRingGeo, innerRingGeo, armGeo);
 
   const orbitRadius = isMobile ? 1.78 : 2.65;
   const texLoader = new TextureLoader();
@@ -384,7 +384,7 @@ export function createDnaNavigationRig(
     collar.rotation.x = Math.PI / 2;
     holder.add(collar);
 
-    const arm = new Mesh(armGeo, encoderGoldMat);
+    const arm = new Mesh(armGeo, encoderIvoryMat);
     arm.scale.set(1, orbitRadius, 1);
     arm.position.set(Math.sin(phi) * (orbitRadius * 0.5), 0, Math.cos(phi) * (orbitRadius * 0.5));
     arm.quaternion.setFromUnitVectors(
@@ -400,7 +400,7 @@ export function createDnaNavigationRig(
 
     const ringOuter = new Mesh(outerRingGeo, chromeMat);
     ringOuter.position.z = -0.06;
-    const ringInner = new Mesh(innerRingGeo, encoderGoldMat);
+    const ringInner = new Mesh(innerRingGeo, encoderIvoryMat);
     ringInner.position.z = -0.04;
     mechPivot.add(ringOuter, ringInner);
 

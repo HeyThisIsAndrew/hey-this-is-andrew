@@ -146,7 +146,7 @@ void main() {
   vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
   vec3 cyan = vec3(0.2078, 0.851, 0.9098);          // #35D9E8 (shader-only)
   vec3 oxblood = vec3(0.3961, 0.1686, 0.2078);      // #652B35
-  vec3 gold = vec3(0.7020, 0.6039, 0.4392);         // #B39A70
+  vec3 ivory = vec3(0.898, 0.8824, 0.8392);         // #E5E1D6
 
   // Per-floor weights (L-01 .. L-05) so every chamber has its own air.
   float w1 = clamp(1.0 - abs(uMorph - 1.0), 0.0, 1.0);
@@ -168,13 +168,13 @@ void main() {
   col += impEmerald * wisps * 0.16;
   col += venomEmerald * caustic * 0.09;
   col += biolum * pow(caustic, 3.2) * 0.07 * (1.0 - w3 * 0.7);
-  col += gold * max(0.0, causticHi - caustic) * 0.22;
+  col += cyan * max(0.0, causticHi - caustic) * 0.16;
   col += oxblood * max(0.0, causticLo - caustic) * 0.2;
 
   // L-03: brutalist shadow with a low Oxblood hearth glowing up from below.
   float hearth = exp(-2.6 * length((vUv - vec2(0.68, -0.08)) * vec2(1.15, 2.1)));
   col += oxblood * hearth * 0.34 * w3;
-  col += gold * pow(hearth, 3.0) * 0.06 * w3;
+  col += ivory * pow(hearth, 3.0) * 0.03 * w3;
 
   // L-04: abyssal caustic god-rays fanning down from the surface overhead.
   float ray = pow(0.5 + 0.5 * sin(p.x * 7.0 + p.y * 1.4 + fbm(vec2(p.x * 3.0, uTime * 0.12)) * 5.0), 7.0);
@@ -356,8 +356,7 @@ void main() {
   vec3 obsidian = vec3(0.012, 0.02, 0.017);
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
   vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
-  vec3 pearl = vec3(0.92, 0.96, 0.9);
-  vec3 gold = vec3(0.7020, 0.6039, 0.4392);         // #B39A70
+  vec3 pearl = vec3(0.898, 0.8824, 0.8392); // Laboratory Ivory
 
   // Mirror of the vortex: a vertical smear of light toward the viewer,
   // broken up by the ripples like a reflection on wet concrete.
@@ -370,7 +369,7 @@ void main() {
   col += biolum * smear * (0.22 + 0.4 * glint);
   col += pearl * smear * glint * 0.18;
   col += biolum * halo * (0.25 + 0.5 * glint);
-  col += gold * exp(-d * 0.6) * glint * 0.12;
+  col += pearl * exp(-d * 0.6) * glint * 0.1;
   col += biolum * 0.05 * uInteract * exp(-length(centered - (uPointer - 0.5)) * 4.0);
 
   float edgeFade = 1.0 - smoothstep(0.3, 0.5, length(centered));
@@ -443,7 +442,7 @@ function createStudioEnvTexture(): CanvasTexture | null {
   paintSoftbox(128, 18, 86, 14, 0, 'rgba(229, 225, 214, 0.95)', 'rgba(229, 225, 214, 0.28)');
   paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(69, 214, 160, 0.92)', 'rgba(69, 214, 160, 0.24)');
   paintSoftbox(204, 78, 60, 16, 0.24, 'rgba(0, 143, 101, 0.88)', 'rgba(7, 92, 66, 0.28)');
-  paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(179, 154, 112, 0.72)', 'rgba(179, 154, 112, 0.16)');
+  paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(229, 225, 214, 0.72)', 'rgba(229, 225, 214, 0.16)');
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
@@ -1032,7 +1031,7 @@ function initVenomElevator(): void {
         const outerSpineGeo = new TubeGeometry(spineCurve, isMobile ? 80 : 120, 0.22, isMobile ? 14 : 20, false);
         const outerSpineMat = makePhysical({
           color: 0x075c42,
-          emissive: 0x042d1f,
+          emissive: 0x071c15,
           emissiveIntensity: 0.48,
           roughness: 0.08,
           metalness: 0.22,
@@ -1225,7 +1224,7 @@ function initVenomElevator(): void {
         ];
         worldData.observations.slice(0, 3).forEach((item, i) => {
           const [px, py, pz, ry, rx] = obsLayouts[i];
-          spawnArtworkPlane(item, 1.68, 2.75, px, py, pz, ry, rx, 0xb39a70);
+          spawnArtworkPlane(item, 1.68, 2.75, px, py, pz, ry, rx, 0x8b5cf6);
         });
 
         // L-04 Specimens (6 glass slabs orbiting smoothly around Liquid Organism)
@@ -1235,7 +1234,7 @@ function initVenomElevator(): void {
           const ox = HERO.organism.x + Math.cos(angle) * 2.7;
           const oz = -2.4 + Math.sin(angle) * 2.1;
           const oy = -82.0 - (i / Math.max(1, specCount - 1)) * 6.0;
-          spawnArtworkPlane(worldData.specimens[i], 1.65, 2.06, ox, oy, oz, -angle * 0.25, 0.04, 0xb39a70, true, angle);
+          spawnArtworkPlane(worldData.specimens[i], 1.65, 2.06, ox, oy, oz, -angle * 0.25, 0.04, 0x8b5cf6, true, angle);
         }
       }
 
@@ -1250,7 +1249,7 @@ function initVenomElevator(): void {
           base: [0.008, 0.014, 0.012],
           band: PALETTE.impEmerald,
           hot: [0.5, 0.58, 0.54],
-          warm: PALETTE.gold,
+          warm: PALETTE.ultraviolet,
           rim: [0.05, 0.26, 0.19],
           rimPower: 2.6,
           localScale: 0.35,
@@ -1260,7 +1259,7 @@ function initVenomElevator(): void {
           base: [0.006, 0.01, 0.009],
           band: [0.02, 0.18, 0.13],
           hot: [0.38, 0.44, 0.41],
-          warm: PALETTE.gold,
+          warm: PALETTE.ultraviolet,
           rim: [0.03, 0.16, 0.12],
           rimPower: 2.8,
           localScale: 0.3,
@@ -2248,10 +2247,10 @@ function initVenomElevator(): void {
         dynamicAccentLight.position.set(0.8, camPosY - 2.2, 3.8);
 
         const sOxblood = MathUtils.smoothstep(smoothMorph, 2.35, 3.0) * (1 - MathUtils.smoothstep(smoothMorph, 3.2, 3.85));
-        const sGold = MathUtils.smoothstep(smoothMorph, 3.4, 4.1);
+        const sDeep = MathUtils.smoothstep(smoothMorph, 3.4, 4.1);
         dynamicAccentLight.color.setHex(0x45d6a0);
-        if (sOxblood > 0.05) dynamicAccentLight.color.lerp({ r: 0.72, g: 0.24, b: 0.31 } as never, sOxblood);
-        if (sGold > 0.05) dynamicAccentLight.color.lerp({ r: 0.85, g: 0.71, b: 0.45 } as never, sGold);
+        if (sOxblood > 0.05) dynamicAccentLight.color.lerp({ r: 0.3961, g: 0.1686, b: 0.2078 } as never, sOxblood);
+        if (sDeep > 0.05) dynamicAccentLight.color.lerp({ r: 0.2078, g: 0.851, b: 0.9098 } as never, sDeep);
       }
 
       if (liquidBgMat) {

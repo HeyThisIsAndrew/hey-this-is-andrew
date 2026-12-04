@@ -30,7 +30,7 @@ function polishedMetal() {
         float sweep = .35*sin(time*.62 + local.y*.65);
         float a = dot(R,normalize(vec3(.68,.72,.15))) + sweep + local.x*.48;
         float b = dot(R,normalize(vec3(-.4,.85,-.24))) - sweep + local.y*.32;
-        vec3 jade = vec3(.09,.73,.46), pearl = vec3(.91,.98,.89), gold = vec3(.91,.73,.45);
+        vec3 jade = vec3(0.,.561,.396), pearl = vec3(.898,.882,.839), gold = vec3(.545,.361,.965); // Venom Emerald, Ivory, Ultraviolet edge
         vec3 c = vec3(.019,.052,.045) + jade*(.19*strip(a,.32) + .29*edge);
         c += pearl*(.78*strip(a-.12,.048) + .48*strip(b+.42,.085));
         c += gold*(.58*strip(b-.24,.14) + .18*edge);

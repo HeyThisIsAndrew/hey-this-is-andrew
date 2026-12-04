@@ -44,8 +44,9 @@ export const PALETTE = {
   orchid: [0.8353, 0.2941, 0.9216] as RGB, // #D54BEB Electric Orchid (shader-only token)
   coral: [1.0, 0.3294, 0.4392] as RGB, // #FF5470 Cellular Coral (shader-only token)
   oxblood: [0.3961, 0.1686, 0.2078] as RGB, // #652B35
-  gold: [0.702, 0.6039, 0.4392] as RGB, // #B39A70
-  pearl: [0.91, 0.96, 0.9] as RGB,
+  ivory: [0.898, 0.8824, 0.8392] as RGB, // #E5E1D6 Laboratory Ivory
+  paper: [0.8039, 0.7843, 0.7216] as RGB, // #CDC8B8 Archival Paper
+  pearl: [0.898, 0.8824, 0.8392] as RGB, // alias of Laboratory Ivory (specular highlights)
 };
 
 export const FOG_DENSITY = 0.028;
@@ -300,7 +301,7 @@ const MEMBRANE_FRAG = /* glsl */ `
     float pore = smoothstep(0.32, 0.0, w.x);
     vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
     vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 pearl = vec3(0.91, 0.98, 0.92);
+    vec3 pearl = vec3(0.898, 0.8824, 0.8392);
     vec3 col = vec3(0.0275, 0.1098, 0.0824) * 0.18;
     col += mix(biolum, cyan, smoothstep(0.35, 1.0, fres)) * fres * 0.95;
     col += biolum * wall * (0.05 + 0.6 * fres);
@@ -449,8 +450,8 @@ export function createArtificialCell(isMobile: boolean, disposables: Disposables
   const organelleMat = studioChrome({
     base: [0.01, 0.035, 0.028],
     band: PALETTE.venomEmerald,
-    hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    hot: PALETTE.coral,
+    warm: PALETTE.orchid,
     rim: PALETTE.biolum,
     rimPower: 2.0,
     localScale: 4,
@@ -474,7 +475,7 @@ export function createArtificialCell(isMobile: boolean, disposables: Disposables
     base: [0.02, 0.05, 0.04],
     band: PALETTE.biolum,
     hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    warm: PALETTE.cyan,
     rim: PALETTE.biolum,
     opacity: 0.85,
     localScale: 2,
@@ -569,7 +570,7 @@ export function setPointPixels(root: Group, pixels: number) {
 
 // ════════════════════════════════════════════════════════════════════════
 // L-03 · TREFOIL KNOT & MÖBIUS STRIP — liquid obsidian with an Oxblood
-// subsurface pulse and a thin antique-gold Möbius band.
+// subsurface pulse and a thin ivory-chrome Möbius band.
 // ════════════════════════════════════════════════════════════════════════
 
 function mobiusGeometry(radius: number, width: number, segments: number): BufferGeometry {
@@ -611,9 +612,9 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
   const knotMat = studioChrome({
     base: [0.012, 0.016, 0.015],
     band: [0.3, 0.1, 0.13],
-    hot: [0.95, 0.93, 0.9],
-    warm: PALETTE.gold,
-    rim: [0.42, 0.12, 0.17],
+    hot: PALETTE.ivory,
+    warm: PALETTE.ultraviolet,
+    rim: [0.55, 0.24, 0.29], // Oxblood, lifted for the rim light
     rimPower: 2.1,
     localScale: 0.55,
     pulse: 1.1,
@@ -624,10 +625,10 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
   const mobiusGeo = mobiusGeometry(2.05, 0.15, isMobile ? 220 : 360);
   const mobiusMat = studioChrome({
     base: [0.03, 0.025, 0.018],
-    band: [0.45, 0.36, 0.24],
-    hot: [1.0, 0.95, 0.85],
-    warm: PALETTE.gold,
-    rim: [0.6, 0.5, 0.33],
+    band: [0.4, 0.392, 0.373], // Laboratory Ivory chrome
+    hot: PALETTE.ivory,
+    warm: PALETTE.ultraviolet,
+    rim: [0.55, 0.24, 0.29], // Oxblood iridescent edge
     rimPower: 2.2,
     localScale: 0.6,
     pulse: 0.6,
@@ -636,14 +637,14 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
   const mobius = new Mesh(mobiusGeo, mobiusMat);
   mobius.rotation.set(1.02, 0.28, 0.24);
 
-  // A faint second hairline orbit gives the gold band a sense of scale.
+  // A faint second hairline orbit gives the ivory band a sense of scale.
   const orbitGeo = new TorusGeometry(2.42, 0.004, 6, 220);
   const orbitMat = studioChrome({
     base: [0.05, 0.03, 0.03],
     band: PALETTE.oxblood,
-    hot: PALETTE.gold,
-    warm: PALETTE.gold,
-    rim: PALETTE.gold,
+    hot: PALETTE.ivory,
+    warm: PALETTE.ultraviolet,
+    rim: PALETTE.ultraviolet,
     opacity: 0.55,
   });
   const orbit = new Mesh(orbitGeo, orbitMat);
@@ -743,7 +744,7 @@ const FERRO_FRAG = /* glsl */ `
     float nv = clamp(dot(N, V), 0.0, 1.0);
     float fres = pow(1.0 - nv, 3.0);
     vec3 R = reflect(-V, N);
-    vec3 pearl = vec3(0.93, 0.98, 0.94);
+    vec3 pearl = vec3(0.898, 0.8824, 0.8392);
     vec3 jade = vec3(0.09, 0.73, 0.46);
     vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
     vec3 cyan = vec3(0.2078, 0.851, 0.9098);
@@ -857,11 +858,11 @@ const DISC_FRAG = /* glsl */ `
     float fall = pow(1.0 - rn, 1.8) * smoothstep(0.0, 0.06, rn) * smoothstep(1.0, 0.72, rn);
     vec3 emerald = vec3(0.0, 0.5608, 0.3961);
     vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-    vec3 pearl = vec3(0.95, 0.97, 0.9);
-    vec3 gold = vec3(0.702, 0.6039, 0.4392);
+    vec3 pearl = vec3(0.898, 0.8824, 0.8392);
+    vec3 uv = vec3(0.5451, 0.3608, 0.9647); // Ultraviolet
     vec3 col = mix(emerald * 0.5, biolum, arms) * (0.35 + 0.65 * fine) * (0.55 + 0.45 * lanes);
     col += pearl * pow(1.0 - rn, 9.0) * 1.4 * (0.6 + 0.4 * fine);
-    col += gold * pow(1.0 - rn, 4.0) * arms * 0.35;
+    col += uv * pow(1.0 - rn, 4.0) * arms * 0.35;
     col *= fall * uGain;
     gl_FragColor = vec4(col * (1.0 - fogFactor()), 1.0);
   }
@@ -890,7 +891,7 @@ const INFALL_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float core = smoothstep(0.5, 0.0, d);
-    vec3 c = mix(vec3(0.2706, 0.8392, 0.6275), vec3(0.96, 0.92, 0.8), smoothstep(0.55, 1.0, vHeat));
+    vec3 c = mix(vec3(0.2706, 0.8392, 0.6275), vec3(0.898, 0.8824, 0.8392), smoothstep(0.55, 1.0, vHeat));
     gl_FragColor = vec4(c * core * core * vAlpha * 0.9, 1.0);
   }
 `;
@@ -972,7 +973,7 @@ export function createSingularity(isMobile: boolean, disposables: Disposables) {
     base: [0.008, 0.02, 0.016],
     band: PALETTE.venomEmerald,
     hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    warm: PALETTE.cyan,
     rim: PALETTE.biolum,
     rimPower: 2.0,
     localScale: 2.2,
@@ -988,7 +989,7 @@ export function createSingularity(isMobile: boolean, disposables: Disposables) {
     base: [0.01, 0.03, 0.024],
     band: PALETTE.biolum,
     hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    warm: PALETTE.ultraviolet,
     rim: PALETTE.biolum,
     opacity: 0.8,
     localScale: 1,

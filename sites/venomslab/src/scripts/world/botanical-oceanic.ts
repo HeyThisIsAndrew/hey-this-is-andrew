@@ -66,7 +66,7 @@ const VEIN_FRAG = /* glsl */ `
     col += vec3(0.0, 0.5608, 0.3961) * fres * 0.55;
     col += vec3(0.2706, 0.8392, 0.6275) * pow(1.0 - nv, 5.0) * 0.6;
     float sd = 1.0 - dot(R, normalize(vec3(0.6, 0.7, 0.3)));
-    col += vec3(0.9, 0.97, 0.9) * exp(-sd * sd / 0.004) * 0.45;
+    col += vec3(0.898, 0.8824, 0.8392) * exp(-sd * sd / 0.004) * 0.45;
     // Sap pulse travelling root → tip.
     float pulse = pow(0.5 + 0.5 * sin(vUv.x * 9.0 - uTime * 0.9 + uSeed * 6.2831), 18.0);
     col += vec3(0.2706, 0.8392, 0.6275) * pulse * 0.9;

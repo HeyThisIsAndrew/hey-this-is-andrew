@@ -37,7 +37,7 @@ const ROUTES = [
   '/styleguide/',
 ];
 
-const EXPECTED_9_HEXES = [
+const EXPECTED_PALETTE_HEXES = [
   '#090E0C',
   '#071C15',
   '#075C42',
@@ -46,7 +46,10 @@ const EXPECTED_9_HEXES = [
   '#E5E1D6',
   '#CDC8B8',
   '#652B35',
-  '#B39A70',
+  '#35D9E8',
+  '#8B5CF6',
+  '#D54BEB',
+  '#FF5470',
 ];
 
 const GLOBAL_FORBIDDEN_PATTERNS = [
@@ -125,7 +128,7 @@ function auditDistAndTokens() {
   const failures = [];
 
   const tokensContent = fs.readFileSync(TOKENS_FILE, 'utf8').toUpperCase();
-  const missingHexes = EXPECTED_9_HEXES.filter((hex) => !tokensContent.includes(hex));
+  const missingHexes = EXPECTED_PALETTE_HEXES.filter((hex) => !tokensContent.includes(hex));
   for (const hex of missingHexes) {
     failures.push(`Missing locked 9-hex token ${hex} in packages/tokens/themes/venomslab.css`);
   }
@@ -530,7 +533,7 @@ try {
       const toneCounts = await page.evaluate(() => ({
         emerald: document.querySelectorAll('.v-lab-label--emerald').length,
         oxblood: document.querySelectorAll('.v-lab-label--oxblood').length,
-        gold: document.querySelectorAll('.v-lab-label--gold').length,
+        paper: document.querySelectorAll('.v-lab-label--paper').length,
         ivory: document.querySelectorAll('.v-lab-label--ivory').length,
         plum: document.querySelectorAll('.v-lab-label--plum').length,
         red: document.querySelectorAll('.v-lab-label--red').length,
@@ -1015,8 +1018,8 @@ try {
 
   const st = results.subpageTones;
   if (!st.experiments?.emerald || st.experiments?.oxblood > 0) F.push(`Experiments symbolic tone mismatch: ${JSON.stringify(st.experiments)}`);
-  if (!st.specimens?.gold || st.specimens?.oxblood > 0) F.push(`Specimens symbolic tone mismatch: ${JSON.stringify(st.specimens)}`);
-  if (!st.acquisitions?.gold || st.acquisitions?.oxblood > 0) F.push(`Acquisitions symbolic tone mismatch: ${JSON.stringify(st.acquisitions)}`);
+  if (!st.specimens?.paper || st.specimens?.oxblood > 0) F.push(`Specimens symbolic tone mismatch: ${JSON.stringify(st.specimens)}`);
+  if (!st.acquisitions?.paper || st.acquisitions?.oxblood > 0) F.push(`Acquisitions symbolic tone mismatch: ${JSON.stringify(st.acquisitions)}`);
   if (!st.venomTheory?.oxblood) F.push(`Venom Theory missing oxblood: ${JSON.stringify(st.venomTheory)}`);
   if (!st.observations?.ivory) F.push(`Observations missing ivory: ${JSON.stringify(st.observations)}`);
   if (!st.labNotes?.ivory) F.push(`Lab Notes missing ivory: ${JSON.stringify(st.labNotes)}`);

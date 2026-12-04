@@ -115,7 +115,7 @@ const STREAM_FRAG = /* glsl */ `
     vec3 col;
     if (vKind < 0.5) {
       col = base * (0.2 + 0.95 * fres) * (0.7 + 0.3 * breath);
-      col += mix(cyan, vec3(0.95, 0.97, 0.94), 0.3) * pulse * 1.15;
+      col += mix(cyan, vec3(0.898, 0.8824, 0.8392), 0.3) * pulse * 1.15;
     } else {
       col = mix(base, vec3(0.898, 0.882, 0.839), 0.25) * (0.14 + 0.5 * fres) * (0.6 + 0.4 * breath);
       col += cyan * pulse * 0.55;
@@ -164,7 +164,7 @@ const BEAD_FRAG = /* glsl */ `
     a *= a;
     float wave = pow(max(sin(vY * 0.85 + uTime * 3.0 + 0.4), 0.0), 10.0);
     float tw = 0.55 + 0.45 * sin(uTime * (1.2 + vSeed * 2.0) + vSeed * 40.0);
-    vec3 col = mix(evoColor(vY), vec3(0.93, 0.98, 0.94), 0.35 + 0.4 * wave);
+    vec3 col = mix(evoColor(vY), vec3(0.898, 0.8824, 0.8392), 0.35 + 0.4 * wave);
     gl_FragColor = vec4(col * a * (0.35 * tw + 1.1 * wave) * (1.0 - fogFactor()), 1.0);
   }
 `;
