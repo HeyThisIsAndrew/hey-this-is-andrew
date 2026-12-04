@@ -133,15 +133,41 @@ const GLSL_CAUSTIC = /* glsl */ `
   }
 `;
 
+// Liquid morph: the whole form slowly warps, bulges flow along the tube
+// (uv.x) like peristalsis, and a noise swell ripples the skin. Normals are
+// tilted by the swell's gradient so the chrome reflections flow with it.
 const STUDIO_VERT = /* glsl */ `
   varying vec3 vN, vEye, vLocal;
   varying vec2 vUv;
   varying float vFogDepth;
+  uniform float uTime, uLiquid, uLiquidFreq, uFlow, uWarp;
+  ${GLSL_SNOISE}
   void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vLocal = position;
+    vec3 p = position;
+    vec3 nrm = normal;
+    if (uLiquid > 0.0) {
+      float t = uTime;
+      float F = uLiquidFreq;
+      vec3 q = position * F + vec3(0.0, t * 0.32, t * 0.21);
+      float nz = snoise(q);
+      float e = 0.12;
+      vec3 g = vec3(snoise(q + vec3(e, 0.0, 0.0)), snoise(q + vec3(0.0, e, 0.0)), snoise(q + vec3(0.0, 0.0, e))) - nz;
+      g *= F / e;
+      float wave = uFlow > 0.0 ? sin(uv.x * 6.2832 * uFlow - t * 1.5) : 0.0;
+      float wave2 = uFlow > 0.0 ? sin(uv.x * 6.2832 * (uFlow * 0.5 + 1.0) + t * 0.9) : 0.0;
+      float h = uLiquid * (0.75 * wave + 0.35 * wave2 + 0.3 * nz);
+      p += nrm * h;
+      nrm = normalize(nrm - (g - dot(g, nrm) * nrm) * uLiquid * 0.18);
+      // Slow whole-form warp, so the object itself keeps changing shape.
+      p += uWarp * vec3(
+        sin(position.y * 1.15 + t * 0.52),
+        sin(position.z * 1.3 + t * 0.44 + 1.7),
+        sin(position.x * 1.2 + t * 0.61 + 3.1));
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vLocal = p;
     vUv = uv;
-    vN = normalMatrix * normal;
+    vN = normalMatrix * nrm;
     vEye = -mv.xyz;
     vFogDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -207,6 +233,13 @@ export interface StudioOptions {
   pulseFreq?: number;
   sheen?: number;
   instanced?: boolean;
+  /** Liquid morph amplitude (object units); 0 keeps the form rigid. */
+  liquid?: number;
+  liquidFreq?: number;
+  /** Peristaltic bulges per uv.x cycle (tubes and bands). */
+  flow?: number;
+  /** Whole-form warp amplitude. */
+  warp?: number;
 }
 
 /** Generalised `polishedMetal()`: tinted studio-strip chrome with an optional inner pulse. */
@@ -224,6 +257,10 @@ export function studioChrome(o: StudioOptions): ShaderMaterial {
       uPulse: { value: o.pulse ?? 0 },
       uPulseFreq: { value: o.pulseFreq ?? 1 },
       uSheen: { value: o.sheen ?? 1 },
+      uLiquid: { value: o.liquid ?? 0 },
+      uLiquidFreq: { value: o.liquidFreq ?? 1.6 },
+      uFlow: { value: o.flow ?? 0 },
+      uWarp: { value: o.warp ?? 0 },
       uBase: { value: v3(o.base) },
       uBand: { value: v3(o.band) },
       uHot: { value: v3(o.hot) },
@@ -256,7 +293,9 @@ const MEMBRANE_VERT = /* glsl */ `
   uniform float uTime;
   void main() {
     vObj = position;
-    vec3 p = position * (1.0 + 0.012 * sin(uTime * 1.3 + position.y * 3.0));
+    // Living membrane: slow lobes and a fast shimmer, like a drop of liquid.
+    float lobe = sin(uTime * 0.7 + position.y * 2.2) * sin(uTime * 0.53 + position.x * 1.9 + 1.3);
+    vec3 p = position * (1.0 + 0.045 * lobe + 0.014 * sin(uTime * 1.3 + position.y * 3.0 + position.z * 2.0));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     vN = normalMatrix * normal;
     vEye = -mv.xyz;
@@ -610,86 +649,59 @@ function mobiusGeometry(radius: number, width: number, segments: number): Buffer
 export function createTrefoil(isMobile: boolean, disposables: Disposables): Sculpture {
   const root = new Group();
   const R = 1.18;
-  const knotGeo = new TorusKnotGeometry(R, 0.27, isMobile ? 220 : 360, isMobile ? 20 : 32, 2, 3);
+  // Liquid oxblood chrome: opaque, ivory studio highlights, antique-gold
+  // warmth. The tube flows and swells, and the whole knot slowly re-forms.
+  const knotGeo = new TorusKnotGeometry(R, 0.29, isMobile ? 260 : 420, isMobile ? 24 : 40, 2, 3);
   const knotMat = studioChrome({
     base: [0.012, 0.016, 0.015],
     band: [0.3, 0.1, 0.13],
     hot: PALETTE.ivory,
-    warm: PALETTE.ultraviolet,
-    rim: [0.55, 0.24, 0.29], // Oxblood, lifted for the rim light
+    warm: PALETTE.gold,
+    rim: [0.42, 0.12, 0.17],
     rimPower: 2.1,
     localScale: 0.55,
     pulse: 1.1,
     pulseFreq: 2,
-    opacity: 0.9,
+    liquid: 0.07,
+    liquidFreq: 0.8,
+    flow: 6,
+    warp: 0.18,
   });
   const knot = new Mesh(knotGeo, knotMat);
 
-  // State 02: internal DNA and electrical currents stay visible inside the
-  // knot. Two strands wind around the knot's own centre line (the same
-  // (2,3) curve TorusKnotGeometry uses) just under the chrome skin.
-  const knotPoint = (u: number) => {
-    const t = u * Math.PI * 4;
-    const qp = 1.5 * t;
-    const r = R * (2 + Math.cos(qp)) * 0.5;
-    return new Vector3(r * Math.cos(t), r * Math.sin(t), R * Math.sin(qp) * 0.5);
-  };
-  const steps = isMobile ? 360 : 620;
-  const centre = Array.from({ length: steps + 1 }, (_, i) => knotPoint(i / steps));
-  const strands = [0, Math.PI].map((phase) => {
-    const pts: Vector3[] = [];
-    let prevN = new Vector3(0, 0, 1);
-    for (let i = 0; i <= steps; i += 1) {
-      const c = centre[i];
-      const tan = centre[Math.min(steps, i + 1)].clone().sub(centre[Math.max(0, i - 1)]).normalize();
-      let n = prevN.clone().sub(tan.clone().multiplyScalar(prevN.dot(tan)));
-      if (n.lengthSq() < 1e-6) n = new Vector3(1, 0, 0).cross(tan);
-      n.normalize();
-      prevN = n;
-      const bN = new Vector3().crossVectors(tan, n);
-      const a = (i / steps) * Math.PI * 2 * 26 + phase;
-      pts.push(c.clone().addScaledVector(n, Math.cos(a) * 0.14).addScaledVector(bN, Math.sin(a) * 0.14));
-    }
-    return pts;
+  // The antique-gold band that frames it, also gently liquid.
+  const bandGeo = mobiusGeometry(2.05, 0.15, isMobile ? 220 : 360);
+  const bandMat = studioChrome({
+    base: [0.03, 0.025, 0.018],
+    band: [0.45, 0.36, 0.24],
+    hot: PALETTE.ivory,
+    warm: PALETTE.gold,
+    rim: [0.6, 0.5, 0.33],
+    rimPower: 2.2,
+    localScale: 0.6,
+    pulse: 0.6,
+    pulseFreq: 1,
+    liquid: 0.03,
+    flow: 3,
+    warp: 0.05,
   });
-  const currentMat = new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uFogDensity: { value: FOG_DENSITY } },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying float vFogDepth;
-      void main() {
-        vUv = uv;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vFogDepth = -mv.z;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      varying vec2 vUv;
-      ${GLSL_FOG}
-      void main() {
-        float run = fract(vUv.x * 6.0 - uTime * 0.35);
-        float pulse = smoothstep(0.0, 0.03, run) * (1.0 - smoothstep(0.03, 0.16, run));
-        vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-        vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-        vec3 col = bio * 0.35 + cyan * pulse * 1.6;
-        gl_FragColor = vec4(col * (1.0 - fogFactor()), 1.0);
-      }`,
+  const band = new Mesh(bandGeo, bandMat);
+  band.rotation.set(1.02, 0.28, 0.24);
+  const orbitGeo = new TorusGeometry(2.42, 0.004, 6, 220);
+  const orbitMat = studioChrome({
+    base: [0.05, 0.03, 0.03],
+    band: PALETTE.oxblood,
+    hot: PALETTE.gold,
+    warm: PALETTE.gold,
+    rim: PALETTE.gold,
+    opacity: 0.55,
   });
-  for (const pts of strands) {
-    const g = taperedTube(pts, isMobile ? 360 : 620, 4, 0.016, 0.016);
-    const m = new Mesh(g, currentMat);
-    m.renderOrder = 3;
-    knot.add(m);
-    disposables.push(g);
-  }
+  const orbit = new Mesh(orbitGeo, orbitMat);
+  orbit.rotation.set(-0.7, 0.4, 0.2);
 
-  root.add(knot);
-  disposables.push(knotGeo, knotMat, currentMat);
-  const animated = [knotMat, currentMat];
+  root.add(knot, band, orbit);
+  disposables.push(knotGeo, knotMat, bandGeo, bandMat, orbitGeo, orbitMat);
+  const animated = [knotMat, bandMat, orbitMat];
 
   return {
     root,
@@ -697,6 +709,12 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
       tick(animated, time);
       knot.rotation.y = time * 0.16 + (ptrX - 0.5) * 0.35;
       knot.rotation.x = Math.sin(time * 0.23) * 0.16 + (ptrY - 0.5) * 0.2;
+      // Breathing: the knot stretches and settles like a held drop.
+      const b = Math.sin(time * 0.7);
+      knot.scale.set(1 + 0.05 * b, 1 - 0.04 * b, 1 + 0.03 * Math.sin(time * 0.53));
+      band.rotation.y = 0.28 + time * 0.07;
+      band.rotation.z = 0.24 + Math.sin(time * 0.19) * 0.1;
+      orbit.rotation.z = 0.2 - time * 0.04;
     },
   };
 }
@@ -719,6 +737,10 @@ export function createMobius(isMobile: boolean, disposables: Disposables): Sculp
     localScale: 0.6,
     pulse: 0.6,
     pulseFreq: 1,
+    liquid: 0.05,
+    liquidFreq: 0.8,
+    flow: 3,
+    warp: 0.16,
   });
   const mobius = new Mesh(mobiusGeo, mobiusMat);
   mobius.rotation.set(0.62, 0.28, 0.24);
@@ -1062,6 +1084,9 @@ export function createSingularity(isMobile: boolean, disposables: Disposables) {
     localScale: 2.2,
     pulse: 1.2,
     pulseFreq: 3,
+    liquid: 0.04,
+    flow: 5,
+    warp: 0.05,
   });
   const lip = new Mesh(lipGeo, lipMat);
   lip.rotation.x = Math.PI / 2;
