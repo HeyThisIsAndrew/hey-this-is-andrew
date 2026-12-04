@@ -3,12 +3,13 @@ import {
   Float32BufferAttribute, Group, MathUtils, Mesh, Points, ShaderMaterial, Shape,
   TorusGeometry, Vector3,
 } from 'three';
+import { createDnaV } from './dna-v.ts';
 
 // The same moving studio reflections cross the cut faces, bevels and folded strip.
 function polishedMetal() {
   return new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, dissolve: { value: 0 } },
     vertexShader: `
       varying vec3 n, eye, local;
       void main() {
@@ -20,9 +21,17 @@ function polishedMetal() {
       }`,
     fragmentShader: `
       varying vec3 n, eye, local;
-      uniform float time;
+      uniform float time, dissolve;
       float strip(float x, float width) { return exp(-x*x/(width*width)); }
       void main() {
+        // DNA V: the blade dissolves into the helix, edge first, with a glowing seam.
+        float seam = 0.;
+        if (dissolve > 0.) {
+          float h = fract(sin(dot(floor(local*95.), vec3(12.9898,78.233,37.719)))*43758.5453);
+          float k = .55*h + .45*clamp(abs(local.x)/.27 + (local.y+.27)*.35, 0., 1.);
+          if (k < dissolve*1.1 - .05) discard;
+          seam = 1. - smoothstep(0., .09, k - (dissolve*1.1 - .05));
+        }
         vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.);
         vec3 V = normalize(eye);
         float edge = pow(1. - abs(dot(N,V)), 2.4);
@@ -36,6 +45,7 @@ function polishedMetal() {
         c += gold*(.58*strip(b-.24,.14) + .18*edge);
         c += jade*.62*strip(a+.29,.13) + pearl*.58*edge*edge;
         c += .012*sin(local.y*730. + local.x*85.);
+        c += vec3(.2706,.8392,.6275)*seam*1.6*step(.001,dissolve);
         gl_FragColor = vec4(c,1.);
       }`,
   });
@@ -143,6 +153,9 @@ export function suspension(mobile: boolean) {
 export function createEntrance(mobile: boolean, disposables: {dispose:()=>void}[]) {
   const root = new Group(), seal = new Group();
   const metal = polishedMetal();
+  const letterMetal = polishedMetal();
+  const dna = createDnaV(mobile, disposables);
+  seal.add(dna.root);
   const v = new Shape();
   v.moveTo(-.268,.225);
   v.lineTo(-.163,.225);
@@ -158,9 +171,9 @@ export function createEntrance(mobile: boolean, disposables: {dispose:()=>void}[
   rim.scale(1,1,1.55);
   const ribbon = foldedRibbon(mobile);
   const dust = suspension(mobile);
-  seal.add(new Mesh(letter,metal),new Mesh(rim,metal));
+  seal.add(new Mesh(letter,letterMetal),new Mesh(rim,metal));
   root.add(new Mesh(ribbon,metal),seal,dust);
-  disposables.push(letter,rim,ribbon,metal,dust.geometry,dust.material);
+  disposables.push(letter,rim,ribbon,metal,letterMetal,dust.geometry,dust.material);
   let age = 0;
   return {
     root,
@@ -170,10 +183,14 @@ export function createEntrance(mobile: boolean, disposables: {dispose:()=>void}[
       const reveal = 1 - MathUtils.smoothstep(age,0,1.65);
       const turn = MathUtils.smoothstep(morph,0,.32);
       seal.visible = morph < .48;
-      seal.rotation.y = reveal*1.48 + turn*Math.PI*1.18 + .21*Math.sin(time*.53) + px*.85;
+      // The helix spins on its own, so the seal turns less and the lattice stays face-on.
+      seal.rotation.y = reveal*1.48 + turn*.9 + .16*Math.sin(time*.53) + px*.6;
       seal.rotation.x = .09*Math.cos(time*.42) + py*.44;
       seal.scale.setScalar(1 + .84*reveal);
       metal.uniforms.time.value = time;
+      dna.update(dt, time, morph, pixels, (1 - reveal) * (1 - MathUtils.smoothstep(morph, .34, .47)));
+      letterMetal.uniforms.time.value = time;
+      letterMetal.uniforms.dissolve.value = MathUtils.smoothstep(dna.progress, .04, .34);
       dust.material.uniforms.time.value = time;
       dust.material.uniforms.pixels.value = pixels;
       return reveal === 0;
