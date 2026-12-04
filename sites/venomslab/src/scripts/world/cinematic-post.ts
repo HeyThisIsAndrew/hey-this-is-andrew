@@ -85,6 +85,7 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uWaterNear;
   uniform float uWaterUnder;
   uniform float uWaterLine;
+  uniform float uWaterFlash; // caustic flash on impact (0..1, decays)
   uniform vec2 uAspect;
   uniform float uMobile;
   varying vec2 vUv;
@@ -135,6 +136,16 @@ const COMPOSITE_FRAG = /* glsl */ `
     float shade = exp(-pow((vUv.y - lineV + 0.012) * 110.0, 2.0)) * uWaterNear;
     col *= 1.0 - 0.3 * shade;
     col += mix(wCyan, vec3(0.898, 0.882, 0.839), 0.55) * men * 0.5;
+    // Impact: a caustic flash (patterned, capped, never a full-screen white)
+    // and a colour pressure shift toward ultraviolet depth.
+    if (uWaterFlash > 0.001) {
+      vec2 cq = vUv * vec2(9.0, 6.0) + vec2(uTime * 0.6, -uTime * 0.4);
+      float ca = abs(sin(cq.x + sin(cq.y * 1.7 + uTime))) * abs(sin(cq.y + sin(cq.x * 1.3 - uTime * 0.8)));
+      float caustic = pow(1.0 - ca, 6.0);
+      col += wCyan * caustic * uWaterFlash * 0.16 * sub;
+      vec3 wUv = vec3(0.5451, 0.3608, 0.9647);
+      col = mix(col, col * (vec3(0.86, 0.94, 1.0) + wUv * 0.12), uWaterFlash * 0.5 * sub);
+    }
 
     // Palette grade: each biological state has its own key colour. Emerald
     // stays the brand, but it no longer floods every pixel: green-dominant
@@ -173,7 +184,7 @@ export interface PostFrame {
   /** State accent multiplied into the highlights. */
   hiKey?: Color;
   /** Water crossing state (see water-crossing.ts). */
-  water?: { near: number; under: number; line: number };
+  water?: { near: number; under: number; line: number; flash?: number };
 }
 
 export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boolean }): CinematicPost {
@@ -240,6 +251,7 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       uWaterNear: { value: 0 },
       uWaterUnder: { value: 0 },
       uWaterLine: { value: 0.5 },
+      uWaterFlash: { value: 0 },
       uAspect: { value: new Vector2(1, 1) },
       uMobile: { value: opts.mobile ? 1 : 0 },
     },
@@ -321,6 +333,7 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       composite.uniforms.uWaterNear.value = frame.water?.near ?? 0;
       composite.uniforms.uWaterUnder.value = frame.water?.under ?? 0;
       composite.uniforms.uWaterLine.value = frame.water?.line ?? 0.5;
+      composite.uniforms.uWaterFlash.value = frame.water?.flash ?? 0;
       pass(composite, null);
     },
     dispose() {

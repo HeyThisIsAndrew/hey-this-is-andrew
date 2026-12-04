@@ -164,6 +164,7 @@ export function createEntrance(mobile: boolean, disposables: {dispose:()=>void}[
   let age = 0;
   return {
     root,
+    seal,
     update(dt:number, time:number, morph:number, px:number, py:number, pixels:number) {
       age += dt;
       const reveal = 1 - MathUtils.smoothstep(age,0,1.65);

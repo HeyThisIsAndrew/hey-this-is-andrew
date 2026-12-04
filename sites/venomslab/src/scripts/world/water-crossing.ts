@@ -13,6 +13,9 @@
 
 import {
   AdditiveBlending,
+  DoubleSide,
+  Mesh,
+  RingGeometry,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
@@ -25,6 +28,34 @@ import {
 import { GLSL_BUBBLE_SPRITE, WATER_Y } from './botanical-oceanic.ts';
 
 type Disposables = { dispose: () => void }[];
+
+const RING_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec2 vLocal;
+  void main() {
+    vUv = uv;
+    vLocal = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const RING_FRAG = /* glsl */ `
+  // Impact shockwave on the surface: an expanding foam ring with a cyan core.
+  uniform float uRadius, uAlpha, uTime;
+  varying vec2 vLocal;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() {
+    float r = length(vLocal);
+    float a = atan(vLocal.y, vLocal.x);
+    float w = 0.16 + 0.1 * uRadius / 6.0;
+    float front = exp(-pow((r - uRadius) / w, 2.0));
+    float trail = exp(-pow((r - uRadius * 0.72) / (w * 1.8), 2.0)) * 0.35;
+    float foam = 0.55 + 0.45 * hash(floor(vec2(a * 40.0, r * 18.0)) + floor(uTime * 6.0));
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 col = mix(cyan, ivory, foam * 0.6) * (front * foam + trail);
+    gl_FragColor = vec4(col * uAlpha * 0.55, 1.0);
+  }
+`;
 
 const BURST_VERT = /* glsl */ `
   attribute float aSize;
@@ -102,6 +133,8 @@ export interface WaterPostState {
   under: number;
   /** Screen-space v (0 bottom, 1 top) of the water line. */
   line: number;
+  /** Caustic flash after an impact (0..1, decays). */
+  flash: number;
 }
 
 export interface WaterCrossing {
@@ -232,9 +265,55 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
     }
   };
 
+  // Surface shockwave ring.
+  const ringGeo = new RingGeometry(0.01, 8, 96, 1);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new ShaderMaterial({
+    vertexShader: RING_VERT,
+    fragmentShader: RING_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+    uniforms: { uRadius: { value: 0 }, uAlpha: { value: 0 }, uTime: { value: 0 } },
+  });
+  // RingGeometry is built in XY; after rotateX the local XY in the shader is (x, -z).
+  const ring = new Mesh(ringGeo, ringMat);
+  ring.position.y = WATER_Y + 0.02;
+  ring.visible = false;
+  root.add(ring);
+  disposables.push(ringGeo, ringMat);
+  let ringAge = -1;
+  let flash = 0;
+  const impact = (cam: Vector3) => {
+    ring.position.x = cam.x;
+    ring.position.z = cam.z - 2.6;
+    ringAge = 0;
+    flash = 1;
+  };
+  const spawnFoam = (cam: Vector3) => {
+    // Foam spray: low, radial droplets thrown outward from the impact point.
+    let made = 0;
+    for (let i = 0; i < D && made < D; i += 1) {
+      if (dLife[i] > 0) continue;
+      made += 1;
+      const a = Math.random() * Math.PI * 2;
+      const sp = 0.8 + Math.random() * 2.2;
+      dPos[i * 3] = cam.x + Math.cos(a) * 0.3;
+      dPos[i * 3 + 1] = WATER_Y + 0.03;
+      dPos[i * 3 + 2] = cam.z - 2.6 + Math.sin(a) * 0.3;
+      dVel[i * 3] = Math.cos(a) * sp;
+      dVel[i * 3 + 1] = 0.6 + Math.random() * 1.4;
+      dVel[i * 3 + 2] = Math.sin(a) * sp;
+      dSize[i] = 0.005 + Math.random() * 0.01;
+      dSeed[i] = Math.random();
+      dLife[i] = 1;
+    }
+  };
+
   let prevY: number | null = null;
   const tmp = new Vector3();
-  const state: WaterPostState = { near: 0, under: 0, line: 0.5 };
+  const state: WaterPostState = { near: 0, under: 0, line: 0.5, flash: 0 };
 
   return {
     root,
@@ -243,10 +322,15 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       const active = camY < WATER_Y + 9 && camY > WATER_Y - 30;
       root.visible = active;
       if (prevY !== null && active) {
-        if (prevY >= WATER_Y && camY < WATER_Y) spawnBubbles(camera.position, isMobile ? 120 : 280, 1);
+        if (prevY >= WATER_Y && camY < WATER_Y) {
+          spawnFoam(camera.position);
+          spawnBubbles(camera.position, isMobile ? 120 : 280, 1);
+          impact(camera.position);
+        }
         if (prevY < WATER_Y && camY >= WATER_Y) {
           spawnDrops(camera.position);
           spawnBubbles(camera.position, isMobile ? 40 : 90, 0.7);
+          impact(camera.position);
         }
       }
       prevY = camY;
@@ -303,6 +387,18 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
       sMat.uniforms.uPixels.value = pixels;
       sMat.uniforms.uTime.value = time;
       sMat.uniforms.uCamY.value = camY;
+
+      if (ringAge >= 0) {
+        ringAge += dt;
+        const k = ringAge / 1.8;
+        ring.visible = k < 1;
+        ringMat.uniforms.uRadius.value = 0.2 + 6.5 * (1 - Math.pow(1 - Math.min(k, 1), 2.2));
+        ringMat.uniforms.uAlpha.value = 1 - MathUtils.smoothstep(k, 0.35, 1);
+        ringMat.uniforms.uTime.value = time;
+        if (k >= 1) ringAge = -1;
+      }
+      flash = Math.max(0, flash - dt * 1.4);
+      state.flash = flash;
 
       // Screen-space water line for the post pass.
       const dy = camY - WATER_Y;
