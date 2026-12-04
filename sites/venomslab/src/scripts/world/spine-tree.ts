@@ -16,7 +16,6 @@
 import {
   AdditiveBlending,
   BufferGeometry,
-  ConeGeometry,
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -30,11 +29,12 @@ import {
   Points,
   Quaternion,
   ShaderMaterial,
-  TorusGeometry,
+  LatheGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FOG_DENSITY, GLSL_FOG, PALETTE, studioChrome, taperedTube } from './sculptures.ts';
+import { FOG_DENSITY, GLSL_FOG, GLSL_SNOISE, PALETTE, studioChrome, taperedTube } from './sculptures.ts';
 
 type Disposables = { dispose: () => void }[];
 
@@ -103,11 +103,204 @@ const NERVE_FRAG = /* glsl */ `
     float run = fract(vUv.x * uRepeat - uTime * uSpeed + vSeed * 7.13);
     float pulse = smoothstep(0.0, 0.025, run) * (1.0 - smoothstep(0.025, 0.14, run));
     float tip = 1.0 - smoothstep(0.82, 1.0, vUv.x);
-    vec3 col = emerald * 0.22 + bio * 0.12;
-    col += mix(cyan, uv, step(0.82, fract(vSeed * 13.7))) * pulse * 1.7;
+    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
+    vec3 coral = vec3(1.0, 0.3294, 0.4392);
+    // Dim violet axon with travelling action potentials in cyan, orchid and coral.
+    vec3 col = uv * 0.13 + emerald * 0.05 + bio * 0.03;
+    float pick = fract(vSeed * 13.7);
+    vec3 pc = pick < 0.45 ? cyan : pick < 0.75 ? orchid : pick < 0.9 ? uv : coral;
+    col += pc * pulse * 1.7;
     gl_FragColor = vec4(col * tip * uGain * (1.0 - fogFactor()), 1.0);
   }
 `;
+
+
+// ── Bone (State 05) ──────────────────────────────────────────────────────
+// Realistic cortical bone without scene lights: a fixed cinematic key in view
+// space, wrap diffuse with an Oxblood subsurface terminator, cancellous pores,
+// a wet low specular and a cool Cyan/Ultraviolet rim light.
+const BONE_VERT = /* glsl */ `
+  varying vec3 vN, vEye, vLocal;
+  varying float vFogDepth;
+  void main() {
+    vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vLocal = position;
+    vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+    vEye = -mv.xyz;
+    vFogDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const BONE_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uDisc;
+  varying vec3 vN, vEye, vLocal;
+  ${GLSL_SNOISE}
+  ${GLSL_FOG}
+  void main() {
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    vec3 paper = vec3(0.804, 0.784, 0.722);
+    vec3 oxblood = vec3(0.396, 0.169, 0.208);
+    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
+    vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+    vec3 V = normalize(vEye);
+    float n1 = snoise(vLocal * 7.0);
+    float n2 = snoise(vLocal * 34.0 + 3.1);
+    // Micro relief: bend the normal with noise so the cortex is never smooth plastic.
+    vec3 bump = vec3(snoise(vLocal * 22.0), snoise(vLocal * 22.0 + 11.0), snoise(vLocal * 22.0 + 23.0));
+    N = normalize(N + bump * (0.16 - 0.1 * uDisc));
+    float pores = smoothstep(0.45, 0.95, n2) * (1.0 - uDisc);
+    vec3 albedo = mix(paper, ivory, 0.55 + 0.45 * n1);
+    albedo = mix(albedo, oxblood * 0.8, pores * 0.4);
+    if (uDisc > 0.5) {
+      // Annulus fibrosus: crossing collagen lamellae.
+      float ang = atan(vLocal.z, vLocal.x);
+      float lam = sin(ang * 46.0 + vLocal.y * 160.0) * sin(ang * 46.0 - vLocal.y * 160.0);
+      albedo = mix(paper * 0.85, ivory, 0.5 + 0.5 * lam);
+    }
+    vec3 L = normalize(vec3(-0.55, 0.7, 0.5));
+    float ndl = dot(N, L);
+    float wrap = clamp((ndl + 0.5) / 1.5, 0.0, 1.0);
+    vec3 col = albedo * (0.09 + 0.78 * wrap * wrap);
+    // Subsurface: warm blood-lit terminator.
+    col += oxblood * (1.0 - abs(ndl)) * 0.2;
+    // Wet periosteum: tight, low specular.
+    vec3 H = normalize(L + V);
+    col += ivory * pow(max(dot(N, H), 0.0), 48.0) * 0.22 * (1.0 - pores);
+    // Cool fill from below/right and a moving Ultraviolet→Cyan rim.
+    col += uvc * 0.06 * clamp(-N.y * 0.6 + N.x * 0.6, 0.0, 1.0);
+    float rim = pow(1.0 - abs(dot(N, V)), 3.0);
+    vec3 rimCol = mix(uvc, cyan, 0.5 + 0.5 * sin(vLocal.y * 4.0 + uTime * 0.5));
+    rimCol = mix(rimCol, cyan, uDisc * 0.5);
+    col += rimCol * rim * 0.42;
+    // Discs glow faintly from within, like lit cartilage.
+    col += mix(cyan, uvc, 0.6) * uDisc * 0.06;
+    gl_FragColor = vec4(applyFog(col), 1.0);
+  }
+`;
+
+/** Tube with a custom radius profile and a flattened cross-section. */
+function organicTube(points: Vector3[], segments: number, radial: number, radius: (u: number) => number, flat = 1): BufferGeometry {
+  const g = taperedTube(points, segments, radial, 1, 1, 0);
+  // taperedTube with r0=r1=1 gives a unit tube; rescale each ring around its centre.
+  const pos = g.attributes.position as Float32BufferAttribute;
+  const ring = radial + 1;
+  for (let i = 0; i <= segments; i += 1) {
+    let cx = 0, cy = 0, cz = 0;
+    for (let j = 0; j < radial; j += 1) {
+      const k = i * ring + j;
+      cx += pos.getX(k); cy += pos.getY(k); cz += pos.getZ(k);
+    }
+    cx /= radial; cy /= radial; cz /= radial;
+    const r = radius(i / segments);
+    for (let j = 0; j <= radial; j += 1) {
+      const k = i * ring + j;
+      const dx = (pos.getX(k) - cx) * r * flat;
+      const dy = (pos.getY(k) - cy) * r;
+      const dz = (pos.getZ(k) - cz) * r;
+      pos.setXYZ(k, cx + dx, cy + dy, cz + dz);
+    }
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Rounded process profile: thick root, tapering shaft, blunt rounded tip. */
+const processRadius = (r0: number, r1: number) => (u: number) => {
+  const shaft = MathUtils.lerp(r0, r1, Math.pow(u, 0.9));
+  const tip = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (u - 0.82) / 0.18), 2)));
+  return Math.max(0.002, shaft * (u > 0.82 ? Math.max(tip, 0.05) : 1));
+};
+
+function noise3(x: number, y: number, z: number) {
+  return (
+    Math.sin(x * 1.7 + Math.sin(y * 2.3) * 1.3) * Math.cos(z * 1.9 + Math.sin(x * 1.1)) * 0.6 +
+    Math.sin(y * 3.7 + z * 2.9 + Math.cos(x * 3.1)) * 0.4
+  );
+}
+
+/** A lumbar-style vertebra: anterior (body) toward -Z, posterior (spinous) toward +Z. */
+function buildVertebra(): BufferGeometry {
+  // Vertebral body: concave waist, rolled endplate rims, kidney footprint.
+  const R = 0.34, H = 0.4;
+  const prof: Vector2[] = [new Vector2(0.0001, -H / 2 + 0.015)];
+  const N = 22;
+  for (let i = 0; i <= N; i += 1) {
+    const t = i / N;
+    const y = -H / 2 + t * H;
+    const waist = 1 - 0.13 * Math.sin(t * Math.PI);
+    const roll = 1 - 0.07 * (Math.pow(Math.max(0, (Math.abs(t - 0.5) - 0.42) / 0.08), 2));
+    prof.push(new Vector2(R * waist * roll, y));
+  }
+  prof.push(new Vector2(0.0001, H / 2 - 0.015));
+  const body = new LatheGeometry(prof, 44);
+  {
+    const p = body.attributes.position as Float32BufferAttribute;
+    for (let i = 0; i < p.count; i += 1) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      x *= 1.24;
+      z *= z > 0 ? 0.58 : 0.92; // flattened posterior wall, round anterior
+      // Shallow concave endplates.
+      const rr = Math.hypot(x / 1.24, z) / R;
+      if (Math.abs(y) > H / 2 - 0.03) y -= Math.sign(y) * 0.025 * (1 - rr * rr);
+      p.setXYZ(i, x, y, z - 0.4);
+    }
+    body.computeVertexNormals();
+  }
+  const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+  const parts: BufferGeometry[] = [body];
+  for (const s of [-1, 1]) {
+    // Pedicle → lamina: the neural arch around the cord.
+    parts.push(organicTube([v(s * 0.15, 0.02, -0.26), v(s * 0.18, 0.02, -0.1), v(s * 0.17, 0.0, 0.04), v(s * 0.09, -0.02, 0.16), v(0, -0.03, 0.2)], 22, 14, (u) => 0.07 - 0.015 * Math.sin(u * Math.PI), 1));
+    // Transverse process.
+    parts.push(organicTube([v(s * 0.17, 0.04, -0.06), v(s * 0.36, 0.07, -0.02), v(s * 0.54, 0.06, 0.06), v(s * 0.64, 0.03, 0.12)], 18, 12, processRadius(0.065, 0.034), 1));
+    // Superior articular process (mammillary bump at the root).
+    parts.push(organicTube([v(s * 0.16, 0.02, 0.02), v(s * 0.19, 0.12, 0.05), v(s * 0.2, 0.22, 0.08)], 12, 12, processRadius(0.058, 0.036), 1));
+    // Inferior articular process.
+    parts.push(organicTube([v(s * 0.08, -0.02, 0.15), v(s * 0.1, -0.13, 0.18), v(s * 0.11, -0.24, 0.2)], 12, 12, processRadius(0.05, 0.032), 1));
+  }
+  // Spinous process: a tall, laterally thin blade angled down and back.
+  parts.push(organicTube([v(0, -0.01, 0.17), v(0, -0.06, 0.34), v(0, -0.14, 0.5), v(0, -0.21, 0.62)], 22, 16, processRadius(0.11, 0.07), 0.42));
+  for (const g of parts) {
+    if (g.attributes.uv) g.deleteAttribute('uv');
+    if (!g.attributes.normal) g.computeVertexNormals();
+  }
+  const merged = mergeGeometries(parts.map((g) => (g.index ? g : g)), false)!;
+  for (const g of parts) g.dispose();
+  // Organic irregularity: small low-frequency displacement along the normal.
+  const p = merged.attributes.position as Float32BufferAttribute;
+  const n = merged.attributes.normal as Float32BufferAttribute;
+  for (let i = 0; i < p.count; i += 1) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const d = noise3(x * 9, y * 9, z * 9) * 0.012;
+    p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
+  }
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/** Intervertebral disc: a bulging barrel matching the body's kidney footprint. */
+function buildDisc(): BufferGeometry {
+  const R = 0.33, H = 0.13;
+  const prof: Vector2[] = [new Vector2(0.0001, -H / 2)];
+  for (let i = 0; i <= 10; i += 1) {
+    const t = i / 10;
+    prof.push(new Vector2(R * (1 + 0.07 * Math.sin(t * Math.PI)), -H / 2 + t * H));
+  }
+  prof.push(new Vector2(0.0001, H / 2));
+  const g = new LatheGeometry(prof, 40);
+  const p = g.attributes.position as Float32BufferAttribute;
+  for (let i = 0; i < p.count; i += 1) {
+    const z = p.getZ(i);
+    p.setXYZ(i, p.getX(i) * 1.24, p.getY(i), (z > 0 ? z * 0.58 : z * 0.92) - 0.4);
+  }
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return g;
+}
 
 /** Bark for the trunk, branches and roots (roots turn to coral underwater). */
 const BARK_VERT = /* glsl */ `
@@ -404,53 +597,17 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
 
   // 3. Vertebrae: one merged bone shape, instanced down the column.
-  const vertebraMat = studioChrome({
-    base: [0.03, 0.035, 0.032],
-    band: [0.4, 0.392, 0.373], // Laboratory Ivory bone-glass
-    hot: PALETTE.ivory,
-    warm: PALETTE.ultraviolet,
-    rim: PALETTE.biolum,
-    rimPower: 2.3,
-    localScale: 1.6,
-    pulse: 0.5,
-    pulseFreq: 2,
-    instanced: true,
-  });
-  const discMat = studioChrome({
-    base: [0.01, 0.06, 0.045],
-    band: PALETTE.venomEmerald,
-    hot: PALETTE.biolum,
-    warm: PALETTE.cyan,
-    rim: PALETTE.biolum,
-    opacity: 0.72,
-    pulse: 1.2,
-    pulseFreq: 3,
-    instanced: true,
-  });
+  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uFogDensity: { value: FOG_DENSITY } });
+  const vertebraMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, uniforms: boneUniforms() });
+  const discMat = new ShaderMaterial({ vertexShader: BONE_VERT, fragmentShader: BONE_FRAG, uniforms: boneUniforms() });
+  discMat.uniforms.uDisc.value = 1;
   disposables.push(vertebraMat, discMat);
-  const vertebraGeo = (() => {
-    const body = new CylinderGeometry(0.36, 0.38, 0.42, 22, 1);
-    body.translate(0, 0, -0.46);
-    const arch = new TorusGeometry(0.2, 0.055, 8, 20, Math.PI);
-    arch.rotateX(Math.PI / 2);
-    const spinous = new ConeGeometry(0.075, 0.64, 10);
-    spinous.rotateX(Math.PI / 2 + 0.38);
-    spinous.translate(0, -0.12, 0.5);
-    const tL = new CylinderGeometry(0.04, 0.06, 0.52, 8);
-    tL.rotateZ(Math.PI / 2 - 0.12);
-    tL.translate(-0.42, 0.03, 0.04);
-    const tR = new CylinderGeometry(0.04, 0.06, 0.52, 8);
-    tR.rotateZ(-Math.PI / 2 + 0.12);
-    tR.translate(0.42, 0.03, 0.04);
-    const parts = [body, arch, spinous, tL, tR];
-    for (const p of parts) p.deleteAttribute('uv');
-    const merged = mergeGeometries(parts, false)!;
-    for (const p of parts) p.dispose();
-    return merged;
-  })();
-  const discGeo = new CylinderGeometry(0.33, 0.33, 0.16, 20, 1);
-  discGeo.translate(0, 0, -0.46);
+  const vertebraGeo = buildVertebra();
+  const discGeo = buildDisc();
   disposables.push(vertebraGeo, discGeo);
+  // Three-quarter view: the column is turned so the bodies, arches and
+  // spinous processes read in profile instead of stacking end-on.
+  const VIEW_YAW = 1.05;
 
   const VERT_COUNT = 18;
   const spacing = (SPINE_TOP_Y - SPINE_BOTTOM_Y) / (VERT_COUNT - 1);
@@ -462,15 +619,18 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     // Molecules condense into bone: the first vertebrae grow in from the rungs.
     const grow = MathUtils.smoothstep(k, -0.5, 4.5);
     // The lumbar column is larger, as in a real spine.
-    const size = (0.98 + 0.38 * (k / (VERT_COUNT - 1))) * (0.12 + 0.88 * grow);
+    const size = 1.55 * (0.92 + 0.34 * (k / (VERT_COUNT - 1))) * (0.12 + 0.88 * grow);
     const dz = (spineZ(y - 0.2) - spineZ(y + 0.2)) / 0.4;
     const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.atan(dz) * 0.8 + (1 - grow) * 1.2);
-    const twist = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (1 - grow) * 2.4);
+    const twist = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), VIEW_YAW + (1 - grow) * 2.4);
     q.multiply(twist);
-    vertebrae.setMatrixAt(k, new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 0.95, size)));
+    vertebrae.setMatrixAt(k, new Matrix4().compose(new Vector3(0, y, spineZ(y)), q, new Vector3(size, size * 1.12, size)));
     if (k < VERT_COUNT - 1) {
+      // The disc fills the gap between neighbouring endplates, as in a real column.
+      const bodyH = 0.4 * size * 1.12;
+      const discH = MathUtils.clamp(spacing - bodyH * 0.98, 0.05, 0.24 * size);
       const yd = y - spacing * 0.5;
-      discs.setMatrixAt(k, new Matrix4().compose(new Vector3(0, yd, spineZ(yd)), q, new Vector3(size, size, size)));
+      discs.setMatrixAt(k, new Matrix4().compose(new Vector3(0, yd, spineZ(yd)), q, new Vector3(size, discH / 0.13, size)));
     }
 
     // Nerve pathways leave between the vertebrae on both sides.
@@ -656,12 +816,15 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   const tints = new Float32Array(leafCount * 3);
   const seeds = new Float32Array(leafCount);
   const leafPalette: [number, [number, number, number]][] = [
-    [0.36, PALETTE.venomEmerald],
-    [0.24, PALETTE.impEmerald],
-    [0.2, PALETTE.biolum],
-    [0.08, PALETTE.cyan],
-    [0.07, PALETTE.ultraviolet],
-    [0.05, PALETTE.orchid],
+    // A living, many-hued canopy: emerald still leads, but Ultraviolet,
+    // Orchid, Cyan and Coral foliage give the crown its colour.
+    [0.22, PALETTE.venomEmerald],
+    [0.1, PALETTE.impEmerald],
+    [0.12, PALETTE.biolum],
+    [0.14, PALETTE.cyan],
+    [0.18, PALETTE.ultraviolet],
+    [0.16, PALETTE.orchid],
+    [0.08, PALETTE.coral],
   ];
   const pickTint = () => {
     let r = rand();

@@ -79,6 +79,9 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uBloom;
   uniform float uWide;
   uniform vec3 uTint;
+  uniform vec3 uShadowKey;
+  uniform vec3 uHiKey;
+  uniform float uGreenTame;
   uniform vec2 uAspect;
   uniform float uMobile;
   varying vec2 vUv;
@@ -116,6 +119,16 @@ const COMPOSITE_FRAG = /* glsl */ `
     float halo = exp(-r2 * 5.0);
     col += uTint * uTransition * (0.05 + 0.07 * halo);
 
+    // Palette grade: each biological state has its own key colour. Emerald
+    // stays the brand, but it no longer floods every pixel: green-dominant
+    // light is pulled back, shadows take the state's key (Ultraviolet,
+    // Oxblood, Orchid, Cyan) and highlights pick up its accent.
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    float gEx = max(0.0, col.g - max(col.r, col.b));
+    col.g -= gEx * uGreenTame;
+    col += uShadowKey * (1.0 - smoothstep(0.0, 0.2, lum)) * 0.05 * smoothstep(0.0, 0.5, length(ca) + 0.2);
+    col = mix(col, col * (0.7 + 0.6 * uHiKey), smoothstep(0.2, 0.85, lum) * 0.32);
+
     // Soft optical vignette + filmic grain (dithers 8-bit bloom gradients).
     col *= mix(1.0, smoothstep(0.95, 0.18, length(ca) * 1.05), 0.55);
     float g = hash(vUv * 1024.0 + fract(uTime * 7.31) * 113.0) - 0.5;
@@ -138,6 +151,10 @@ export interface PostFrame {
   transition: number;
   velocity: number;
   tint: Color;
+  /** State key colour for the shadows (palette grade). */
+  shadowKey?: Color;
+  /** State accent multiplied into the highlights. */
+  hiKey?: Color;
 }
 
 export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boolean }): CinematicPost {
@@ -198,6 +215,9 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       uBloom: { value: opts.mobile ? 0.8 : 1.0 },
       uWide: { value: 1 },
       uTint: { value: new Color() },
+      uShadowKey: { value: new Color() },
+      uHiKey: { value: new Color(1, 1, 1) },
+      uGreenTame: { value: 0.4 },
       uAspect: { value: new Vector2(1, 1) },
       uMobile: { value: opts.mobile ? 1 : 0 },
     },
@@ -274,6 +294,8 @@ export function createCinematicPost(renderer: WebGLRenderer, opts: { mobile: boo
       composite.uniforms.uTransition.value = frame.transition;
       composite.uniforms.uVelocity.value = frame.velocity;
       composite.uniforms.uTint.value.copy(frame.tint);
+      if (frame.shadowKey) composite.uniforms.uShadowKey.value.copy(frame.shadowKey);
+      if (frame.hiKey) composite.uniforms.uHiKey.value.copy(frame.hiKey);
       pass(composite, null);
     },
     dispose() {

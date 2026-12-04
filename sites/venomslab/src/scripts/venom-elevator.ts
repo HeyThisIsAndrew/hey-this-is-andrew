@@ -754,6 +754,11 @@ function initVenomElevator(): void {
   let perfSlowFor = 0;
   let perfStep = 0;
   const transitionTint = new Color();
+  // Palette grade keys per state (V, DNA, spine, tree, ocean, singularity).
+  const SHADOW_KEYS = [0x8b5cf6, 0x35d9e8, 0x652b35, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((c) => new Color(c));
+  const HI_KEYS = [0xe5e1d6, 0x35d9e8, 0xe5e1d6, 0xff5470, 0x35d9e8, 0xd54beb].map((c) => new Color(c));
+  const gradeShadow = new Color();
+  const gradeHi = new Color();
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
   const FLOOR_TINTS = [0x008f65, 0x35d9e8, 0x45d6a0, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
   let spineTree: SpineTree | null = null;
@@ -2191,6 +2196,8 @@ function initVenomElevator(): void {
           transition: crossing,
           velocity: smoothVelocity,
           tint: transitionTint,
+          shadowKey: gradeShadow.copy(SHADOW_KEYS[fl]).lerp(SHADOW_KEYS[Math.min(5, fl + 1)], fr),
+          hiKey: gradeHi.copy(HI_KEYS[fl]).lerp(HI_KEYS[Math.min(5, fl + 1)], fr),
         });
       } else {
         renderer.render(scene, camera);

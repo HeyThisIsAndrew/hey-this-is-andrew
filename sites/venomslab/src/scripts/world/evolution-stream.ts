@@ -15,6 +15,7 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   Group,
+  LineSegments,
   MathUtils,
   Mesh,
   Points,
@@ -25,6 +26,10 @@ type Disposables = { dispose: () => void }[];
 
 // Depth palette shared by the field shaders (fluorescents are shader-only).
 const GLSL_EVO = /* glsl */ `
+  // Each depth has its own key so the descent walks through the palette
+  // instead of sitting on emerald: V (emerald/UV) → cell (UV) → DNA (cyan)
+  // → spine (ultraviolet/oxblood) → tree (orchid/coral) → ocean (cyan)
+  // → singularity (ultraviolet/orchid).
   vec3 evoColor(float y) {
     float t = -y;
     vec3 emer = vec3(0.0, 0.5608, 0.3961);    // #008F65 Venom Emerald
@@ -32,10 +37,14 @@ const GLSL_EVO = /* glsl */ `
     vec3 cyan = vec3(0.2078, 0.851, 0.9098);  // #35D9E8 Fluorescent Cyan
     vec3 orch = vec3(0.8353, 0.2941, 0.9216); // #D54BEB Electric Orchid
     vec3 uvc = vec3(0.5451, 0.3608, 0.9647);  // #8B5CF6 Ultraviolet
-    vec3 c = mix(emer, bio, smoothstep(8.0, 40.0, t));
-    c = mix(c, cyan, smoothstep(78.0, 90.0, t) * 0.7);
-    c = mix(c, orch, smoothstep(88.0, 100.0, t) * 0.55);
-    c = mix(c, uvc, smoothstep(97.0, 108.0, t) * 0.75);
+    vec3 coral = vec3(1.0, 0.3294, 0.4392);   // #FF5470 Coral
+    vec3 ox = vec3(0.396, 0.169, 0.208);      // #652B35 Oxblood
+    vec3 c = mix(emer, uvc, smoothstep(2.0, 14.0, t));
+    c = mix(c, cyan, smoothstep(20.0, 28.0, t));
+    c = mix(c, mix(uvc, ox * 1.6, 0.35), smoothstep(36.0, 44.0, t));
+    c = mix(c, mix(orch, coral, 0.35), smoothstep(54.0, 62.0, t));
+    c = mix(c, mix(cyan, bio, 0.25), smoothstep(76.0, 84.0, t));
+    c = mix(c, mix(uvc, orch, 0.4), smoothstep(94.0, 102.0, t));
     return c;
   }
 `;
@@ -104,7 +113,9 @@ const VEIL_FRAG = /* glsl */ `
     float ang = atan(vUv.y, vUv.x);
     float wisp = 0.75 + 0.25 * sin(ang * 3.0 + vSeed * 9.0 + uTime * 0.05) * sin(r * 5.0 - uTime * 0.07 + vSeed * 4.0);
     float a = exp(-r * r * 3.2) * wisp;
-    gl_FragColor = vec4(evoColor(vY - 6.0 * vSeed) * a * 0.075, 1.0);
+    vec3 vc = evoColor(vY - 6.0 * vSeed);
+    vc = mix(vc, vSeed < 0.33 ? vec3(0.5451, 0.3608, 0.9647) : vSeed < 0.66 ? vec3(0.396, 0.169, 0.208) * 1.8 : vc, 0.45);
+    gl_FragColor = vec4(vc * a * 0.085, 1.0);
   }
 `;
 
@@ -188,6 +199,40 @@ const ORG_FRAG = /* glsl */ `
     if (a < 0.004) discard;
     gl_FragColor = vec4(col * a, 1.0);
   }
+`;
+
+// Scroll rush: palette specks that ride with the camera and stretch into
+// streaks with scroll velocity, so every step of the descent has motion.
+const RUSH_VERT = /* glsl */ `
+  attribute vec3 aBase;
+  attribute vec4 aSeed;
+  attribute float aEnd;
+  attribute vec3 aColor;
+  uniform float uCamY;
+  uniform float uTravel;
+  uniform float uVel;
+  uniform float uTime;
+  varying vec3 vColor;
+  varying float vAlpha;
+  const float H = 26.0;
+  void main() {
+    float par = 0.55 + aSeed.x * 0.9; // parallax by depth layer
+    float y = mod(aBase.y + uTravel * par + aSeed.y * 3.0, H) - H * 0.5;
+    vec3 p = vec3(aBase.x + sin(uTime * 0.3 + aSeed.z * 6.28) * 0.2, uCamY + y, aBase.z);
+    // Streak along the travel direction: the tail trails behind.
+    float len = 0.035 + min(abs(uVel), 6.0) * 0.16 * par;
+    p.y -= aEnd * len * (uVel >= 0.0 ? 1.0 : -1.0);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vColor = aColor;
+    float edge = 1.0 - smoothstep(0.36 * H, 0.5 * H, abs(y));
+    vAlpha = edge * (0.28 + min(abs(uVel), 4.0) * 0.18) * (1.0 - aEnd * 0.85) * (0.6 + 0.4 * sin(uTime * 2.0 + aSeed.w * 30.0));
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const RUSH_FRAG = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() { gl_FragColor = vec4(vColor * vAlpha, 1.0); }
 `;
 
 function mulberry(seed: number) {
@@ -329,6 +374,53 @@ export function createEvolutionStream(isMobile: boolean, disposables: Disposable
     root.add(g);
   }
 
+  // Scroll rush (camera-relative, never culled while the world runs).
+  const rushCount = isMobile ? 420 : 1000;
+  const rBase = new Float32Array(rushCount * 2 * 3);
+  const rSeed = new Float32Array(rushCount * 2 * 4);
+  const rEnd = new Float32Array(rushCount * 2);
+  const rColor = new Float32Array(rushCount * 2 * 3);
+  const RUSH_COLORS = [
+    [0.2078, 0.851, 0.9098], [0.5451, 0.3608, 0.9647], [0.8353, 0.2941, 0.9216],
+    [1.0, 0.3294, 0.4392], [0.2706, 0.8392, 0.6275], [0.898, 0.882, 0.839],
+  ];
+  for (let i = 0; i < rushCount; i += 1) {
+    const z = 4 - Math.pow(rand(), 0.7) * 16;
+    const spread = isMobile ? 2.4 + (8 - z) * 0.32 : 6 + (8 - z) * 0.62;
+    const base = [(rand() - 0.5) * 2 * spread, rand() * 26, z];
+    const seed = [rand(), rand(), rand(), rand()];
+    const c = RUSH_COLORS[Math.floor(rand() * RUSH_COLORS.length)];
+    for (let e = 0; e < 2; e += 1) {
+      const k = i * 2 + e;
+      rBase.set(base, k * 3);
+      rSeed.set(seed, k * 4);
+      rEnd[k] = e;
+      rColor.set(c, k * 3);
+    }
+  }
+  const rushGeo = new BufferGeometry();
+  rushGeo.setAttribute('position', new Float32BufferAttribute(rBase, 3));
+  rushGeo.setAttribute('aBase', new Float32BufferAttribute(rBase, 3));
+  rushGeo.setAttribute('aSeed', new Float32BufferAttribute(rSeed, 4));
+  rushGeo.setAttribute('aEnd', new Float32BufferAttribute(rEnd, 1));
+  rushGeo.setAttribute('aColor', new Float32BufferAttribute(rColor, 3));
+  const rushMat = new ShaderMaterial({
+    vertexShader: RUSH_VERT,
+    fragmentShader: RUSH_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uCamY: { value: 0 }, uTravel: { value: 0 }, uVel: { value: 0 }, uTime: { value: 0 } },
+  });
+  const rush = new LineSegments(rushGeo, rushMat);
+  rush.frustumCulled = false;
+  rush.renderOrder = 3;
+  root.add(rush);
+  disposables.push(rushGeo, rushMat);
+  let lastCamY: number | null = null;
+  let lastTime = 0;
+  let vel = 0;
+
   return {
     root,
     parts: { depth: depthGroups },
@@ -340,6 +432,19 @@ export function createEvolutionStream(isMobile: boolean, disposables: Disposable
       orgMat.uniforms.uTime.value = time;
       orgMat.uniforms.uPixels.value = pixels;
       orgMat.uniforms.uCamY.value = cameraY;
+      // Camera velocity (units/s) drives the streak length; specks travel up
+      // past the lens as the visitor descends.
+      const dt = Math.min(0.1, Math.max(0.001, time - lastTime));
+      if (lastCamY !== null) {
+        const v = (lastCamY - cameraY) / dt;
+        vel += (v - vel) * Math.min(1, dt * 8);
+      }
+      lastCamY = cameraY;
+      lastTime = time;
+      rushMat.uniforms.uCamY.value = cameraY;
+      rushMat.uniforms.uTravel.value = -cameraY;
+      rushMat.uniforms.uVel.value = vel;
+      rushMat.uniforms.uTime.value = time;
       for (const g of depthGroups) g.visible = Math.abs(cameraY - g.userData.center) < 32;
     },
   };
