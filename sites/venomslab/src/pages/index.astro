@@ -1,0 +1,2188 @@
+---
+import { getImage } from 'astro:assets';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LabDoorIntro from '@andrew/ui/venomslab/LabDoorIntro.astro';
+import VenomElevatorStage from '@andrew/ui/venomslab/VenomElevatorStage.astro';
+import ElevatorHud, { type ElevatorFloor } from '@andrew/ui/venomslab/ElevatorHud.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, QUICK_SEARCH_TERMS, SITE, url } from '../data/site';
+import {
+  getExperiments,
+  getLabConfig,
+  getObservations,
+  getSpecimens,
+  getTheories,
+} from '../data/content';
+
+const config = getLabConfig();
+const experiments = getExperiments();
+const specimens = getSpecimens();
+const observations = getObservations();
+const theories = getTheories();
+const primaryTheory = theories[0];
+
+const ELEVATOR_FLOORS: ElevatorFloor[] = [
+  { index: 0, code: 'L-00', depth: '000m', label: 'SURFACE ENTRY // V', targetId: 'floor-00' },
+  { index: 1, code: 'L-01', depth: '-100m', label: 'EXPERIMENTS // DNA', targetId: 'floor-01' },
+  { index: 2, code: 'L-02', depth: '-200m', label: 'OBSERVATIONS // CELL', targetId: 'floor-02' },
+  { index: 3, code: 'L-03', depth: '-300m', label: 'THEORY // KNOT', targetId: 'floor-03' },
+  { index: 4, code: 'L-04', depth: '-400m', label: 'SPECIMENS // ORGANISM', targetId: 'floor-04' },
+  { index: 5, code: 'L-05', depth: '-500m', label: 'SUBJECT // SINGULARITY', targetId: 'floor-05' },
+];
+
+async function optSrc(image: (typeof experiments)[number]['image'], width = 760) {
+  if ('remote' in image) return { src: image.src, width: image.width, height: image.height };
+  const opt = await getImage({ src: image, width, format: 'webp' });
+  return {
+    src: opt.src,
+    width: Number(opt.attributes.width) || width,
+    height: Number(opt.attributes.height) || Math.round(width * 1.25),
+  };
+}
+
+const featuredExperiments = await Promise.all(
+  experiments.slice(0, 3).map(async (exp, idx) => ({
+    ...exp,
+    img: await optSrc(exp.image, 760),
+    href: url(`/experiments/${exp.id}/`),
+    parallaxAttr: idx === 0 ? 'mid' : idx === 1 ? 'fast' : 'slow',
+  })),
+);
+
+const specimenPlates = await Promise.all(
+  specimens.map(async (spec) => ({
+    ...spec,
+    img: await optSrc(spec.image, 680),
+    href: url(`/acquisitions/${spec.id}/`),
+  })),
+);
+
+const observationPlates = await Promise.all(
+  observations.map(async (obs, idx) => ({
+    ...obs,
+    img: await optSrc(obs.image, 640),
+    href: url(`/lab-notes/${obs.id}/`),
+    note: obs.note || COPY.temp.caption,
+    signature: obs.handwrittenAnnotation || 'Further investigation required. — V.',
+    parallaxAttr: idx === 0 ? 'slow' : idx === 1 ? 'fast' : 'mid',
+  })),
+);
+
+const homeTerminalCommands = [
+  'HELP',
+  'LIST EXPERIMENTS',
+  'IDENTIFY SUBJECT',
+  'VIEW LAB_NOTES',
+  'REPLAY INTRO',
+];
+
+const worldDataPayload = {
+  experiments: featuredExperiments.map((exp) => ({
+    id: exp.id,
+    code: exp.experimentalId,
+    title: exp.title,
+    href: exp.href,
+    src: exp.img.src,
+    width: exp.img.width,
+    height: exp.img.height,
+    temp: Boolean(exp.temp),
+  })),
+  observations: observationPlates.map((obs) => ({
+    id: obs.id,
+    code: obs.code,
+    title: obs.title,
+    href: obs.href,
+    src: obs.img.src,
+    width: obs.img.width,
+    height: obs.img.height,
+    temp: Boolean(obs.temp),
+  })),
+  specimens: specimenPlates.map((spec) => ({
+    id: spec.id,
+    code: spec.code,
+    title: spec.title,
+    href: spec.href,
+    src: spec.img.src,
+    width: spec.img.width,
+    height: spec.img.height,
+    temp: Boolean(spec.temp),
+  })),
+  dnaNav: [
+    {
+      id: 'experiments',
+      motorId: 'AXIS_001',
+      code: '01',
+      label: 'EXPERIMENTS',
+      envName: 'SPECIMEN CHAMBER',
+      recordId: featuredExperiments[0]?.experimentalId ?? 'EXP_001',
+      basePair: '006',
+      href: url('/experiments/'),
+      src: featuredExperiments[0]?.img.src ?? '',
+    },
+    {
+      id: 'venom-theory',
+      motorId: 'AXIS_002',
+      code: '02',
+      label: 'VENOM THEORIES',
+      envName: 'NEURAL NETWORK',
+      recordId: primaryTheory?.code ?? 'VENOM THEORY_001',
+      basePair: '012',
+      href: url('/venom-theory/'),
+      src: featuredExperiments[2]?.img.src ?? '',
+    },
+    {
+      id: 'lab-notes',
+      motorId: 'AXIS_003',
+      code: '03',
+      label: 'LAB NOTES',
+      envName: 'RESEARCH ARCHIVE',
+      recordId: observationPlates[0]?.code ?? 'LAB_NOTE_001',
+      basePair: '018',
+      href: url('/lab-notes/'),
+      src: observationPlates[0]?.img.src ?? '',
+    },
+    {
+      id: 'archive',
+      motorId: 'AXIS_004',
+      code: '04',
+      label: 'THE ARCHIVE',
+      envName: 'THE INDEX',
+      recordId: 'ARCHIVE_INDEX',
+      basePair: '024',
+      href: url('/archive/'),
+      src: featuredExperiments[1]?.img.src ?? '',
+    },
+    {
+      id: 'the-subject',
+      motorId: 'AXIS_005',
+      code: '05',
+      label: 'THE SUBJECT',
+      envName: 'BIOLOGICAL IDENTITY',
+      recordId: 'SUBJECT: VENOM',
+      basePair: '030',
+      href: url('/the-subject/'),
+      src: observationPlates[1]?.img.src ?? '',
+    },
+    {
+      id: 'acquisitions',
+      motorId: 'AXIS_006',
+      code: '06',
+      label: 'ACQUISITIONS',
+      envName: 'PRESERVATION CHAMBER',
+      recordId: specimenPlates[0]?.code ?? 'SPECIMEN_001',
+      basePair: '036',
+      href: url('/acquisitions/'),
+      src: specimenPlates[0]?.img.src ?? '',
+    },
+  ],
+};
+---
+
+<BaseLayout title="VENOMSLAB — V_SYSTEM // 001" description={SITE.description}>
+  <LabDoorIntro enabled={config.intro_door} targetId="floor-01" />
+  <VenomElevatorStage />
+  <ElevatorHud floors={ELEVATOR_FLOORS} />
+  <script
+    type="application/json"
+    id="venom-world-data"
+    set:html={JSON.stringify(worldDataPayload).replace(/</g, '\\u003c')}
+  ></script>
+
+  <div class="v-elevator-shaft" id="venom-elevator-shaft" data-elevator-shaft>
+    {/* FLOOR 00 // 000m — SURFACE ENTRY (Mobile-First IMG_1284 Clarity) */}
+    <section
+      id="floor-00"
+      class="v-floor v-floor--entry"
+      data-floor-index="0"
+      aria-labelledby="hero-title"
+    >
+      <div class="v-container v-entry-inner">
+        <details class="v-entry-scope">
+          <summary>EXPERIMENT_000</summary>
+          <div class="v-scope-tl">
+            <span class="v-scope-id">SPECIMEN: VENOM</span>
+            <span>ORIGIN: UNKNOWN</span>
+            <span>STRUCTURE: ADAPTIVE</span>
+            <span>STATUS: EVOLVING</span>
+            <div class="v-scope-coords" aria-label="Live spatial coordinates">
+              <span>X_ <strong data-coord-x>0.731</strong></span>
+              <span>Y_ <strong data-coord-y>0.482</strong></span>
+              <span>Z_ <strong data-coord-z>0.908</strong></span>
+            </div>
+          </div>
+        </details>
+        <div class="v-entry-stage-spacer">
+          <button class="v-descend" type="button" data-floor-jump="floor-01" aria-label="Descend to the DNA navigation">↓</button>
+          <svg class="v-still-seal" viewBox="-64 -64 128 128" aria-hidden="true">
+            <defs><linearGradient id="v-metal" x2="1" y2=".6">
+              <stop stop-color="#45D6A0"/><stop offset=".28" stop-color="#E5E1D6"/>
+              <stop offset=".49" stop-color="#075C42"/><stop offset=".82" stop-color="#B39A70"/>
+              <stop offset="1" stop-color="#45D6A0"/>
+            </linearGradient></defs>
+            <circle r="54" fill="none" stroke="url(#v-metal)" stroke-width="6"/>
+            <path d="M-27 -23H-16L0 14L16 -23H27L4 27H-4Z" fill="url(#v-metal)"/>
+          </svg>
+        </div>
+
+        <div class="v-entry-lockup">
+          <div class="v-entry-copy">
+
+            <h1 id="hero-title" class="v-entry-h1">
+              <span class="v-hero-line" data-hero-line>{COPY.hero.line1}</span>
+              <span class="v-hero-line" data-hero-line>{COPY.hero.line2}</span>
+              <span class="v-hero-line v-hero-line--sub" data-hero-line>{COPY.hero.line3}</span>
+            </h1>
+          </div>
+
+          <div class="v-entry-cta-col">
+            <p class="v-entry-motto"><em>{SITE.tagline}</em></p>
+
+            <div class="v-entry-actions">
+              <button type="button" class="v-btn-emerald" data-floor-jump="floor-01">
+                ACCESS THE LAB <span aria-hidden="true">↗</span>
+              </button>
+              <a href={url('/experiments/')} class="v-btn-outline">
+                VIEW RECORDS
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {/* FLOOR -01 // -100m — STATE 02: BIO-FLUID & DNA · ACTIVE EXPERIMENTS */}
+    <section
+      id="floor-01"
+      class="v-floor v-floor--experiments"
+      data-floor-index="1"
+      aria-labelledby="floor-01-title"
+    >
+      <div class="v-container v-chamber-inner">
+        <header class="v-chamber-header" data-parallax-slow>
+          <div class="v-chamber-eyebrow">
+            <span class="v-floor-stamp">L-01 // -100m</span>
+            <span class="v-chamber-tag">STATE 04: VENOM DNA NAVIGATION AXIS</span>
+          </div>
+          <h2 id="floor-01-title" class="v-chamber-title">{COPY.experiments.headline}</h2>
+          <p class="v-chamber-statement">{COPY.experiments.statement}</p>
+        </header>
+
+        <nav class="v-dna-static" aria-label="Lab sections">
+          {worldDataPayload.dnaNav.map(({ href, label }) => <a href={href}>{label}</a>)}
+        </nav>
+        <section
+          id="v-dna-telemetry"
+          class="v-dna-telemetry"
+          aria-label="DNA Double Helix Navigation Telemetry"
+          tabindex="0"
+        >
+          <div class="v-dna-top">
+            <span class="v-dna-kicker">DNA_AXIS // <strong data-dna-motor>AXIS_001</strong></span>
+            <span class="v-dna-status" data-dna-status>IDLE</span>
+          </div>
+
+          <div class="v-dna-focus-row">
+            <button
+              type="button"
+              class="v-dna-step"
+              data-dna-prev
+              aria-label="Rotate DNA helix to previous category"
+            >
+              ←
+            </button>
+            <a
+              href={url('/experiments/')}
+              class="v-dna-active-link"
+              data-dna-enter
+              aria-label="EXPERIMENTS — SPECIMEN CHAMBER"
+            >
+              <span class="v-sr-only" data-dna-sr-label>EXPERIMENTS — SPECIMEN CHAMBER</span>
+              <span class="v-dna-active-visual" aria-hidden="true" data-dna-visual-label>EXPERIMENTS</span>
+              <span class="v-dna-active-env" aria-hidden="true" data-dna-env>SPECIMEN CHAMBER →</span>
+            </a>
+            <button
+              type="button"
+              class="v-dna-step"
+              data-dna-next
+              aria-label="Rotate DNA helix to next category"
+            >
+              →
+            </button>
+          </div>
+
+          <div class="v-dna-metrics" aria-label="Simulated DNA rotary telemetry">
+            <span>TWIST: <strong data-dna-rot>0.00°</strong></span>
+            <span>TARGET: <strong data-dna-target>0.00°</strong></span>
+            <span>BASE_PAIR: <strong data-dna-bp>006</strong></span>
+            <span>RECORD: <strong data-dna-record>EXP_001</strong></span>
+          </div>
+
+          <div class="v-dna-pills" role="group" aria-label="Spin DNA navigation to category">
+            <button type="button" class="v-dna-pill is-active" data-dna-pill="0" aria-label="EXPERIMENTS">01</button>
+            <button type="button" class="v-dna-pill" data-dna-pill="1" aria-label="VENOM THEORIES">02</button>
+            <button type="button" class="v-dna-pill" data-dna-pill="2" aria-label="LAB NOTES">03</button>
+            <button type="button" class="v-dna-pill" data-dna-pill="3" aria-label="THE ARCHIVE">04</button>
+            <button type="button" class="v-dna-pill" data-dna-pill="4" aria-label="THE SUBJECT">05</button>
+            <button type="button" class="v-dna-pill" data-dna-pill="5" aria-label="ACQUISITIONS">06</button>
+          </div>
+        </section>
+
+        <div id="v-dna-decrypt-overlay" class="v-dna-decrypt-overlay" hidden aria-live="polite">
+          <div class="v-dna-decrypt-head">
+            <span data-dna-decrypt-stage>STAGE_03 // DECRYPTION</span>
+            <button type="button" class="v-dna-cancel" data-dna-cancel>ABORT [ESC]</button>
+          </div>
+          <pre class="v-dna-decrypt-log" data-dna-decrypt-log></pre>
+        </div>
+
+        <div class="v-exp-stage">
+          {featuredExperiments.map((exp, idx) => (
+            <article
+              class:list={['v-exp-plate', `v-exp-plate--${idx}`]}
+              data-parallax-slow={exp.parallaxAttr === 'slow' ? '' : undefined}
+              data-parallax-mid={exp.parallaxAttr === 'mid' ? '' : undefined}
+              data-parallax-fast={exp.parallaxAttr === 'fast' ? '' : undefined}
+            >
+              <a href={exp.href} class="v-plate-link" data-venom-card>
+                <div class="v-plate-frame v-plate-frame--portrait">
+                  <img
+                    src={exp.img.src}
+                    width={exp.img.width}
+                    height={exp.img.height}
+                    alt={exp.alt}
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                  />
+                  <span class="v-plate-corner v-plate-corner--tl" aria-hidden="true"></span>
+                  <span class="v-plate-corner v-plate-corner--br" aria-hidden="true"></span>
+                  {exp.temp && (
+                    <div class="v-plate-badge">
+                      <TempBadge compact />
+                    </div>
+                  )}
+                </div>
+
+                <div class="v-plate-callout">
+                  <div class="v-callout-line">
+                    <span class="v-sym">Λ</span>
+                    <span>experimental_id:</span>
+                    <span class="v-val">"{exp.experimentalId}"</span>
+                  </div>
+                  <div class="v-callout-line">
+                    <span class="v-sym">∂</span>
+                    <span>status:</span>
+                    <span class="v-val">"{exp.status}"</span>
+                  </div>
+                  <h3 class="v-plate-title">{exp.title}</h3>
+                  <span class="v-plate-cta">Inspect {exp.experimentalId} →</span>
+                </div>
+              </a>
+            </article>
+          ))}
+        </div>
+
+        <div class="v-chamber-foot" data-parallax-slow>
+          <a href={url('/experiments/')} class="v-chamber-portal v-chamber-portal--emerald">
+            View all {experiments.length} experiments →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    {/* FLOOR -02 // -200m — STATE 03: ARTIFICIAL CELL · ARCHIVAL PAPER LAB NOTES */}
+    <section
+      id="floor-02"
+      class="v-floor v-floor--observations"
+      data-floor-index="2"
+      aria-labelledby="floor-02-title"
+    >
+      <div class="v-container v-chamber-inner">
+        <header class="v-chamber-header" data-parallax-slow>
+          <div class="v-chamber-eyebrow">
+            <span class="v-floor-stamp">L-02 // -200m</span>
+            <span class="v-chamber-tag">STATE 03: ARTIFICIAL CELL</span>
+          </div>
+          <h2 id="floor-02-title" class="v-chamber-title">{COPY.observations.title}</h2>
+          <p class="v-chamber-sub">{COPY.observations.subtitle}</p>
+        </header>
+
+        <div class="v-obs-collage">
+          {observationPlates.map((obs, idx) => (
+            <article
+              class:list={['v-obs-item', `v-obs-item--${idx}`]}
+              data-parallax-slow={obs.parallaxAttr === 'slow' ? '' : undefined}
+              data-parallax-mid={obs.parallaxAttr === 'mid' ? '' : undefined}
+              data-parallax-fast={obs.parallaxAttr === 'fast' ? '' : undefined}
+            >
+              <a href={obs.href} class="v-obs-plate" data-venom-card>
+                {/* Layer 4 Foreground Physical Archival Paper Manuscript Card (Surfaced Above the Fold on L-02) */}
+                <div class="v-archival-card v-obs-paper" data-parallax-paper>
+                  <div class="v-archival-card-head">
+                    <span class="v-archival-id">{obs.code}</span>
+                    <span class="v-archival-status">UNRESOLVED</span>
+                  </div>
+                  <h3 class="v-obs-paper-title">{obs.title}</h3>
+                  <p class="v-obs-paper-body">{obs.note}</p>
+                  <hr class="v-archival-divider" />
+                  <p class="v-archival-sig">{obs.signature}</p>
+                </div>
+
+                <div class="v-plate-frame v-plate-frame--vertical">
+                  <img
+                    src={obs.img.src}
+                    width={obs.img.width}
+                    height={obs.img.height}
+                    alt={obs.alt}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  {obs.temp && (
+                    <div class="v-plate-badge">
+                      <TempBadge compact />
+                    </div>
+                  )}
+                </div>
+              </a>
+            </article>
+          ))}
+        </div>
+
+        <div class="v-chamber-foot" data-parallax-slow>
+          <a href={url('/lab-notes/')} class="v-chamber-portal">
+            Open Lab Notes archive →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    {/* FLOOR -03 // -300m — STATE 04: TREFOIL KNOT & MÖBIUS STRIP · THEORIES */}
+    <section
+      id="floor-03"
+      class="v-floor v-floor--theory"
+      data-floor-index="3"
+      aria-labelledby="floor-03-title"
+    >
+      <div class="v-container v-chamber-inner">
+        <header class="v-chamber-header" data-parallax-slow>
+          <div class="v-chamber-eyebrow">
+            <span class="v-floor-stamp v-floor-stamp--oxblood">L-03 // -300m</span>
+            <span class="v-chamber-tag">STATE 04: TREFOIL KNOT &amp; MÖBIUS STRIP</span>
+          </div>
+          <h2 id="floor-03-title" class="v-chamber-title">{COPY.venomTheory.title}</h2>
+          <p class="v-chamber-statement">{COPY.venomTheory.tempIntro}</p>
+        </header>
+
+        {primaryTheory && (
+          <div class="v-theory-anomaly" data-parallax-mid>
+            <div class="v-theory-anomaly-head">
+              <span class="v-theory-code">{primaryTheory.code}</span>
+              <span class="v-oxblood-badge">STATUS: UNRESOLVED</span>
+            </div>
+
+            <h3 class="v-theory-doc-title">{primaryTheory.title}</h3>
+            <p class="v-theory-pending">Section pending — awaiting Venom's text.</p>
+
+            <hr class="v-gold-rule" />
+
+            <LabCodeBlock
+              headerComment={`src/data/theories.json -> ${primaryTheory.id}`}
+              structName={primaryTheory.code.replace(/\s+/g, '_')}
+              fields={[
+                { key: 'theory_id', value: primaryTheory.code, symbol: 'Λ' },
+                { key: 'status', value: primaryTheory.status, symbol: '∂' },
+                {
+                  key: 'associated_experiments',
+                  value: String(primaryTheory.associatedExperimentIds.length),
+                  symbol: 'Σ',
+                },
+                {
+                  key: 'related_lab_notes',
+                  value: String(primaryTheory.relatedNoteIds.length),
+                  symbol: 'Σ',
+                },
+              ]}
+            />
+
+            <div class="v-chamber-foot">
+              <a href={url(`/venom-theory/${primaryTheory.id}/`)} class="v-chamber-portal v-chamber-portal--oxblood">
+                Open {primaryTheory.code} →
+              </a>
+              <a href={url('/venom-theory/')} class="v-chamber-portal">
+                All Venom Theories →
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+
+    {/* FLOOR -04 // -400m — STATE 05: LIQUID ORGANISM · SPECIMENS & DISCOVERIES */}
+    <section
+      id="floor-04"
+      class="v-floor v-floor--specimens"
+      data-floor-index="4"
+      aria-labelledby="floor-04-title"
+    >
+      <div class="v-container v-chamber-inner">
+        <header class="v-chamber-header" data-parallax-slow>
+          <div class="v-chamber-eyebrow">
+            <span class="v-floor-stamp v-floor-stamp--gold">L-04 // -400m</span>
+            <span class="v-chamber-tag">STATE 05: LIQUID ORGANISM</span>
+          </div>
+          <h2 id="floor-04-title" class="v-chamber-title">{COPY.specimens.title}</h2>
+          <p class="v-chamber-sub">{COPY.specimens.availabilityNote}</p>
+          <hr class="v-gold-rule" />
+        </header>
+      </div>
+
+      <div class="v-specimens-viewport" data-specimens-viewport>
+        <div class="v-specimens-track" data-specimens-track>
+          {specimenPlates.map((spec) => (
+            <article class="v-spec-drift-item" data-spec-drift>
+              <a href={spec.href} class="v-spec-plate" data-venom-card>
+                <div class="v-plate-frame v-plate-frame--portrait">
+                  <img
+                    src={spec.img.src}
+                    width={spec.img.width}
+                    height={spec.img.height}
+                    alt={spec.alt}
+                    loading="eager"
+                    decoding="async"
+                  />
+                  {spec.temp && (
+                    <div class="v-plate-badge">
+                      <TempBadge compact />
+                    </div>
+                  )}
+                </div>
+                <div class="v-spec-meta">
+                  <span class="v-spec-code">{spec.code}</span>
+                  <h3 class="v-spec-title">{spec.title}</h3>
+                  <p class="v-spec-note">{spec.acquisitionNote}</p>
+                </div>
+              </a>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <div class="v-container v-chamber-inner">
+        <div class="v-chamber-foot" data-parallax-slow>
+          <a href={url('/acquisitions/')} class="v-chamber-portal">
+            View Acquisitions ({specimens.length} specimens) →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    {/* FLOOR -05 // -500m — STATE 06: THE SINGULARITY · SUBJECT & TERMINAL */}
+    <section
+      id="floor-05"
+      class="v-floor v-floor--sublevel"
+      data-floor-index="5"
+      aria-labelledby="floor-05-title"
+    >
+      <div class="v-container v-chamber-inner">
+        <div class="v-sublevel-grid">
+          <div class="v-sublevel-manifest" data-parallax-slow>
+            <div class="v-chamber-eyebrow">
+              <span class="v-floor-stamp v-floor-stamp--gold">L-05 // -500m</span>
+              <span class="v-chamber-tag">STATE 06: THE SINGULARITY</span>
+            </div>
+            <h2 id="floor-05-title" class="v-chamber-title">{COPY.researchLog.subjectHeading}</h2>
+            <p class="v-sublevel-para">{COPY.researchLog.labParagraph}</p>
+            <blockquote class="v-sublevel-quote">
+              “{COPY.venomTheory.statement}”
+            </blockquote>
+
+            <div class="v-sublevel-portals">
+              <a href={url('/the-subject/')} class="v-chamber-portal v-chamber-portal--emerald">
+                The Subject →
+              </a>
+              <a href={url('/archive/')} class="v-chamber-portal">
+                The Archive →
+              </a>
+              <a href={url('/terminal/')} class="v-chamber-portal">
+                Full Screen /terminal/ →
+              </a>
+            </div>
+          </div>
+
+          <div
+            class="v-home-terminal"
+            id="venom-home-terminal"
+            data-venom-terminal
+            data-parallax-mid
+            aria-label="Sublevel Lab Terminal"
+          >
+            <div class="v-term-panel-head">
+              <span class="v-term-panel-title">&gt;_ SUBLEVEL CONSOLE // L-05</span>
+              <a href={url('/terminal/')} class="v-term-panel-link">Open Full /terminal/ →</a>
+            </div>
+
+            <div class="v-term-chips" role="group" aria-label="Quick terminal commands">
+              {homeTerminalCommands.map((cmd) => (
+                <button type="button" class="v-term-chip" data-term-cmd={cmd}>
+                  {cmd}
+                </button>
+              ))}
+            </div>
+
+            <div class="v-term-output v-home-term-output" data-term-output role="log" aria-live="polite">
+              <div class="v-term-block">
+                <p class="v-term-comment">SUBLEVEL_05 // TYPE HELP OR TAP A COMMAND ABOVE</p>
+              </div>
+            </div>
+
+            <div class="v-term-search-chips" data-term-search-chips hidden>
+              <span class="v-term-comment">QUICK SEARCH:</span>
+              {QUICK_SEARCH_TERMS.map((term) => (
+                <button type="button" class="v-term-chip" data-term-search={term}>
+                  {term}
+                </button>
+              ))}
+            </div>
+
+            <form class="v-term-form" data-term-form>
+              <label for="venom-home-term-input" class="v-sr-only">Enter terminal command</label>
+              <span class="v-term-prompt" data-term-prompt>VENOM:\&gt;</span>
+              <input
+                id="venom-home-term-input"
+                type="text"
+                class="v-term-input"
+                data-term-input
+                placeholder="HELP"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+              />
+              <button type="submit" class="v-term-submit">RUN</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  import '../scripts/venom-elevator.ts';
+</script>
+
+<style>
+  .v-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+
+  .v-elevator-shaft {
+    position: relative;
+    z-index: 2;
+  }
+
+  .v-floor {
+    position: relative;
+    min-height: 100svh;
+    padding-block: clamp(4rem, 7vw, 6rem);
+    border-top: 0;
+    scroll-margin-top: 4rem;
+    overflow-x: clip;
+  }
+
+  @media (min-width: 960px) {
+    .v-floor {
+      scroll-margin-top: 4.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .v-floor:not(.v-floor--entry) > .v-container.v-chamber-inner,
+    .v-floor--entry > .v-container.v-entry-inner {
+      width: min(100% - clamp(16.5rem, 18vw, 18.5rem), 1120px);
+      margin-inline: auto;
+      padding-inline: 0;
+    }
+  }
+
+  /* ── FLOOR 00: BORDERLESS FULL-BLEED SURFACE ENTRY (MONOLITHIC 3D V) ──── */
+  .v-floor--entry {
+    border-top: 0;
+    min-height: 100svh;
+    padding-top: calc(52px + 0.5rem);
+    padding-bottom: 4rem;
+    scroll-margin-top: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .v-floor--entry::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 25%;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(
+      to bottom,
+      rgba(9, 14, 12, 0) 0%,
+      rgba(9, 14, 12, 0.44) 48%,
+      rgba(9, 14, 12, 0.78) 100%
+    );
+  }
+
+  @media (min-width: 960px) {
+    .v-floor--entry {
+      min-height: 100svh;
+      padding-top: calc(56px + 0.65rem);
+      padding-bottom: 4.15rem;
+    }
+  }
+
+  .v-entry-inner {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.85rem;
+    min-height: 0;
+  }
+
+  .v-entry-scope {
+    position: relative;
+    z-index: 4;
+    align-self: flex-start;
+    font: 0.67rem/1.75 var(--venom-font-mono);
+    letter-spacing: .1em;
+    color: var(--venom-archival-paper);
+  }
+  .v-entry-scope summary { cursor: pointer; padding: .65rem 0; }
+  .v-scope-tl {
+    position: absolute;
+    display: grid;
+    gap: .25rem;
+    padding: 1rem;
+    min-width: 14rem;
+    background: rgba(9,14,12,.95);
+    border-left: 1px solid var(--venom-emerald);
+  }
+  .v-scope-id { color: var(--venom-biolum); }
+  .v-scope-coords { display: grid; font-variant-numeric: tabular-nums; }
+  .v-entry-stage-spacer { flex: 1; display: grid; place-items: center; min-height: 9rem; }
+  .v-descend {
+    position: absolute;
+    top: calc(30svh - 22px);
+    left: calc(50% - 22px);
+    width: 44px;
+    height: 44px;
+    z-index: 2;
+    font: 1.25rem var(--venom-font-mono);
+    color: var(--venom-archival-paper);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .v-descend:hover { color: var(--venom-biolum); }
+  .v-still-seal { width: min(38vw, 21svh); }
+  :global(html.v-world-3d) .v-still-seal { display: none; }
+  :global(html.v-world-3d) .v-floor--entry { margin-bottom: 85svh; }
+  .v-entry-inner:has(:focus-visible) { opacity: 1 !important; }
+
+  .v-entry-lockup {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0;
+    margin-inline: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+
+  .v-entry-copy,
+  .v-entry-cta-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  @media (min-width: 960px) {
+    .v-entry-lockup {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 1rem 2rem;
+      padding: 0;
+    }
+    .v-entry-cta-col {
+      align-items: flex-end;
+      text-align: right;
+      gap: 0.55rem;
+    }
+  }
+
+  .v-entry-h1 {
+    margin: 0.1rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(1.38rem, 4.4vw, 2.55rem);
+    line-height: 1.06;
+    color: var(--venom-ivory, #E5E1D6);
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .v-hero-line {
+    display: block;
+    will-change: transform, opacity;
+  }
+
+  .v-hero-line--sub {
+    margin-top: 0.12rem;
+    font-size: clamp(0.95rem, 2.1vw, 1.25rem);
+    font-weight: 400;
+    color: rgba(229, 225, 214, 0.86);
+  }
+
+  .v-entry-motto {
+    margin: 0.1rem 0 0;
+    font-family: var(--venom-font-sans);
+    font-size: clamp(0.92rem, 2.1vw, 1.1rem);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-entry-actions {
+    margin-top: 0.4rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  @media (min-width: 960px) {
+    .v-entry-actions {
+      margin-top: 0;
+      justify-content: flex-end;
+    }
+  }
+
+  @media (max-width: 479.98px) {
+    .v-entry-actions .v-btn-emerald,
+    .v-entry-actions .v-btn-outline {
+      flex: 1 1 auto;
+      padding-inline: 0.75rem;
+    }
+  }
+
+  .v-btn-emerald,
+  .v-btn-outline,
+  .v-btn-motion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0.55rem 1.05rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .v-btn-emerald {
+    border: 1px solid rgba(69, 214, 160, 0.45);
+    border-radius: 4px;
+    background: var(--venom-imperial-emerald, #075C42);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-btn-emerald:hover,
+  .v-btn-emerald:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: var(--venom-emerald, #008F65);
+  }
+
+  .v-btn-outline {
+    border: 1px solid var(--venom-imperial-emerald, #075C42);
+    border-radius: 4px;
+    background: rgba(7, 28, 21, 0.65);
+    color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-btn-outline:hover,
+  .v-btn-outline:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.35);
+  }
+
+  .v-btn-motion {
+    border: 1px solid rgba(229, 225, 214, 0.22);
+    border-radius: 999px;
+    background: rgba(9, 14, 12, 0.65);
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  .v-btn-motion:hover,
+  .v-btn-motion:focus-visible {
+    color: var(--venom-ivory, #E5E1D6);
+    border-color: rgba(69, 214, 160, 0.65);
+  }
+
+  /* ── SHARED CHAMBER HEADERS & PORTALS ─────────────────────────────────── */
+  .v-chamber-inner {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1.5rem, 3.5vw, 2.75rem);
+  }
+
+  .v-chamber-header {
+    max-width: 44rem;
+    will-change: transform;
+  }
+
+  .v-chamber-eyebrow {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .v-floor-stamp {
+    color: var(--venom-biolum, #45D6A0);
+    font-weight: 500;
+  }
+
+  .v-floor-stamp--oxblood {
+    color: var(--venom-oxblood-ink, #D28592);
+  }
+
+  .v-floor-stamp--gold {
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-chamber-tag {
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  .v-chamber-title {
+    margin: 0.6rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(1.95rem, 4.4vw, 3.35rem);
+    line-height: 1.06;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-chamber-statement {
+    margin: 0.55rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-style: italic;
+    font-size: clamp(1.1rem, 1.9vw, 1.35rem);
+    color: var(--venom-archival-paper, #CDC8B8);
+  }
+
+  .v-chamber-sub {
+    margin: 0.55rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  .v-gold-rule {
+    border: 0;
+    height: 1px;
+    margin: 0.9rem 0;
+    background: linear-gradient(90deg, var(--venom-antique-gold, #B39A70), rgba(179, 154, 112, 0.15));
+  }
+
+  .v-chamber-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .v-chamber-portal {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.6rem 1.15rem;
+    border-radius: 999px;
+    border: 1px solid rgba(7, 92, 66, 0.72);
+    background: rgba(7, 28, 21, 0.85);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .v-chamber-portal--emerald {
+    border-color: rgba(69, 214, 160, 0.52);
+    background: var(--venom-imperial-emerald, #075C42);
+  }
+
+  .v-chamber-portal--oxblood {
+    border-color: var(--venom-oxblood, #652B35);
+    background: rgba(101, 43, 53, 0.42);
+  }
+
+  .v-chamber-portal:hover,
+  .v-chamber-portal:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.55);
+  }
+
+  /* ── FLOOR -01: ASYMMETRIC EXPERIMENTS PARALLAX ──────────────────────── */
+  .v-exp-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.75rem, 4.5vw, 3rem);
+  }
+
+  @media (min-width: 860px) {
+    .v-exp-stage {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-items: start;
+      gap: 2.5rem 2rem;
+    }
+    .v-exp-plate--0 { grid-column: 1 / span 6; }
+    .v-exp-plate--1 { grid-column: 8 / span 5; margin-top: 5rem; }
+    .v-exp-plate--2 { grid-column: 3 / span 6; margin-top: 1.5rem; }
+  }
+
+  .v-exp-plate {
+    will-change: transform;
+  }
+
+  .v-plate-link {
+    position: relative;
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 10px;
+    transform: skewY(var(--v-scroll-skew, 0deg));
+    will-change: transform;
+  }
+
+  .v-plate-frame {
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    border: 1px solid rgba(7, 92, 66, 0.48);
+    background: var(--venom-black-emerald, #071C15);
+    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
+  }
+
+  .v-plate-frame--portrait {
+    aspect-ratio: 4 / 5;
+  }
+
+  .v-plate-frame--vertical {
+    aspect-ratio: 9 / 16;
+  }
+
+  .v-plate-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.6s var(--venom-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .v-plate-link:hover .v-plate-frame img,
+    .v-spec-plate:hover .v-plate-frame img,
+    .v-obs-plate:hover .v-plate-frame img {
+      transform: scale(1.03);
+    }
+  }
+
+  .v-plate-corner {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    pointer-events: none;
+  }
+  .v-plate-corner--tl { top: 0.65rem; left: 0.65rem; border-top: 1.5px solid var(--venom-biolum, #45D6A0); border-left: 1.5px solid var(--venom-biolum, #45D6A0); }
+  .v-plate-corner--br { bottom: 0.65rem; right: 0.65rem; border-bottom: 1.5px solid var(--venom-antique-gold, #B39A70); border-right: 1.5px solid var(--venom-antique-gold, #B39A70); }
+
+  .v-plate-badge {
+    position: absolute;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 2;
+  }
+
+  .v-plate-callout {
+    margin-top: 0.85rem;
+    padding: 0.75rem 0.9rem;
+    border-left: 2px solid var(--venom-emerald, #008F65);
+    background: rgba(7, 28, 21, 0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .v-callout-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.67rem;
+    color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-sym {
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-val {
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-plate-title {
+    margin: 0.45rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: 1.45rem;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-plate-cta {
+    display: inline-block;
+    margin-top: 0.35rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  /* ── FLOOR -02: OBSERVATIONS + ARCHIVAL PAPER MANUSCRIPTS ─────────────── */
+  .v-obs-collage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2rem, 4.5vw, 3rem);
+    perspective: 900px;
+  }
+
+  @media (min-width: 860px) {
+    .v-obs-collage {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-items: start;
+      gap: 2rem;
+    }
+    .v-obs-item--0 { grid-column: 1 / span 4; }
+    .v-obs-item--1 { grid-column: 5 / span 4; margin-top: 4rem; }
+    .v-obs-item--2 { grid-column: 9 / span 4; margin-top: 1.5rem; }
+  }
+
+  .v-obs-item {
+    will-change: transform;
+  }
+
+  .v-obs-plate {
+    position: relative;
+    display: block;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .v-obs-paper {
+    position: relative;
+    margin-inline: 0;
+    margin-bottom: 1.35rem;
+    z-index: 3;
+    will-change: transform;
+  }
+
+  @media (max-width: 859.98px) {
+    .v-floor--observations .v-plate-frame--vertical {
+      aspect-ratio: 4 / 5;
+    }
+  }
+
+  .v-obs-paper-title {
+    margin: 0.55rem 0 0;
+    font-family: var(--venom-font-sans);
+    font-style: italic;
+    font-weight: 700;
+    font-size: 1.15rem;
+    color: var(--venom-carbon, #090E0C);
+  }
+
+  .v-obs-paper-body {
+    margin: 0.35rem 0 0;
+    font-family: var(--venom-font-sans);
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--venom-carbon, #090E0C);
+  }
+
+  /* ── FLOOR -03: VENOM THEORIES (OXBLOOD ANOMALY PREVIEW) ──────────────── */
+  .v-theory-anomaly {
+    max-width: 48rem;
+    padding: clamp(1.25rem, 3.5vw, 2rem);
+    border-radius: 10px;
+    border: 1px solid rgba(101, 43, 53, 0.78);
+    background:
+      radial-gradient(110% 80% at 90% 0%, rgba(101, 43, 53, 0.24), transparent 60%),
+      rgba(9, 14, 12, 0.88);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    will-change: transform;
+  }
+
+  .v-theory-anomaly-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+  }
+
+  .v-theory-code {
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-oxblood-badge {
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--venom-oxblood, #652B35);
+    background: rgba(101, 43, 53, 0.45);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-theory-doc-title {
+    margin: 0.85rem 0 0.35rem;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: clamp(1.5rem, 3vw, 2.1rem);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-theory-pending {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.76rem;
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  /* ── FLOOR -04: SPECIMENS DRIFT RAIL ──────────────────────────────────── */
+  .v-floor--specimens {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: clamp(2.5rem, 4.5vw, 4rem) 5.5rem;
+    gap: clamp(1.25rem, 2.5vw, 2.25rem);
+  }
+
+  .v-specimens-viewport {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-inline: clamp(1rem, 4vw, 3.5rem);
+    padding-block: 1.25rem;
+  }
+
+  .v-specimens-viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (min-width: 900px) {
+    .v-specimens-viewport {
+      overflow: clip;
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .v-specimens-viewport {
+      width: min(100% - clamp(16.5rem, 18vw, 18.5rem), 1120px);
+      max-width: 1120px;
+      margin-inline: auto;
+      padding-inline: 0;
+      overflow: clip;
+    }
+  }
+
+  .v-specimens-track {
+    display: flex;
+    gap: clamp(1.15rem, 2.5vw, 2.25rem);
+    width: max-content;
+  }
+
+  .v-spec-drift-item {
+    flex: 0 0 clamp(245px, 68vw, 320px);
+    scroll-snap-align: start;
+    will-change: transform;
+  }
+
+  .v-spec-plate {
+    position: relative;
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 8px;
+    transform: skewY(var(--v-scroll-skew, 0deg));
+    will-change: transform;
+  }
+
+  .v-spec-meta {
+    margin-top: 0.75rem;
+  }
+
+  .v-spec-code {
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-spec-title {
+    margin: 0.25rem 0 0;
+    font-family: var(--venom-font-serif);
+    font-weight: 500;
+    font-size: 1.35rem;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-spec-note {
+    margin: 0.25rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  /* ── FLOOR -05: SUBLEVEL ARCHIVE & INLINE TERMINAL ────────────────────── */
+  .v-floor--sublevel {
+    display: flex;
+    align-items: center;
+    padding-bottom: 9.5rem;
+  }
+
+  .v-sublevel-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2rem, 4.5vw, 3.5rem);
+    align-items: start;
+  }
+
+  @media (min-width: 960px) {
+    .v-sublevel-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    }
+  }
+
+  .v-sublevel-para {
+    margin: 1rem 0 0;
+    max-width: 52ch;
+    color: var(--venom-ivory, #E5E1D6);
+    font-size: 1.02rem;
+    line-height: 1.7;
+  }
+
+  .v-sublevel-quote {
+    margin: 1.35rem 0 0;
+    padding: 0.85rem 1.1rem;
+    border-left: 2px solid var(--venom-antique-gold, #B39A70);
+    background: rgba(7, 28, 21, 0.72);
+    font-family: var(--venom-font-serif);
+    font-style: italic;
+    font-size: clamp(1.2rem, 2.2vw, 1.5rem);
+    color: var(--venom-archival-paper, #CDC8B8);
+  }
+
+  .v-sublevel-portals {
+    margin-top: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .v-home-terminal {
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.68);
+    background: rgba(9, 14, 12, 0.88);
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  }
+
+  .v-term-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.7rem 0.95rem;
+    border-bottom: 1px solid rgba(7, 92, 66, 0.5);
+    background: rgba(7, 28, 21, 0.96);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+  }
+
+  .v-term-panel-title {
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-term-panel-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--venom-biolum, #45D6A0);
+    text-decoration: none;
+  }
+
+  .v-term-panel-link:hover,
+  .v-term-panel-link:focus-visible {
+    text-decoration: underline;
+  }
+
+  .v-term-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid rgba(7, 92, 66, 0.35);
+    background: rgba(7, 28, 21, 0.5);
+  }
+
+  .v-term-chip {
+    min-height: 44px;
+    padding: 0.35rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid rgba(7, 92, 66, 0.65);
+    background: rgba(9, 14, 12, 0.85);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+
+  @media (max-width: 639.98px) {
+    .v-home-terminal .v-term-chips {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .v-home-terminal .v-term-chips::-webkit-scrollbar {
+      display: none;
+    }
+    .v-home-terminal .v-term-chip {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+  }
+
+  .v-term-chip:hover,
+  .v-term-chip:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.45);
+  }
+
+  .v-home-term-output {
+    min-height: 10.5rem;
+    max-height: 15rem;
+    overflow-y: auto;
+    padding: 0.85rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .v-term-search-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.9rem;
+    border-top: 1px solid rgba(7, 92, 66, 0.35);
+  }
+
+  .v-term-search-chips[hidden] {
+    display: none;
+  }
+
+  .v-term-form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.9rem;
+    border-top: 1px solid rgba(7, 92, 66, 0.48);
+    background: #071C15;
+  }
+
+  .v-term-prompt {
+    font-family: var(--venom-font-mono);
+    font-size: 0.76rem;
+    color: var(--venom-biolum, #45D6A0);
+    flex-shrink: 0;
+  }
+
+  .v-term-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.82rem;
+    outline: none;
+  }
+
+  .v-term-submit {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 0.85rem;
+    border-radius: 6px;
+    border: 1px solid rgba(69, 214, 160, 0.45);
+    background: var(--venom-imperial-emerald, #075C42);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .v-hero-line,
+    .v-chamber-title,
+    .v-chamber-header,
+    .v-exp-plate,
+    .v-plate-link,
+    .v-spec-drift-item,
+    .v-spec-plate,
+    .v-obs-item,
+    .v-obs-paper,
+    .v-theory-anomaly,
+    .v-plate-frame img {
+      transform: none !important;
+      clip-path: none !important;
+      opacity: 1 !important;
+      transition: none !important;
+    }
+  }
+
+  /* ── PASS 7 SPATIAL EDGE-ANCHORED 3D WORLD MODE (html.v-world-3d) ──────── */
+  :global(html.v-world-3d) .v-floor:not(.v-floor--entry) {
+    pointer-events: none;
+  }
+
+  :global(html.v-world-3d) .v-floor:not(.v-floor--entry):not(.v-floor--sublevel) {
+    min-height: 172svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  :global(html.v-world-3d) .v-floor--sublevel {
+    min-height: 120svh;
+  }
+
+  :global(html.v-world-3d) .v-floor a,
+  :global(html.v-world-3d) .v-floor button,
+  :global(html.v-world-3d) .v-floor input,
+  :global(html.v-world-3d) .v-archival-card,
+  :global(html.v-world-3d) .v-theory-anomaly,
+  :global(html.v-world-3d) .v-home-terminal,
+  :global(html.v-world-3d) .v-exp-plate,
+  :global(html.v-world-3d) .v-obs-item,
+  :global(html.v-world-3d) .v-spec-drift-item {
+    pointer-events: auto;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-exp-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    max-width: min(100%, 22.5rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-exp-plate--1,
+  :global(html.v-world-3d) .v-floor--experiments .v-exp-plate--2 {
+    margin-top: 0;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-link {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid rgba(7, 92, 66, 0.56);
+    background: rgba(7, 28, 21, 0.74);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-corner {
+    display: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-badge {
+    left: 0.25rem;
+    top: 0.25rem;
+    transform: scale(0.68);
+    transform-origin: top left;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-callout {
+    margin-top: 0;
+    padding: 0.25rem 0 0.25rem 0.65rem;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--experiments .v-plate-title {
+    font-size: 1.05rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-collage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    max-width: min(100%, 22.5rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item--1,
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item--2 {
+    margin-top: 0;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-plate {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-paper {
+    margin-bottom: 0;
+    padding: 0.75rem 0.9rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-obs-plate {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item--0 .v-plate-frame--vertical {
+    aspect-ratio: 16 / 9;
+    max-width: 15rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-plate-frame--vertical {
+    order: -1;
+    aspect-ratio: 4 / 5;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-obs-paper-body,
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-archival-divider,
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-archival-sig {
+    display: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--observations .v-obs-item:not(.v-obs-item--0) .v-plate-badge {
+    left: 0.25rem;
+    top: 0.25rem;
+    transform: scale(0.68);
+    transform-origin: top left;
+  }
+
+  :global(html.v-world-3d) .v-floor--theory .v-theory-anomaly {
+    max-width: min(100%, 27rem);
+    background: rgba(9, 14, 12, 0.76);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens {
+    justify-content: flex-start;
+    padding-block: clamp(4rem, 7vw, 6rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-specimens-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    width: min(100%, 25.5rem);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-drift-item {
+    flex: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-plate {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: 8px;
+    border: 1px solid rgba(179, 154, 112, 0.35);
+    background: rgba(7, 28, 21, 0.74);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-plate .v-plate-badge {
+    left: 0.2rem;
+    top: 0.2rem;
+    transform: scale(0.58);
+    transform-origin: top left;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-meta {
+    margin-top: 0;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-title {
+    font-size: 0.92rem;
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-spec-note {
+    display: none;
+  }
+
+  :global(html.v-world-3d) .v-floor--sublevel .v-home-terminal {
+    background: rgba(9, 14, 12, 0.78);
+  }
+
+  .v-dna-static {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    max-width: 36rem;
+    font: 0.75rem var(--venom-font-mono);
+  }
+
+  .v-dna-static a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--venom-ivory);
+  }
+
+  :global(html.v-world-3d) .v-dna-static,
+  :global(html:not(.v-world-3d)) .v-dna-telemetry {
+    display: none;
+  }
+
+  /* Keep moving glass legible beside the heading, with a soft backing on phones. */
+  :global(html.v-world-3d) .v-floor--experiments .v-chamber-header {
+    position: relative;
+    isolation: isolate;
+    text-wrap: balance;
+    text-shadow: 0 1px 5px var(--venom-carbon);
+  }
+
+  @media (min-width: 1024px) {
+    :global(html.v-world-3d) .v-floor--experiments .v-chamber-header {
+      max-width: 46%;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    :global(html.v-world-3d) .v-floor--experiments .v-chamber-header::before {
+      content: '';
+      position: absolute;
+      inset: -1.5rem;
+      z-index: -1;
+      background: radial-gradient(ellipse at left, rgba(9, 14, 12, 0.94), transparent 95%);
+    }
+  }
+
+  .v-dna-telemetry {
+    margin-bottom: 0.9rem;
+    padding: 0.65rem 0.8rem;
+    max-width: min(100%, 22.5rem);
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.56);
+    background: rgba(7, 28, 21, 0.82);
+    font-family: var(--venom-font-mono);
+    pointer-events: auto;
+  }
+
+  .v-dna-telemetry:focus-visible {
+    outline: 1px solid var(--venom-biolum, #45D6A0);
+  }
+
+  .v-dna-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-archival-paper, #CDC8B8);
+  }
+
+  .v-dna-top strong {
+    color: var(--venom-biolum, #45D6A0);
+    font-weight: 500;
+  }
+
+  .v-dna-status {
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    border: 1px solid rgba(69, 214, 160, 0.35);
+    color: var(--venom-biolum, #45D6A0);
+    font-size: 0.58rem;
+  }
+
+  .v-dna-focus-row {
+    margin-top: 0.45rem;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .v-dna-step {
+    min-height: 36px;
+    border-radius: 6px;
+    border: 1px solid rgba(7, 92, 66, 0.58);
+    background: rgba(9, 14, 12, 0.72);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    cursor: pointer;
+  }
+
+  .v-dna-step:hover,
+  .v-dna-step:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-dna-active-link {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.3rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid rgba(0, 143, 101, 0.48);
+    background: rgba(9, 14, 12, 0.62);
+    text-decoration: none;
+  }
+
+  .v-dna-active-link:hover,
+  .v-dna-active-link:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-dna-active-visual {
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    color: var(--venom-ivory, #E5E1D6);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .v-dna-active-env {
+    font-size: 0.58rem;
+    letter-spacing: 0.1em;
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-dna-metrics {
+    margin-top: 0.45rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.22rem 0.65rem;
+    font-size: 0.58rem;
+    letter-spacing: 0.08em;
+    color: rgba(205, 200, 184, 0.74);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .v-dna-metrics strong {
+    color: var(--venom-ivory, #E5E1D6);
+    font-weight: 500;
+  }
+
+  .v-dna-pills {
+    margin-top: 0.45rem;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.28rem;
+  }
+
+  .v-dna-pill {
+    min-height: 28px;
+    border-radius: 5px;
+    border: 1px solid rgba(7, 92, 66, 0.45);
+    background: rgba(9, 14, 12, 0.75);
+    color: rgba(205, 200, 184, 0.8);
+    font-family: var(--venom-font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+  }
+
+  .v-dna-pill.is-active,
+  .v-dna-pill:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.45);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-dna-decrypt-overlay {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 95;
+    width: min(92vw, 28rem);
+    padding: 1rem 1.15rem;
+    border-radius: 10px;
+    border: 1px solid rgba(69, 214, 160, 0.65);
+    background: rgba(7, 28, 21, 0.92);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+    font-family: var(--venom-font-mono);
+    pointer-events: auto;
+  }
+
+  .v-dna-decrypt-overlay[hidden] {
+    display: none;
+  }
+
+  .v-dna-decrypt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid rgba(7, 92, 66, 0.55);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-dna-cancel {
+    min-height: 32px;
+    padding: 0 0.6rem;
+    border-radius: 5px;
+    border: 1px solid rgba(101, 43, 53, 0.78);
+    background: rgba(101, 43, 53, 0.35);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+
+  .v-dna-decrypt-log {
+    margin: 0.75rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    line-height: 1.55;
+    color: var(--venom-ivory, #E5E1D6);
+    white-space: pre-wrap;
+  }
+
+  @media (max-width: 767.98px) {
+    .v-dna-telemetry {
+      padding: 0.48rem 0.65rem;
+      margin-bottom: 0.5rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--experiments .v-exp-stage {
+      gap: 0.42rem;
+    }
+  }
+
+  @media (max-width: 767.98px) {
+    :global(html.v-world-3d) .v-floor:not(.v-floor--entry):not(.v-floor--sublevel) {
+      padding-top: clamp(3.3rem, 5vw, 4.1rem);
+      padding-bottom: 5.5rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-chamber-header {
+      margin-bottom: 0.6rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-obs-collage {
+      gap: 0.45rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-obs-item--0 .v-plate-frame--vertical {
+      max-width: 9.25rem;
+    }
+
+    :global(html.v-world-3d) .v-floor--observations .v-obs-paper {
+      padding: 0.5rem 0.72rem;
+    }
+  }
+  /* The opening has one focal point. Keep the instruments at the edges. */
+  :global(#site-header) {
+    background: linear-gradient(rgba(6,12,13,.86), transparent);
+  }
+  :global(#site-header .v-os-controls) {
+    gap: 0;
+    padding: 0 .4rem;
+    background: rgba(6,12,13,.85);
+    border: 1px solid rgba(205,200,184,.38);
+    border-radius: 99px;
+    box-shadow: 0 7px 24px -12px rgba(69,214,160,.68);
+  }
+  :global(#site-header .v-os-online),
+  :global(#site-header .v-os-logo-v),
+  :global(#site-header .v-os-slash),
+  :global(#site-header .v-os-ver) { display: none; }
+  :global(#site-header .v-os-menu-btn), :global(#site-header .v-os-term-btn) {
+    display: inline-flex;
+    background: transparent;
+    border: 0;
+    min-height: 44px;
+    padding-inline: clamp(.6rem,1.6vw,1.5rem);
+  }
+  :global(#site-header .v-os-menu-btn) { order: -1; }
+  :global(#site-header .v-os-controls::before) {
+    content: '';
+    width: clamp(14px,2.5vw,40px);
+    height: 1px;
+    background: rgba(205,200,184,.45);
+  }
+  :global(#site-header .v-os-nav:not(.is-open)) { display: none; }
+  :global(#site-header .v-os-nav.is-open) {
+    position: fixed;
+    left: auto;
+    top: calc(62px + env(safe-area-inset-top,0px));
+    right: 4vw;
+    display: block;
+    width: min(19rem,92vw);
+    max-height: calc(100svh - 8rem);
+    overflow: auto;
+    padding: .75rem 1rem;
+    background: rgba(6,12,13,.97);
+    border: 1px solid rgba(205,200,184,.28);
+    border-radius: 1.2rem;
+  }
+  :global(#site-header .v-os-tabs) { display: grid; gap: .15rem; }
+  :global(#site-header .v-os-tab) { width: 100%; min-height: 44px; }
+  :global(#site-header .v-os-tab-main) { font-size: .8rem; }
+  :global(#site-header .v-os-tab:hover), :global(#site-header button:hover) { color: var(--venom-biolum); }
+  :global(#venom-elevator-stage .v-stage-grid),
+  :global(#venom-elevator-stage .v-stage-reticle),
+  :global(#venom-elevator-stage .v-stage-glitch) { opacity: 0; }
+  :global(#venom-elevator-stage .v-stage-vignette) {
+    background: linear-gradient(0deg,rgba(5,9,10,.46),transparent 25%);
+  }
+  :global(#venom-terminal-dock) {
+    background: linear-gradient(transparent,rgba(5,10,10,.96));
+    box-shadow: none;
+    border: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  :global(#venom-elevator-hud .v-hud-rail:not(:hover):not(:focus-within)) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  :global(.v-hud-rail:not(:hover):not(:focus-within) :is(.v-hud-readout,.v-hud-shaft,.v-hud-stop-code)) {
+    opacity: 0;
+  }
+  :global(.v-hud-rail:not(:hover):not(:focus-within) .v-hud-stop) {
+    position: relative;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  :global(.v-hud-rail:not(:hover):not(:focus-within) .v-hud-stop::after) {
+    content: '';
+    position: absolute;
+    right: .6rem;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--venom-archival-paper);
+    opacity: .6;
+  }
+  :global(.v-hud-rail:not(:hover):not(:focus-within) .v-hud-stop.is-active::after) {
+    height: 24px;
+    border-radius: 4px;
+    background: var(--venom-biolum);
+    opacity: 1;
+  }
+  .v-floor--experiments .v-chamber-title {
+    font: 400 clamp(1.9rem,4.35vw,4.6rem)/1.04 var(--venom-font-mono);
+    letter-spacing: -.065em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  .v-entry-h1 { font-size: clamp(1.42rem,2.4vw,2.15rem); }
+  .v-hero-line--sub { font-size: 1rem; }
+  .v-entry-motto { font: italic 1.13rem var(--venom-font-serif); }
+  .v-entry-actions .v-btn-emerald, .v-entry-actions .v-btn-outline {
+    background: rgba(7,15,15,.66);
+    border: 1px solid rgba(205,200,184,.34);
+    border-radius: 99px;
+    color: var(--venom-ivory);
+  }
+  .v-entry-actions :is(.v-btn-emerald,.v-btn-outline):hover {
+    border-color: var(--venom-biolum);
+    color: var(--venom-biolum);
+  }
+  .v-dna-telemetry {
+    background: linear-gradient(90deg,rgba(5,12,11,.88),rgba(5,12,11,.23));
+    border: 0;
+    border-radius: 0;
+    padding-left: 0;
+  }
+  .v-dna-pill, .v-dna-step { min-height: 44px; }
+  .v-dna-pill { border-radius: 0; background: transparent; border-width: 0 0 1px; }
+  .v-dna-metrics { color: var(--venom-archival-paper); }
+  @media (max-width: 959px) {
+    .v-descend { top: calc(24svh - 22px); }
+    .v-entry-lockup { text-shadow: 0 1px 8px var(--venom-carbon); }
+    .v-entry-motto { font-size: 1rem; }
+    .v-entry-actions { flex-wrap: nowrap; }
+    .v-entry-actions :is(.v-btn-emerald,.v-btn-outline) { padding-inline: .55rem; }
+    .v-floor--entry { padding-bottom: calc(4.8rem + env(safe-area-inset-bottom,0px)); }
+  }
+  @media (max-height: 680px) {
+    .v-entry-stage-spacer { min-height: 4rem; }
+    .v-entry-motto { margin: 0; }
+    .v-entry-lockup { gap: .15rem; }
+  }
+</style>

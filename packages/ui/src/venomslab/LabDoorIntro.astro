@@ -1,0 +1,481 @@
+---
+interface Props {
+  enabled: boolean;
+  targetId?: string;
+}
+
+const { enabled, targetId = 'os-workspace' } = Astro.props;
+---
+
+{enabled && (
+  <div
+    class="v-door-intro"
+    id="venom-door-intro"
+    data-target-id={targetId}
+    role="region"
+    aria-label="VENOM'S LAB entrance"
+    hidden
+  >
+    <div class="v-door-panel v-door-panel--left" aria-hidden="true">
+      <span class="v-door-rail" aria-hidden="true"></span>
+    </div>
+    <div class="v-door-panel v-door-panel--right" aria-hidden="true">
+      <span class="v-door-rail" aria-hidden="true"></span>
+    </div>
+    <div class="v-door-seam" aria-hidden="true"></div>
+    <span class="v-door-reticle v-door-reticle--tl" aria-hidden="true"></span>
+    <span class="v-door-reticle v-door-reticle--tr" aria-hidden="true"></span>
+    <span class="v-door-reticle v-door-reticle--bl" aria-hidden="true"></span>
+    <span class="v-door-reticle v-door-reticle--br" aria-hidden="true"></span>
+
+    <div class="v-door-core">
+      <div class="v-door-log">
+        <p style="--line-delay: 0ms">VENOM_SYSTEM</p>
+        <p style="--line-delay: 220ms">INITIALIZING ENVIRONMENT…</p>
+        <p style="--line-delay: 440ms">ESTABLISHING CONNECTION…</p>
+        <p style="--line-delay: 680ms">LOADING EXPERIMENTAL ARCHIVE…</p>
+        <p class="v-door-granted" style="--line-delay: 940ms">ACCESS GRANTED.</p>
+      </div>
+      <div class="v-door-identity">
+        <p class="v-door-brand">VENOM'S LAB</p>
+        <p class="v-door-sub">INDEPENDENT EXPERIMENTAL ARCHIVE</p>
+        <p class="v-door-status">
+          <span>SYSTEM STATUS: ACTIVE</span>
+          <span aria-hidden="true">·</span>
+          <span>RESEARCH STATUS: ONGOING</span>
+        </p>
+        <p class="v-door-motto"><em>An ongoing study of the impossible.</em></p>
+        <button type="button" class="v-door-enter" id="venom-door-enter">[ SKIP / ENTER ]</button>
+      </div>
+    </div>
+  </div>
+)}
+
+{enabled && (
+  <script is:inline>
+    (() => {
+      try {
+        const el = document.getElementById('venom-door-intro');
+        if (!el) return;
+        const params = new URLSearchParams(window.location.search);
+        const forced = params.get('intro') === '1';
+        if (forced) {
+          try {
+            sessionStorage.removeItem('venomslab_intro_seen');
+          } catch {}
+          el.dataset.forceIntro = '1';
+          el.classList.add('is-forced');
+          params.delete('intro');
+          const qs = params.toString();
+          const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+          try {
+            history.replaceState(history.state, '', cleanUrl);
+          } catch {}
+        }
+        let seen = false;
+        try {
+          seen = sessionStorage.getItem('venomslab_intro_seen') === '1';
+        } catch {}
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (forced || (!seen && !reduced)) {
+          el.removeAttribute('hidden');
+        }
+      } catch {}
+    })();
+  </script>
+)}
+
+<script>
+  import { createPageScope } from '../scripts/page-scope';
+
+  const STORAGE_KEY = 'venomslab_intro_seen';
+
+  function initLabDoorIntro() {
+    const el = document.getElementById('venom-door-intro');
+    if (!el || el.dataset.doorWired === '1') return;
+
+    el.dataset.doorWired = '1';
+    const scope = createPageScope(el);
+    const enterBtn = document.getElementById('venom-door-enter');
+    let autoTimer = 0;
+    let finishTimer = 0;
+    let dismissed = false;
+    let openedAt = 0;
+
+    const clearTimers = () => {
+      window.clearTimeout(autoTimer);
+      window.clearTimeout(finishTimer);
+      autoTimer = 0;
+      finishTimer = 0;
+    };
+
+    const markSeen = () => {
+      try {
+        sessionStorage.setItem(STORAGE_KEY, '1');
+      } catch {}
+    };
+
+    const restartCoreAnimations = () => {
+      el.classList.remove('is-animating');
+      void el.offsetWidth;
+      el.classList.add('is-animating');
+    };
+
+    const finish = () => {
+      clearTimers();
+      el.hidden = true;
+      el.classList.remove('is-parting', 'is-animating', 'is-forced');
+      delete el.dataset.doorPlaying;
+      delete el.dataset.forceIntro;
+      if (document.activeElement && el.contains(document.activeElement)) {
+        const main = document.getElementById('main-content');
+        main?.focus({ preventScroll: true });
+      }
+    };
+
+    const dismiss = () => {
+      if (dismissed || el.dataset.doorPlaying !== '1') return;
+      dismissed = true;
+      clearTimers();
+      markSeen();
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.classList.add('is-parting');
+      finishTimer = scope.timeout(finish, reduced ? 40 : 420);
+    };
+
+    const play = (forced: boolean) => {
+      if (el.dataset.doorPlaying === '1') return;
+      clearTimers();
+      dismissed = false;
+      openedAt = performance.now();
+      el.dataset.doorPlaying = '1';
+      if (forced) {
+        try {
+          sessionStorage.removeItem(STORAGE_KEY);
+        } catch {}
+        el.classList.add('is-forced');
+      }
+      el.classList.remove('is-parting');
+      el.hidden = false;
+      restartCoreAnimations();
+      // Calm, museum-grade ~1.95s progressive reveal + 420ms parting (~2.37s total),
+      // instantly skippable on first tap, click, Escape, or scroll.
+      autoTimer = scope.timeout(dismiss, 1950);
+    };
+
+    const checkUrlForce = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('intro') !== '1') return false;
+      params.delete('intro');
+      const qs = params.toString();
+      const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+      try {
+        history.replaceState(history.state, '', cleanUrl);
+      } catch {}
+      return true;
+    };
+
+    scope.cleanup(() => {
+      clearTimers();
+      el.hidden = true;
+      el.classList.remove('is-parting', 'is-animating', 'is-forced');
+      delete el.dataset.doorPlaying;
+      delete el.dataset.forceIntro;
+      delete el.dataset.doorWired;
+    });
+
+    scope.on(el, 'click', dismiss);
+    if (enterBtn) {
+      scope.on(enterBtn, 'click', (event) => {
+        event.stopPropagation();
+        dismiss();
+      });
+    }
+    scope.on(window, 'keydown', (event) => {
+      if (event.key === 'Escape' && el.dataset.doorPlaying === '1') dismiss();
+    });
+    scope.on(window, 'wheel', () => {
+      if (el.dataset.doorPlaying === '1' && performance.now() - openedAt > 650) dismiss();
+    }, { passive: true });
+    scope.on(window, 'touchmove', () => {
+      if (el.dataset.doorPlaying === '1' && performance.now() - openedAt > 650) dismiss();
+    }, { passive: true });
+    scope.on(window, 'scroll', () => {
+      if (el.dataset.doorPlaying === '1' && performance.now() - openedAt > 650) dismiss();
+    }, { passive: true });
+
+    scope.on(window, 'venom:replay-intro', () => {
+      if (el.dataset.doorPlaying === '1') return;
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      play(true);
+    });
+
+    const forced = el.dataset.forceIntro === '1' || checkUrlForce();
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(STORAGE_KEY) === '1';
+    } catch {
+      seen = false;
+    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (forced || (!seen && !reduced)) {
+      play(forced);
+    } else {
+      el.hidden = true;
+    }
+  }
+
+  initLabDoorIntro();
+  document.addEventListener('astro:page-load', initLabDoorIntro);
+</script>
+
+<style>
+  .v-door-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 250;
+    display: grid;
+    place-items: center;
+    background: transparent;
+    color: var(--venom-ivory, #E5E1D6);
+    padding: 1.5rem;
+    overflow: hidden;
+  }
+  .v-door-intro[hidden] {
+    display: none;
+  }
+  .v-door-intro.is-parting {
+    pointer-events: none;
+  }
+  .v-door-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    z-index: 1;
+    will-change: transform;
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    backface-visibility: hidden;
+    background-image:
+      linear-gradient(to right, rgba(229, 225, 214, 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(229, 225, 214, 0.028) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .v-door-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: linear-gradient(
+      to bottom,
+      transparent 4%,
+      rgba(7, 92, 66, 0.72) 28%,
+      rgba(69, 214, 160, 0.36) 50%,
+      rgba(7, 92, 66, 0.72) 72%,
+      transparent 96%
+    );
+  }
+  .v-door-panel--left .v-door-rail {
+    right: 12px;
+  }
+  .v-door-panel--right .v-door-rail {
+    left: 12px;
+  }
+  .v-door-seam {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgba(7, 92, 66, 0.85) 22%,
+      rgba(69, 214, 160, 0.68) 50%,
+      rgba(7, 92, 66, 0.85) 78%,
+      transparent 100%
+    );
+    box-shadow: 0 0 28px 6px rgba(0, 143, 101, 0.32);
+    opacity: 0.78;
+    transition: opacity 240ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .v-door-intro.is-parting .v-door-seam {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(1.06);
+  }
+  .v-door-panel--left {
+    left: 0;
+    background-color: #090E0C;
+    background-image:
+      linear-gradient(to right, rgba(7, 92, 66, 0.12) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(7, 92, 66, 0.12) 1px, transparent 1px),
+      radial-gradient(110% 70% at 100% 45%, rgba(7, 28, 21, 0.78), transparent 64%);
+    box-shadow: inset -1px 0 0 rgba(7, 92, 66, 0.72);
+  }
+  .v-door-panel--right {
+    right: 0;
+    background-color: #090E0C;
+    background-image:
+      linear-gradient(to right, rgba(7, 92, 66, 0.12) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(7, 92, 66, 0.12) 1px, transparent 1px),
+      radial-gradient(110% 70% at 0% 45%, rgba(7, 28, 21, 0.78), transparent 64%);
+    box-shadow: inset 1px 0 0 rgba(7, 92, 66, 0.72);
+  }
+  .v-door-intro.is-parting .v-door-panel--left {
+    transform: translate3d(-100%, 0, 0);
+  }
+  .v-door-intro.is-parting .v-door-panel--right {
+    transform: translate3d(100%, 0, 0);
+  }
+  .v-door-reticle {
+    position: absolute;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+  }
+  .v-door-reticle--tl { top: 1rem; left: 1rem; border-top: 1.5px solid rgba(0, 143, 101, 0.78); border-left: 1.5px solid rgba(0, 143, 101, 0.78); }
+  .v-door-reticle--tr { top: 1rem; right: 1rem; border-top: 1.5px solid rgba(0, 143, 101, 0.78); border-right: 1.5px solid rgba(0, 143, 101, 0.78); }
+  .v-door-reticle--bl { bottom: 1rem; left: 1rem; border-bottom: 1.5px solid rgba(179, 154, 112, 0.45); border-left: 1.5px solid rgba(179, 154, 112, 0.45); }
+  .v-door-reticle--br { bottom: 1rem; right: 1rem; border-bottom: 1.5px solid rgba(179, 154, 112, 0.45); border-right: 1.5px solid rgba(179, 154, 112, 0.45); }
+
+  .v-door-core {
+    position: relative;
+    z-index: 3;
+    max-width: 34rem;
+    width: 100%;
+    text-align: center;
+    font-family: var(--venom-font-mono);
+    transition: opacity 220ms ease, transform 220ms ease;
+    will-change: opacity, transform;
+  }
+  .v-door-intro.is-parting .v-door-core {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.985);
+  }
+  .v-door-log p {
+    margin: 0.24rem 0;
+    font-size: 0.74rem;
+    letter-spacing: 0.14em;
+    color: rgba(205, 200, 184, 0.78);
+    opacity: 0;
+  }
+  .v-door-intro.is-animating .v-door-log p {
+    animation: v-door-line-in 240ms ease forwards;
+    animation-delay: var(--line-delay, 0ms);
+  }
+  .v-door-granted {
+    color: var(--venom-biolum, #45D6A0) !important;
+  }
+  .v-door-identity {
+    opacity: 0;
+  }
+  .v-door-intro.is-animating .v-door-identity {
+    animation: v-door-identity-in 240ms ease 640ms forwards;
+  }
+  .v-door-brand {
+    margin: 1.35rem 0 0.25rem;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.9rem, 5vw, 2.45rem);
+    letter-spacing: 0.08em;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-door-sub,
+  .v-door-status,
+  .v-door-motto {
+    margin: 0.28rem 0;
+    font-size: 0.76rem;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-door-status {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem 0.6rem;
+    letter-spacing: 0.1em;
+  }
+  .v-door-motto {
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-serif);
+    font-size: 1.05rem;
+    margin-top: 0.6rem;
+  }
+  .v-door-enter {
+    margin-top: 1.35rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.65rem 1.4rem;
+    border-radius: 6px;
+    border: 1px solid rgba(0, 143, 101, 0.85);
+    background: var(--venom-imperial-emerald, #075C42);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-door-enter:hover,
+  .v-door-enter:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: var(--venom-emerald, #008F65);
+  }
+  /* The boot and the first reflection share a circular silhouette. */
+  .v-door-intro .v-door-panel { background: #090E0C; }
+  .v-door-intro :is(.v-door-rail,.v-door-seam,.v-door-reticle) { display: none; }
+  .v-door-core::before {
+    content: '';
+    display: block;
+    width: min(15svh,7rem);
+    aspect-ratio: 1;
+    margin: 0 auto 1.2rem;
+    border-radius: 50%;
+    background: conic-gradient(from 30deg, #071C15, #45D6A0, #E5E1D6, #075C42, #B39A70, #071C15);
+    mask: radial-gradient(closest-side,transparent 93%,black 95%,black 98%,transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .v-door-intro.is-animating .v-door-core::before { animation: v-scan 1.95s ease-out both; }
+  }
+  @keyframes v-scan {
+    from { transform: rotate(-240deg) scale(.68); opacity: .2; }
+    to { transform: rotate(0) scale(1); opacity: 1; }
+  }
+  .v-door-enter { border-radius: 999px; background: transparent; }
+  @keyframes v-door-line-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 4px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes v-door-identity-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .v-door-intro:not(.is-forced) {
+      display: none !important;
+    }
+    .v-door-intro.is-forced .v-door-panel {
+      transition: none;
+    }
+    .v-door-intro.is-forced .v-door-log p,
+    .v-door-intro.is-forced .v-door-identity {
+      animation: none;
+      opacity: 1;
+    }
+  }
+</style>

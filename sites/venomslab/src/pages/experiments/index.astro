@@ -1,0 +1,102 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import SpecimenCard from '@andrew/ui/venomslab/SpecimenCard.astro';
+import { COPY, url } from '../../data/site';
+import { getExperiments } from '../../data/content';
+
+const experiments = getExperiments();
+const hasTempPlaceholders = experiments.some((exp) => exp.temp);
+const firstCode = experiments[0]?.experimentalId ?? '';
+const lastCode = experiments[experiments.length - 1]?.experimentalId ?? '';
+const rangeLabel = firstCode && lastCode ? (firstCode === lastCode ? firstCode : `${firstCode}..${lastCode}`) : '';
+---
+
+<BaseLayout
+  title={`${COPY.experiments.title} — VENOMSLAB`}
+  description={`${COPY.experiments.headline} ${COPY.experiments.statement}`}
+>
+  <header class="v-page-header">
+    <div class="v-container">
+      <LabLabel text={COPY.experiments.kicker} tone="emerald" live />
+      <h1 class="v-page-title">{COPY.experiments.headline}</h1>
+      <p class="v-page-statement">{COPY.experiments.statement}</p>
+    </div>
+  </header>
+
+  <section class="v-container v-experiments-section" aria-label="Experiment archive">
+    <LabCodeBlock
+      headerComment="src/data/experiments.json — live archive manifest"
+      structName="ExperimentArchive"
+      fields={[
+        { key: 'staged_records', value: experiments.length, symbol: 'Σ', comment: 'published records' },
+        { key: 'id_range', value: rangeLabel, symbol: 'Λ' },
+        { key: 'state', value: experiments[0]?.status ?? '', symbol: '∂' },
+      ]}
+      footerComment={hasTempPlaceholders ? 'TEMP placeholder slots staged until Venom supplies real work' : undefined}
+    />
+
+    {hasTempPlaceholders && (
+      <div class="v-archive-notice">
+        <LabGridFrame code="ARCHIVE_STATE" coordinates="TEMP PLACEHOLDERS">
+          <p class="v-notice-text">
+            Numbered placeholder slots (EXP_001–EXP_006) are staged in the archive until Venom
+            supplies her real experiments, artwork, and documentation.
+          </p>
+        </LabGridFrame>
+      </div>
+    )}
+
+    {experiments.length > 0 ? (
+      <div class="v-grid v-grid--3">
+        {experiments.map((exp, index) => (
+          <SpecimenCard
+            id={exp.id}
+            code={exp.experimentalId}
+            title={exp.title}
+            href={url(`/experiments/${exp.id}/`)}
+            image={exp.image}
+            alt={exp.alt}
+            aspect="4/5"
+            status={exp.status}
+            subtitle={exp.classification}
+            note={exp.medium}
+            temp={exp.temp}
+            eager={index < 2}
+            tone="emerald"
+            ctaLabel="Inspect experiment"
+          />
+        ))}
+      </div>
+    ) : (
+      <LabGridFrame code="ARCHIVE_EMPTY" coordinates="AWAITING RECORDS">
+        <p class="v-notice-text">No published experiments in the archive yet.</p>
+      </LabGridFrame>
+    )}
+  </section>
+</BaseLayout>
+
+<style>
+  .v-page-statement {
+    margin: 1rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-experiments-section {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1.75rem, 3.5vw, 2.75rem);
+  }
+  .v-notice-text {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: rgba(205, 200, 184, 0.78);
+  }
+</style>

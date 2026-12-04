@@ -1,0 +1,1028 @@
+---
+import { Image } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabButton from '@andrew/ui/venomslab/LabButton.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, url } from '../../data/site';
+import {
+  getExperiments,
+  getObservations,
+  getSpecimens,
+  getTheoryById,
+  type ExperimentRecord,
+} from '../../data/content';
+
+export function getStaticPaths() {
+  return getExperiments().map((exp) => ({
+    params: { id: exp.id },
+    props: { exp },
+  }));
+}
+
+interface Props {
+  exp: ExperimentRecord;
+}
+
+const { exp } = Astro.props;
+
+const conceptualFields = [
+  { label: 'Classification', value: exp.classification },
+  { label: 'Medium', value: exp.medium },
+  { label: 'Materials', value: exp.materials },
+  { label: 'Dimensions', value: exp.dimensions },
+  { label: 'Date of Creation', value: exp.dateOfCreation },
+  { label: 'Hypothesis', value: exp.hypothesis },
+  { label: 'Initial Observations', value: exp.initialObservations },
+  { label: 'Methodology', value: exp.methodology },
+  { label: 'Process Documentation', value: exp.processDocumentation },
+  { label: 'Artistic Interpretation', value: exp.artisticInterpretation },
+].filter((field): field is { label: string; value: string } => Boolean(field.value?.trim()));
+
+const acquisitionFields = [
+  { label: 'Availability Status', value: exp.availabilityStatus },
+  { label: 'Acquisition Note', value: exp.acquisitionNote },
+].filter((field): field is { label: string; value: string } => Boolean(field.value?.trim()));
+
+const associatedTheories = exp.associatedTheoryIds
+  .map((id) => getTheoryById(id))
+  .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+const allObservations = getObservations();
+const relatedNotes = exp.relatedNoteIds
+  .map((id) => allObservations.find((note) => note.id === id))
+  .filter((n): n is NonNullable<typeof n> => Boolean(n));
+
+const linkedSpecimen = getSpecimens().find((s) => s.experimentId === exp.id);
+const dialogId = `viewer-${exp.id}`;
+const dialogTitleId = `viewer-title-${exp.id}`;
+---
+
+<BaseLayout
+  title={`${exp.experimentalId} — ${exp.title} — VENOMSLAB`}
+  description={`${exp.experimentalId}: ${exp.title}. ${COPY.experiments.statement}`}
+>
+  <header class="v-page-header">
+    <div class="v-container v-exp-header">
+      <a href={url('/experiments/')} class="v-back-link">
+        <span aria-hidden="true">←</span>
+        <span>All experiments</span>
+      </a>
+
+      <div class="v-exp-meta-row">
+        <LabLabel code={exp.experimentalId} text={exp.status} tone="emerald" />
+        {exp.temp && <TempBadge showCaption />}
+      </div>
+
+      <h1 class="v-page-title">{exp.title}</h1>
+    </div>
+  </header>
+
+  <section
+    class="v-container v-inspector-shell"
+    aria-label="7-Mode Artwork Inspector"
+    data-artwork-inspector
+  >
+    <div class="v-inspector-head">
+      <span class="v-inspector-code">SPECIMEN_CHAMBER // 7-MODE INSPECTOR</span>
+      <span class="v-inspector-status" data-inspector-mode-readout>MODE 01 · FULL SPECIMEN</span>
+    </div>
+
+    <div class="v-inspector-tabs" role="tablist" aria-label="Specimen inspection modes">
+      <button type="button" role="tab" class="v-inspector-tab is-active" id="tab-full" aria-selected="true" aria-controls="panel-full" data-inspector-tab="full" data-mode-label="MODE 01 · FULL SPECIMEN">01 FULL SPECIMEN</button>
+      <button type="button" role="tab" class="v-inspector-tab" id="tab-detail" aria-selected="false" aria-controls="panel-detail" data-inspector-tab="detail" data-mode-label="MODE 02 · DETAIL VIEW">02 DETAIL VIEW</button>
+      <button type="button" role="tab" class="v-inspector-tab" id="tab-micro" aria-selected="false" aria-controls="panel-micro" data-inspector-tab="micro" data-mode-label="MODE 03 · MICROSCOPIC">03 MICROSCOPIC</button>
+      <button type="button" role="tab" class="v-inspector-tab" id="tab-process" aria-selected="false" aria-controls="panel-process" data-inspector-tab="process" data-mode-label="MODE 04 · PROCESS STAGES">04 PROCESS STAGES</button>
+      <button type="button" role="tab" class="v-inspector-tab" id="tab-annotations" aria-selected="false" aria-controls="panel-annotations" data-inspector-tab="annotations" data-mode-label="MODE 05 · ANNOTATIONS">05 ANNOTATIONS</button>
+      <button type="button" role="tab" class="v-inspector-tab" id="tab-metadata" aria-selected="false" aria-controls="panel-metadata" data-inspector-tab="metadata" data-mode-label="MODE 06 · METADATA RECORD">06 METADATA</button>
+      <button type="button" role="tab" class="v-inspector-tab" id="tab-theory" aria-selected="false" aria-controls="panel-theory" data-inspector-tab="theory" data-mode-label="MODE 07 · LINKED THEORY">07 LINKED THEORY</button>
+    </div>
+
+    <div class="v-inspector-panels">
+      <div id="panel-full" role="tabpanel" aria-labelledby="tab-full" class="v-inspector-panel" data-inspector-panel="full">
+        <p class="v-inspector-note">
+          Primary specimen plate loaded below ({exp.experimentalId} — {exp.status}).
+          {exp.temp ? ' TEMP — PLACEHOLDER ART active until Stage B artwork photograph is supplied.' : ''}
+        </p>
+      </div>
+
+      <div id="panel-detail" role="tabpanel" aria-labelledby="tab-detail" class="v-inspector-panel" data-inspector-panel="detail" hidden>
+        {exp.detailImage ? (
+          <p class="v-inspector-note">
+            Detail plate mounted in specimen column below. Use "Inspect detail plate" for 1.75× optical zoom.
+          </p>
+        ) : (
+          <p class="v-inspector-pending">
+            [SPECIMEN PENDING] — Macro detail photograph awaiting Stage B real artwork upload.
+          </p>
+        )}
+      </div>
+
+      <div id="panel-micro" role="tabpanel" aria-labelledby="tab-micro" class="v-inspector-panel" data-inspector-panel="micro" hidden>
+        <p class="v-inspector-pending">
+          [SPECIMEN PENDING] — High-magnification surface &amp; pigment plates awaiting Stage B capture.
+        </p>
+      </div>
+
+      <div id="panel-process" role="tabpanel" aria-labelledby="tab-process" class="v-inspector-panel" data-inspector-panel="process" hidden>
+        {exp.processDocumentation ? (
+          <p class="v-inspector-note">{exp.processDocumentation}</p>
+        ) : (
+          <p class="v-inspector-pending">
+            [SPECIMEN PENDING] — Process stage photographs &amp; timeline awaiting Venom's documentation.
+          </p>
+        )}
+      </div>
+
+      <div id="panel-annotations" role="tabpanel" aria-labelledby="tab-annotations" class="v-inspector-panel" data-inspector-panel="annotations" hidden>
+        {relatedNotes.length > 0 ? (
+          <div class="v-inspector-paper">
+            <span class="v-inspector-paper-id">{relatedNotes[0].code} // ARCHIVAL MARGINALIA</span>
+            <p class="v-inspector-paper-title">{relatedNotes[0].title}</p>
+            <p class="v-inspector-paper-body">{relatedNotes[0].note}</p>
+          </div>
+        ) : (
+          <p class="v-inspector-pending">
+            [SPECIMEN PENDING] — Handwritten marginalia &amp; coordinate annotations awaiting Stage B.
+          </p>
+        )}
+      </div>
+
+      <div id="panel-metadata" role="tabpanel" aria-labelledby="tab-metadata" class="v-inspector-panel" data-inspector-panel="metadata" hidden>
+        <p class="v-inspector-note">
+          Record ID: <strong>{exp.experimentalId}</strong> · Status: <strong>{exp.status}</strong>
+          {conceptualFields.length === 0 ? ' · Extended metadata fields remain hidden until supplied (zero invented values).' : ` · ${conceptualFields.length} documented field(s) below.`}
+        </p>
+      </div>
+
+      <div id="panel-theory" role="tabpanel" aria-labelledby="tab-theory" class="v-inspector-panel" data-inspector-panel="theory" hidden>
+        {associatedTheories.length > 0 || linkedSpecimen ? (
+          <div class="v-inspector-links">
+            {associatedTheories.map((t) => (
+              <a href={url(`/venom-theory/${t.id}/`)} class="v-cross-link">
+                <span>{t.code} — {t.title}</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            ))}
+            {linkedSpecimen && (
+              <a href={url(`/acquisitions/${linkedSpecimen.id}/`)} class="v-cross-link">
+                <span>{linkedSpecimen.code} — Preservation Chamber</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            )}
+          </div>
+        ) : (
+          <p class="v-inspector-pending">
+            [SPECIMEN PENDING] — No linked theories assigned yet.
+          </p>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <section class="v-container v-exp-layout">
+    <div class="v-exp-media-col">
+      <figure class="v-specimen-figure">
+        <div class="v-aspect-4-5 v-media-frame">
+          {'remote' in exp.image ? (
+            <img
+              src={exp.image.src}
+              width={exp.image.width}
+              height={exp.image.height}
+              alt={exp.alt}
+              loading="eager"
+              decoding="async"
+            />
+          ) : (
+            <Image
+              src={exp.image}
+              widths={[600, 960, 1280]}
+              sizes="(max-width: 900px) 92vw, 540px"
+              alt={exp.alt}
+              loading="eager"
+              decoding="async"
+            />
+          )}
+        </div>
+        <div class="v-media-actions">
+          <LabButton
+            id={`inspect-primary-${exp.id}`}
+            label="Inspect full screen"
+            variant="secondary"
+            ariaLabel={`Inspect ${exp.title} full screen`}
+          />
+        </div>
+      </figure>
+
+      {exp.detailImage && (
+        <figure class="v-specimen-figure">
+          <figcaption class="v-detail-caption">Detail plate — {exp.experimentalId}</figcaption>
+          <div class="v-aspect-4-5 v-media-frame">
+            {'remote' in exp.detailImage ? (
+              <img
+                src={exp.detailImage.src}
+                width={exp.detailImage.width}
+                height={exp.detailImage.height}
+                alt={`${exp.alt} — detail plate`}
+                loading="lazy"
+                decoding="async"
+              />
+            ) : (
+              <Image
+                src={exp.detailImage}
+                widths={[600, 960]}
+                sizes="(max-width: 900px) 92vw, 540px"
+                alt={`${exp.alt} — detail plate`}
+                loading="lazy"
+                decoding="async"
+              />
+            )}
+          </div>
+          <div class="v-media-actions">
+            <LabButton
+              id={`inspect-detail-${exp.id}`}
+              label="Inspect detail plate"
+              variant="ghost"
+              size="sm"
+              ariaLabel={`Inspect ${exp.title} detail plate full screen`}
+            />
+          </div>
+        </figure>
+      )}
+    </div>
+
+    <div class="v-exp-record-col">
+      <LabCodeBlock
+        headerComment={`src/data/experiments.json -> ${exp.id}`}
+        structName={exp.experimentalId}
+        fields={[
+          { key: 'experimental_id', value: exp.experimentalId, symbol: 'Λ' },
+          { key: 'title', value: exp.title },
+          { key: 'status', value: exp.status, symbol: '∂' },
+          { key: 'classification', value: exp.classification },
+          { key: 'medium', value: exp.medium },
+          { key: 'materials', value: exp.materials },
+          { key: 'dimensions', value: exp.dimensions, symbol: '×' },
+          { key: 'date_of_creation', value: exp.dateOfCreation, symbol: '∂' },
+          { key: 'availability', value: exp.availabilityStatus },
+          { key: 'associated_theories', value: associatedTheories.length || null, symbol: 'Σ' },
+          { key: 'related_lab_notes', value: relatedNotes.length || null, symbol: 'Σ' },
+        ]}
+        footerComment={exp.temp ? 'TEMP placeholder — empty §09 fields remain hidden' : undefined}
+      />
+
+      <LabGridFrame code={exp.experimentalId} coordinates="EXPERIMENTAL RECORD" showGrid>
+        {conceptualFields.length > 0 ? (
+          <dl class="v-record-list">
+            {conceptualFields.map((field) => (
+              <div class="v-record-item">
+                <dt class="v-record-term">{field.label}</dt>
+                <dd class="v-record-value">{field.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p class="v-pending-line">
+            Experimental record fields pending — awaiting Venom's documentation.
+          </p>
+        )}
+
+        {acquisitionFields.length > 0 && (
+          <div class="v-record-subblock">
+            <dl class="v-record-list">
+              {acquisitionFields.map((field) => (
+                <div class="v-record-item">
+                  <dt class="v-record-term">{field.label}</dt>
+                  <dd class="v-record-value">{field.value}</dd>
+                </div>
+              ))}
+            </dl>
+            {linkedSpecimen && (
+              <div class="v-specimen-ref">
+                <a href={url(`/specimens/${linkedSpecimen.id}/`)} class="v-cross-link">
+                  <span>{linkedSpecimen.code} — {linkedSpecimen.title}</span>
+                  <span aria-hidden="true">→</span>
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+      </LabGridFrame>
+
+      {(associatedTheories.length > 0 || relatedNotes.length > 0) && (
+        <LabGridFrame code="CROSS_REFERENCES" coordinates="LINKED ARCHIVES">
+          <div class="v-cross-groups">
+            {associatedTheories.length > 0 && (
+              <div class="v-cross-group">
+                <h2 class="v-cross-heading">Associated Theories</h2>
+                <ul class="v-cross-list">
+                  {associatedTheories.map((theory) => (
+                    <li>
+                      <a href={url(`/venom-theory/${theory.id}/`)} class="v-cross-link">
+                        <span>{theory.code} — {theory.title}</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {relatedNotes.length > 0 && (
+              <div class="v-cross-group">
+                <h2 class="v-cross-heading">Related Lab Notes</h2>
+                <ul class="v-cross-list">
+                  {relatedNotes.map((note) => (
+                    <li>
+                      <a href={url(`/observations/#${note.id}`)} class="v-cross-link">
+                        <span>{note.code} — {note.title}</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </LabGridFrame>
+      )}
+    </div>
+  </section>
+
+  <dialog
+    id={dialogId}
+    class="v-viewer-dialog"
+    closedby="any"
+    aria-labelledby={dialogTitleId}
+    data-experiment-viewer
+    data-primary-btn={`inspect-primary-${exp.id}`}
+    data-detail-btn={exp.detailImage ? `inspect-detail-${exp.id}` : undefined}
+  >
+    <div class="v-viewer-shell">
+      <header class="v-viewer-bar">
+        <div class="v-viewer-title-group">
+          <span class="v-viewer-code">{exp.experimentalId}</span>
+          <h1 id={dialogTitleId} class="v-viewer-title">{exp.title}</h1>
+        </div>
+
+        <div class="v-viewer-controls">
+          {exp.detailImage && (
+            <div class="v-viewer-plate-switch" role="group" aria-label="Plate selection">
+              <button
+                type="button"
+                class="v-viewer-btn is-active"
+                data-plate-select="primary"
+                aria-pressed="true"
+              >
+                Primary
+              </button>
+              <button
+                type="button"
+                class="v-viewer-btn"
+                data-plate-select="detail"
+                aria-pressed="false"
+              >
+                Detail
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            class="v-viewer-btn"
+            data-zoom-toggle
+            aria-pressed="false"
+          >
+            Zoom 1.75×
+          </button>
+
+          <form method="dialog" class="v-viewer-close-form">
+            <button
+              type="submit"
+              class="v-viewer-btn v-viewer-btn--close"
+              autofocus
+              aria-label="Close full-screen viewer"
+            >
+              Close
+            </button>
+          </form>
+        </div>
+      </header>
+
+      <div class="v-viewer-stage" data-viewer-stage tabindex="0" aria-label="Specimen inspection area">
+        <div class="v-viewer-plate" data-plate-panel="primary">
+          {'remote' in exp.image ? (
+            <img
+              src={exp.image.src}
+              width={exp.image.width}
+              height={exp.image.height}
+              alt={exp.alt}
+              class="v-viewer-img"
+            />
+          ) : (
+            <Image
+              src={exp.image}
+              widths={[960, 1600]}
+              sizes="95vw"
+              alt={exp.alt}
+              class="v-viewer-img"
+            />
+          )}
+        </div>
+
+        {exp.detailImage && (
+          <div class="v-viewer-plate" data-plate-panel="detail" hidden>
+            {'remote' in exp.detailImage ? (
+              <img
+                src={exp.detailImage.src}
+                width={exp.detailImage.width}
+                height={exp.detailImage.height}
+                alt={`${exp.alt} — detail plate`}
+                class="v-viewer-img"
+              />
+            ) : (
+              <Image
+                src={exp.detailImage}
+                widths={[960, 1600]}
+                sizes="95vw"
+                alt={`${exp.alt} — detail plate`}
+                class="v-viewer-img"
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  </dialog>
+</BaseLayout>
+
+<script>
+  function initExperimentViewers() {
+    const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[data-experiment-viewer]');
+
+    dialogs.forEach((dialog) => {
+      if (dialog.dataset.viewerBound === 'true') return;
+      dialog.dataset.viewerBound = 'true';
+
+      const primaryBtnId = dialog.dataset.primaryBtn;
+      const detailBtnId = dialog.dataset.detailBtn;
+      const stage = dialog.querySelector<HTMLElement>('[data-viewer-stage]');
+      const zoomBtn = dialog.querySelector<HTMLButtonElement>('[data-zoom-toggle]');
+      const plateButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-plate-select]');
+      const platePanels = dialog.querySelectorAll<HTMLElement>('[data-plate-panel]');
+
+      let isZoomed = false;
+
+      const setZoom = (zoomed: boolean) => {
+        isZoomed = zoomed;
+        if (stage) {
+          stage.classList.toggle('is-zoomed', zoomed);
+          if (!zoomed) {
+            stage.scrollTo({ top: 0, left: 0 });
+          } else {
+            const maxX = stage.scrollWidth - stage.clientWidth;
+            const maxY = stage.scrollHeight - stage.clientHeight;
+            stage.scrollTo({
+              left: Math.max(0, Math.round(maxX / 2)),
+              top: Math.max(0, Math.round(maxY / 2)),
+            });
+          }
+        }
+        if (zoomBtn) {
+          zoomBtn.setAttribute('aria-pressed', String(zoomed));
+          zoomBtn.textContent = zoomed ? 'Reset 1×' : 'Zoom 1.75×';
+        }
+      };
+
+      const selectPlate = (plate: string) => {
+        platePanels.forEach((panel) => {
+          panel.hidden = panel.dataset.platePanel !== plate;
+        });
+        plateButtons.forEach((btn) => {
+          const active = btn.dataset.plateSelect === plate;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      };
+
+      const openViewer = (plate = 'primary') => {
+        selectPlate(plate);
+        setZoom(false);
+        dialog.showModal();
+      };
+
+      if (primaryBtnId) {
+        const primaryBtn = document.getElementById(primaryBtnId);
+        primaryBtn?.addEventListener('click', () => openViewer('primary'));
+      }
+
+      if (detailBtnId) {
+        const detailBtn = document.getElementById(detailBtnId);
+        detailBtn?.addEventListener('click', () => openViewer('detail'));
+      }
+
+      zoomBtn?.addEventListener('click', () => {
+        setZoom(!isZoomed);
+      });
+
+      plateButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetPlate = btn.dataset.plateSelect || 'primary';
+          selectPlate(targetPlate);
+          setZoom(false);
+        });
+      });
+
+      dialog.addEventListener('close', () => {
+        setZoom(false);
+        dialog.returnValue = '';
+      });
+
+      // Fallback for browsers without declarative <dialog closedby="any">
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const isOutside = (e: PointerEvent) => {
+          const r = dialog.getBoundingClientRect();
+          return (
+            e.clientX < r.left ||
+            e.clientX > r.right ||
+            e.clientY < r.top ||
+            e.clientY > r.bottom
+          );
+        };
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (e) => {
+          pressedOutside = isOutside(e);
+        });
+        dialog.addEventListener('pointerup', (e) => {
+          if (pressedOutside && isOutside(e)) {
+            dialog.close();
+          }
+        });
+      }
+    });
+  }
+
+  function initArtworkInspectors() {
+    const shells = document.querySelectorAll<HTMLElement>('[data-artwork-inspector]');
+    shells.forEach((shell) => {
+      if (shell.dataset.inspectorWired === '1') return;
+      shell.dataset.inspectorWired = '1';
+      const tabs = Array.from(shell.querySelectorAll<HTMLButtonElement>('[data-inspector-tab]'));
+      const panels = Array.from(shell.querySelectorAll<HTMLElement>('[data-inspector-panel]'));
+      const readout = shell.querySelector<HTMLElement>('[data-inspector-mode-readout]');
+
+      const activate = (mode: string) => {
+        tabs.forEach((tab) => {
+          const active = tab.dataset.inspectorTab === mode;
+          tab.classList.toggle('is-active', active);
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          if (active && readout && tab.dataset.modeLabel) {
+            readout.textContent = tab.dataset.modeLabel;
+          }
+        });
+        panels.forEach((panel) => {
+          panel.hidden = panel.dataset.inspectorPanel !== mode;
+        });
+      };
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => {
+          if (tab.dataset.inspectorTab) activate(tab.dataset.inspectorTab);
+        });
+        tab.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          const next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+          if (next?.dataset.inspectorTab) {
+            activate(next.dataset.inspectorTab);
+            next.focus();
+          }
+        });
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', () => {
+    initExperimentViewers();
+    initArtworkInspectors();
+  });
+  initExperimentViewers();
+  initArtworkInspectors();
+</script>
+
+<style>
+  .v-exp-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+  .v-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-back-link:hover,
+  .v-back-link:focus-visible {
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-exp-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+  }
+  .v-exp-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: clamp(1.75rem, 4vw, 3.25rem);
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .v-exp-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    }
+  }
+  .v-exp-media-col,
+  .v-exp-record-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .v-specimen-figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .v-detail-caption {
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-aspect-4-5 {
+    aspect-ratio: 4 / 5;
+  }
+  .v-media-frame {
+    position: relative;
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(7, 92, 66, 0.45);
+    background: var(--venom-black-emerald, #071C15);
+  }
+  .v-media-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .v-media-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .v-record-list {
+    margin: 0;
+    display: grid;
+    gap: 1rem;
+  }
+  .v-record-item {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .v-record-term {
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-record-value {
+    margin: 0;
+    font-size: 0.96rem;
+    line-height: 1.65;
+    color: var(--venom-ivory, #E5E1D6);
+    white-space: pre-line;
+  }
+  .v-pending-line {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-record-subblock {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid rgba(229, 225, 214, 0.1);
+    display: grid;
+    gap: 1rem;
+  }
+  .v-specimen-ref {
+    padding-top: 0.25rem;
+  }
+  .v-cross-groups {
+    display: grid;
+    gap: 1.25rem;
+  }
+  .v-cross-heading {
+    margin: 0 0 0.5rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-cross-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .v-cross-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 44px;
+    width: 100%;
+    padding: 0.5rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid rgba(229, 225, 214, 0.12);
+    background: rgba(7, 28, 21, 0.55);
+    font-family: var(--venom-font-mono);
+    font-size: 0.76rem;
+    letter-spacing: 0.06em;
+    text-decoration: none;
+    color: var(--venom-ivory, #E5E1D6);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-cross-link:hover,
+  .v-cross-link:focus-visible {
+    border-color: var(--venom-ivory, #E5E1D6);
+    background: rgba(7, 28, 21, 0.9);
+  }
+
+  /* Full-screen specimen inspection dialog */
+  .v-viewer-dialog {
+    width: min(96vw, 1280px);
+    height: min(92dvh, 920px);
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    border: 1px solid rgba(7, 92, 66, 0.65);
+    border-radius: 12px;
+    background: var(--venom-carbon, #090E0C);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-viewer-dialog:modal {
+    overscroll-behavior: contain;
+  }
+  .v-viewer-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(5, 8, 7, 0.94);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .v-viewer-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .v-viewer-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .v-viewer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid rgba(7, 92, 66, 0.45);
+    background: rgba(7, 28, 21, 0.95);
+    flex-shrink: 0;
+  }
+  .v-viewer-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+  .v-viewer-code {
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+    white-space: nowrap;
+  }
+  .v-viewer-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: 1.2rem;
+    font-weight: 500;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-viewer-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .v-viewer-plate-switch {
+    display: inline-flex;
+    gap: 0.35rem;
+  }
+  .v-viewer-close-form {
+    margin: 0;
+  }
+  .v-viewer-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid rgba(229, 225, 214, 0.22);
+    background: rgba(7, 28, 21, 0.8);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .v-viewer-btn:hover,
+  .v-viewer-btn:focus-visible {
+    border-color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-viewer-btn.is-active,
+  .v-viewer-btn[aria-pressed='true'] {
+    border-color: rgba(69, 214, 160, 0.75);
+    background: rgba(7, 92, 66, 0.72);
+  }
+  .v-viewer-btn--close {
+    border-color: rgba(229, 225, 214, 0.32);
+  }
+  .v-viewer-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    padding: clamp(0.75rem, 2.5vw, 1.5rem);
+    background: var(--venom-carbon, #090E0C);
+  }
+  .v-viewer-plate {
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .v-viewer-plate[hidden] {
+    display: none;
+  }
+  .v-viewer-img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: calc(92dvh - 7.5rem);
+    object-fit: contain;
+    border-radius: 8px;
+  }
+  .v-viewer-stage.is-zoomed .v-viewer-plate {
+    max-width: none;
+    max-height: none;
+    width: 175%;
+    min-width: 175%;
+    flex-shrink: 0;
+  }
+  .v-viewer-stage.is-zoomed .v-viewer-img {
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: auto;
+  }
+
+  .v-inspector-shell {
+    margin-bottom: 1.5rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid rgba(7, 92, 66, 0.52);
+    border-radius: 10px;
+    background: var(--venom-surface-glass-deep, rgba(7, 28, 21, 0.85));
+  }
+  .v-inspector-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.7rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-biolum, #45D6A0);
+  }
+  .v-inspector-status {
+    color: var(--venom-antique-gold, #B39A70);
+  }
+  .v-inspector-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+  }
+  .v-inspector-tab {
+    min-height: 34px;
+    padding: 0 0.65rem;
+    border-radius: 6px;
+    border: 1px solid rgba(7, 92, 66, 0.45);
+    background: rgba(9, 14, 12, 0.72);
+    color: rgba(229, 225, 214, 0.82);
+    font-family: var(--venom-font-mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  }
+  .v-inspector-tab:hover,
+  .v-inspector-tab:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-inspector-tab.is-active {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.65);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-inspector-panel {
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-inspector-panel[hidden] {
+    display: none;
+  }
+  .v-inspector-note {
+    margin: 0;
+  }
+  .v-inspector-pending {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.06em;
+    color: var(--venom-antique-gold, #B39A70);
+  }
+  .v-inspector-paper {
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    background: var(--venom-archival-paper, #CDC8B8);
+    color: var(--venom-carbon, #090E0C);
+  }
+  .v-inspector-paper-id {
+    display: block;
+    font-family: var(--venom-font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-imperial-emerald, #075C42);
+    margin-bottom: 0.35rem;
+  }
+  .v-inspector-paper-title {
+    margin: 0 0 0.3rem;
+    font-family: var(--venom-font-serif);
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+  .v-inspector-paper-body {
+    margin: 0;
+    font-size: 0.86rem;
+  }
+  .v-inspector-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+</style>

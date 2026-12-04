@@ -1,0 +1,248 @@
+---
+interface SocialLinkItem {
+  label: string;
+  handle: string;
+  href: string;
+  icon: string;
+}
+
+interface Props {
+  homeHref: string;
+  socials: SocialLinkItem[];
+  terminalHref?: string;
+  showReplay?: boolean;
+}
+
+const { homeHref, socials, terminalHref, showReplay = true } = Astro.props;
+---
+
+<footer class="v-footer">
+  <div class="v-container v-footer-inner">
+    <div class="v-footer-brand">
+      <a href={homeHref} class="v-footer-wordmark">
+        <span class="v-footer-cross" aria-hidden="true">+</span>
+        <span>VENOMSLAB</span>
+      </a>
+      <span class="v-footer-meta">INDEPENDENT EXPERIMENTAL ARCHIVE</span>
+    </div>
+
+    {(terminalHref || showReplay) && (
+      <div class="v-footer-actions" aria-label="Lab system controls">
+        {terminalHref && (
+          <a href={terminalHref} class="v-footer-action">
+            LAB TERMINAL
+          </a>
+        )}
+        {showReplay && (
+          <button
+            type="button"
+            class="v-footer-action"
+            data-replay-intro
+            data-home-href={homeHref}
+          >
+            ↻ REPLAY ENTRANCE
+          </button>
+        )}
+        <button type="button" id="venom-motion-toggle" class="v-footer-action">
+          PAUSE MOTION
+        </button>
+      </div>
+    )}
+
+    <ul class="v-footer-socials" aria-label="Venom social links">
+      {socials.map((s) => (
+        <li>
+          <a href={s.href} target="_blank" rel="noopener noreferrer" class="v-footer-social-link">
+            <span class="v-footer-icon" set:html={s.icon} />
+            <span>{s.label}</span>
+            <span class="v-footer-handle">{s.handle}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</footer>
+
+<script>
+  import { createPageScope } from '../scripts/page-scope';
+
+  const STORAGE_KEY = 'venomslab_intro_seen';
+
+  function initFooterReplay() {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-replay-intro]');
+    for (const btn of buttons) {
+      if (btn.dataset.replayWired === '1') continue;
+      btn.dataset.replayWired = '1';
+      const scope = createPageScope(btn);
+
+      scope.cleanup(() => {
+        delete btn.dataset.replayWired;
+      });
+
+      scope.on(btn, 'click', () => {
+        const door = document.getElementById('venom-door-intro');
+        if (door && door.dataset.doorPlaying === '1') return;
+
+        try {
+          sessionStorage.removeItem(STORAGE_KEY);
+        } catch {}
+
+        const homeHref = btn.dataset.homeHref || '/';
+        const normalize = (p: string) => p.replace(/\/$/, '') || '/';
+        const isHome = normalize(window.location.pathname) === normalize(homeHref);
+
+        if (isHome && door) {
+          window.dispatchEvent(new CustomEvent('venom:replay-intro'));
+        } else {
+          const sep = homeHref.includes('?') ? '&' : '?';
+          window.location.assign(`${homeHref}${sep}intro=1`);
+        }
+      });
+    }
+  }
+
+  initFooterReplay();
+  document.addEventListener('astro:page-load', initFooterReplay);
+</script>
+
+<style>
+  .v-footer {
+    position: relative;
+    z-index: 15;
+    border-top: 1px solid rgba(7, 92, 66, 0.48);
+    background:
+      radial-gradient(60% 100% at 50% 0%, rgba(7, 28, 21, 0.92), transparent 70%),
+      var(--venom-carbon, #090E0C);
+    box-shadow: inset 0 1px 0 rgba(179, 154, 112, 0.16);
+    padding: 2.5rem 0 calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    margin-top: 0;
+  }
+  .v-footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem 2rem;
+  }
+  .v-footer-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .v-footer-wordmark {
+    font-family: var(--venom-font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.22em;
+    color: var(--venom-ivory, #E5E1D6);
+    text-decoration: none;
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .v-footer-cross {
+    color: var(--venom-antique-gold, #B39A70);
+  }
+  .v-footer-meta {
+    font-family: var(--venom-font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .v-footer-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.45rem 0.9rem;
+    border-radius: var(--venom-radius-pill, 999px);
+    border: 1px solid rgba(7, 92, 66, 0.65);
+    background: rgba(7, 28, 21, 0.85);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-footer-action:hover {
+      border-color: var(--venom-biolum, #45D6A0);
+      background: rgba(7, 92, 66, 0.45);
+    }
+  }
+  .v-footer-action:focus-visible {
+    outline: 2px solid var(--venom-biolum, #45D6A0);
+    outline-offset: 3px;
+  }
+  .v-footer-socials {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+  }
+  .v-footer-social-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--venom-radius-pill, 999px);
+    border: 1px solid transparent;
+    color: rgba(205, 200, 184, 0.78);
+    text-decoration: none;
+    font-family: var(--venom-font-mono);
+    font-size: 0.75rem;
+    transition: border-color 0.22s ease, color 0.22s ease, background-color 0.22s ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-footer-social-link:hover {
+      color: var(--venom-ivory, #E5E1D6);
+      border-color: rgba(7, 92, 66, 0.6);
+      background: rgba(7, 28, 21, 0.72);
+    }
+  }
+  .v-footer-wordmark:focus-visible,
+  .v-footer-social-link:focus-visible {
+    outline: 2px solid var(--venom-biolum, #45D6A0);
+    outline-offset: 3px;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-footer-icon :global(svg) {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+  .v-footer-handle {
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .v-footer-action,
+    .v-footer-social-link {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .v-footer {
+      border-top: 1px solid CanvasText;
+      box-shadow: none;
+    }
+    .v-footer-action,
+    .v-footer-social-link {
+      border: 1px solid LinkText;
+    }
+  }
+</style>

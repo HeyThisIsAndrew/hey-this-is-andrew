@@ -1,0 +1,322 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabButton from '@andrew/ui/venomslab/LabButton.astro';
+import LabGridFrame from '@andrew/ui/venomslab/LabGridFrame.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, url } from '../../data/site';
+import { getExperimentById, getTheories } from '../../data/content';
+
+const theories = getTheories();
+const activeTheory = theories[0];
+const activeExperiments = activeTheory
+  ? activeTheory.associatedExperimentIds
+      .map((id) => getExperimentById(id))
+      .filter((e): e is NonNullable<typeof e> => Boolean(e))
+  : [];
+
+const pendingSectionText = "Section pending — awaiting Venom's text.";
+---
+
+<BaseLayout
+  title={`${COPY.venomTheory.title} — VENOMSLAB`}
+  description={`${COPY.venomTheory.tempIntro} ${COPY.venomTheory.statement}`}
+>
+  <header class="v-page-header">
+    <div class="v-container">
+      <LabLabel text={COPY.venomTheory.kicker} tone="oxblood" live />
+      <h1 class="v-page-title">{COPY.venomTheory.title}</h1>
+      <p class="v-page-lede">{COPY.venomTheory.tempIntro}</p>
+      <p class="v-page-statement">{COPY.venomTheory.statement}</p>
+    </div>
+  </header>
+
+  <section class="v-container v-theory-index">
+    <div class="v-theory-list-block">
+      <h2 class="v-section-kicker">Published Theory Index</h2>
+      <ul class="v-theory-cards">
+        {theories.map((theory) => (
+          <li>
+            <a href={url(`/venom-theory/${theory.id}/`)} class="v-theory-card-link">
+              <div class="v-theory-card-top">
+                <LabLabel code={theory.code} text={theory.status} tone="oxblood" />
+                {theory.temp && <TempBadge compact />}
+              </div>
+              <h3 class="v-theory-card-title">{theory.title}</h3>
+              <span class="v-theory-card-cta">
+                Read document <span aria-hidden="true">→</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    {activeTheory && (
+      <div class="v-theory-preview-block">
+        <div class="v-preview-header">
+          <h2 class="v-section-kicker">Active Document Structure Preview</h2>
+          <LabButton
+            href={url(`/venom-theory/${activeTheory.id}/`)}
+            label="Open full document"
+            variant="secondary"
+            size="sm"
+          />
+        </div>
+
+        <LabGridFrame code={activeTheory.code} coordinates={activeTheory.status} showGrid>
+          <div class="v-doc-preview">
+            <LabCodeBlock
+              headerComment={`src/data/theories.json -> ${activeTheory.id}`}
+              structName={activeTheory.code.replace(/\s+/g, '_')}
+              fields={[
+                { key: 'theory_id', value: activeTheory.code, symbol: 'Λ' },
+                { key: 'status', value: activeTheory.status, symbol: '∂' },
+                { key: 'classification', value: activeTheory.classification },
+                { key: 'associated_experiments', value: activeExperiments.length || null, symbol: 'Σ' },
+                { key: 'references', value: activeTheory.references.length || null, symbol: 'Σ' },
+              ]}
+              footerComment={activeTheory.temp ? 'TEMP structure — empty sections await Venom' : undefined}
+            />
+            <div class="v-doc-preview-meta">
+              <h3 class="v-doc-preview-title">{activeTheory.title}</h3>
+              {activeTheory.temp && <TempBadge showCaption />}
+            </div>
+
+            <div class="v-doc-sections">
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">ABSTRACT</h4>
+                <p class:list={['v-doc-body', { 'v-doc-pending': !activeTheory.abstract }]}>
+                  {activeTheory.abstract || pendingSectionText}
+                </p>
+              </div>
+
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">HYPOTHESIS</h4>
+                <p class:list={['v-doc-body', { 'v-doc-pending': !activeTheory.hypothesis }]}>
+                  {activeTheory.hypothesis || pendingSectionText}
+                </p>
+              </div>
+
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">OBSERVATIONS</h4>
+                <p class:list={['v-doc-body', { 'v-doc-pending': !activeTheory.observations }]}>
+                  {activeTheory.observations || pendingSectionText}
+                </p>
+              </div>
+
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">ANALYSIS</h4>
+                <p class:list={['v-doc-body', { 'v-doc-pending': !activeTheory.analysis }]}>
+                  {activeTheory.analysis || pendingSectionText}
+                </p>
+              </div>
+
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">ASSOCIATED EXPERIMENTS</h4>
+                {activeExperiments.length > 0 ? (
+                  <ul class="v-assoc-list">
+                    {activeExperiments.map((exp) => (
+                      <li>
+                        <a href={url(`/experiments/${exp.id}/`)} class="v-assoc-link">
+                          <span>{exp.experimentalId} — {exp.title}</span>
+                          <span aria-hidden="true">→</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p class="v-doc-body v-doc-pending">{pendingSectionText}</p>
+                )}
+              </div>
+
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">CONCLUSION</h4>
+                <p class:list={['v-doc-body', { 'v-doc-pending': !activeTheory.conclusion }]}>
+                  {activeTheory.conclusion || pendingSectionText}
+                </p>
+              </div>
+
+              <div class="v-doc-section">
+                <h4 class="v-doc-heading">REFERENCES</h4>
+                {activeTheory.references.length > 0 ? (
+                  <ul class="v-ref-list">
+                    {activeTheory.references.map((refItem) => (
+                      <li>{refItem}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p class="v-doc-body v-doc-pending">{pendingSectionText}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </LabGridFrame>
+      </div>
+    )}
+  </section>
+</BaseLayout>
+
+<style>
+  .v-page-statement {
+    margin: 1.15rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-theory-index {
+    display: grid;
+    gap: clamp(2rem, 4.5vw, 3.5rem);
+  }
+  .v-section-kicker {
+    margin: 0 0 1rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-theory-cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+  }
+  .v-theory-card-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 1.35rem;
+    border-radius: 14px;
+    border: 1px solid rgba(229, 225, 214, 0.14);
+    background: linear-gradient(160deg, rgba(7, 28, 21, 0.65), rgba(9, 14, 12, 0.92));
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.2s ease;
+  }
+  .v-theory-card-link:hover,
+  .v-theory-card-link:focus-visible {
+    border-color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-theory-card-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .v-theory-card-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: 1.65rem;
+    font-weight: 500;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-theory-card-cta {
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-preview-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .v-preview-header .v-section-kicker {
+    margin-bottom: 0;
+  }
+  .v-doc-preview {
+    display: grid;
+    gap: 1.5rem;
+  }
+  .v-doc-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid rgba(229, 225, 214, 0.1);
+  }
+  .v-doc-preview-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: clamp(1.4rem, 3vw, 2rem);
+    font-weight: 500;
+  }
+  .v-doc-sections {
+    display: grid;
+    gap: 1.25rem;
+  }
+  .v-doc-section {
+    display: grid;
+    gap: 0.45rem;
+  }
+  .v-doc-heading {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-doc-body {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    color: var(--venom-ivory, #E5E1D6);
+    white-space: pre-line;
+  }
+  .v-doc-pending {
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-assoc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .v-assoc-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid rgba(229, 225, 214, 0.14);
+    background: rgba(7, 28, 21, 0.65);
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-assoc-link:hover,
+  .v-assoc-link:focus-visible {
+    border-color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-ref-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 0.35rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.82rem;
+    color: rgba(205, 200, 184, 0.78);
+  }
+</style>

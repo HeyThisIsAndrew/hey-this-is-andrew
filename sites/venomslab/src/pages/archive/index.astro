@@ -1,0 +1,618 @@
+---
+import { getImage } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, url } from '../../data/site';
+import {
+  getExperiments,
+  getObservations,
+  getSpecimens,
+  getTheories,
+} from '../../data/content';
+
+const experiments = getExperiments();
+const theories = getTheories();
+const observations = getObservations();
+const specimens = getSpecimens();
+
+async function optThumb(image: (typeof experiments)[number]['image'], width = 480) {
+  if ('remote' in image) return { src: image.src, width: image.width, height: image.height };
+  const opt = await getImage({ src: image, width, format: 'webp' });
+  return {
+    src: opt.src,
+    width: Number(opt.attributes.width) || width,
+    height: Number(opt.attributes.height) || Math.round(width * 1.25),
+  };
+}
+
+interface ArchiveEntry {
+  kind: 'EXPERIMENT' | 'THEORY' | 'LAB_NOTE' | 'SPECIMEN';
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  classification: string;
+  temp: boolean;
+  href: string;
+  thumb?: { src: string; width: number; height: number };
+  alt?: string;
+  searchBlob: string;
+}
+
+const expEntries: ArchiveEntry[] = await Promise.all(
+  experiments.map(async (e) => ({
+    kind: 'EXPERIMENT',
+    id: e.id,
+    code: e.experimentalId,
+    title: e.title,
+    status: e.status,
+    classification: e.classification ?? 'Pending classification',
+    temp: e.temp,
+    href: url(`/experiments/${e.id}/`),
+    thumb: await optThumb(e.image),
+    alt: e.alt,
+    searchBlob: `${e.id} ${e.experimentalId} ${e.title} ${e.status} ${e.classification ?? ''} ${e.medium ?? ''} experiment`.toLowerCase(),
+  })),
+);
+
+const theoryEntries: ArchiveEntry[] = theories.map((t) => ({
+  kind: 'THEORY',
+  id: t.id,
+  code: t.code,
+  title: t.title,
+  status: t.status,
+  classification: t.classification ?? 'Conceptual research',
+  temp: t.temp,
+  href: url(`/venom-theory/${t.id}/`),
+  searchBlob: `${t.id} ${t.code} ${t.title} ${t.status} ${t.classification ?? ''} theory`.toLowerCase(),
+}));
+
+const noteEntries: ArchiveEntry[] = await Promise.all(
+  observations.map(async (n) => ({
+    kind: 'LAB_NOTE',
+    id: n.id,
+    code: n.code,
+    title: n.title,
+    status: n.status,
+    classification: n.timestampLabel,
+    temp: n.temp,
+    href: url(`/lab-notes/${n.id}/`),
+    thumb: await optThumb(n.image),
+    alt: n.alt,
+    searchBlob: `${n.id} ${n.code} ${n.title} ${n.status} ${n.timestampLabel} ${n.note ?? ''} lab_note observation`.toLowerCase(),
+  })),
+);
+
+const specEntries: ArchiveEntry[] = await Promise.all(
+  specimens.map(async (s) => ({
+    kind: 'SPECIMEN',
+    id: s.id,
+    code: s.code,
+    title: s.title,
+    status: s.availabilityStatus,
+    classification: s.acquisitionNote || COPY.specimens.availabilityNote,
+    temp: s.temp,
+    href: url(`/acquisitions/${s.id}/`),
+    thumb: await optThumb(s.image),
+    alt: s.alt,
+    searchBlob: `${s.id} ${s.code} ${s.title} ${s.availabilityStatus} ${s.acquisitionNote} specimen acquisition`.toLowerCase(),
+  })),
+);
+
+const allRecords: ArchiveEntry[] = [
+  ...expEntries,
+  ...theoryEntries,
+  ...noteEntries,
+  ...specEntries,
+];
+---
+
+<BaseLayout title={`${COPY.archive.title} — VENOMSLAB`} description={COPY.archive.subtitle}>
+  <header class="v-page-header">
+    <div class="v-container">
+      <LabLabel text={COPY.archive.kicker} tone="emerald" live />
+      <h1 class="v-page-title">{COPY.archive.title}</h1>
+      <p class="v-page-lede">{COPY.archive.subtitle}</p>
+    </div>
+  </header>
+
+  <section class="v-container v-archive-section" aria-label="Searchable archive database">
+    <LabCodeBlock
+      headerComment="VENOM_SYSTEM // INDEXED RECORD REGISTRY"
+      structName="ArchiveIndex"
+      fields={[
+        { key: 'total_records', value: allRecords.length, symbol: 'Σ', comment: 'indexed entries' },
+        { key: 'experiments', value: expEntries.length, symbol: 'Λ' },
+        { key: 'theories', value: theoryEntries.length, symbol: 'Λ' },
+        { key: 'lab_notes', value: noteEntries.length, symbol: '∂' },
+        { key: 'specimens', value: specEntries.length, symbol: '∂' },
+      ]}
+    />
+
+    <div class="v-archive-controls" data-archive-root>
+      <div class="v-archive-toolbar">
+        <div class="v-archive-search-wrap">
+          <label for="v-archive-search" class="v-sr-only">Search archive records</label>
+          <span class="v-search-prompt" aria-hidden="true">QUERY &gt;</span>
+          <input
+            id="v-archive-search"
+            type="search"
+            class="v-archive-input"
+            data-archive-search
+            placeholder="Filter by ID, title, status, or keyword…"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="v-view-toggle" role="group" aria-label="Display mode">
+          <button
+            type="button"
+            class="v-filter-btn is-active"
+            data-archive-view="index"
+            aria-pressed="true"
+          >
+            INDEX TABLE
+          </button>
+          <button
+            type="button"
+            class="v-filter-btn"
+            data-archive-view="visual"
+            aria-pressed="false"
+          >
+            VISUAL GRID
+          </button>
+        </div>
+      </div>
+
+      <div class="v-filter-row" role="group" aria-label="Filter by record type">
+        <span class="v-filter-label">TYPE //</span>
+        <button type="button" class="v-filter-btn is-active" data-filter-kind="ALL" aria-pressed="true">ALL ({allRecords.length})</button>
+        <button type="button" class="v-filter-btn" data-filter-kind="EXPERIMENT" aria-pressed="false">EXPERIMENTS ({expEntries.length})</button>
+        <button type="button" class="v-filter-btn" data-filter-kind="THEORY" aria-pressed="false">THEORIES ({theoryEntries.length})</button>
+        <button type="button" class="v-filter-btn" data-filter-kind="LAB_NOTE" aria-pressed="false">LAB NOTES ({noteEntries.length})</button>
+        <button type="button" class="v-filter-btn" data-filter-kind="SPECIMEN" aria-pressed="false">SPECIMENS ({specEntries.length})</button>
+      </div>
+
+      <p class="v-archive-count" data-archive-count aria-live="polite">
+        DISPLAYING {allRecords.length} OF {allRecords.length} RECORDS
+      </p>
+
+      {/* Indexed Table View (NieR:Automata SYSTEM + Lab OS discipline) */}
+      <div class="v-archive-list" data-archive-panel="index">
+        {allRecords.map((item) => (
+          <a
+            href={item.href}
+            class="v-archive-row"
+            data-archive-item
+            data-kind={item.kind}
+            data-search={item.searchBlob}
+          >
+            <span class="v-row-code">{item.code}</span>
+            <span class="v-row-title">{item.title}</span>
+            <span class="v-row-kind">{item.kind}</span>
+            <span class="v-row-status">{item.status}</span>
+            <span class="v-row-meta">{item.classification}</span>
+            <span class="v-row-arrow" aria-hidden="true">→</span>
+          </a>
+        ))}
+      </div>
+
+      {/* Visual Gallery View */}
+      <div class="v-archive-grid" data-archive-panel="visual" hidden>
+        {allRecords.map((item) => (
+          <a
+            href={item.href}
+            class="v-archive-card"
+            data-archive-item
+            data-kind={item.kind}
+            data-search={item.searchBlob}
+          >
+            {item.thumb ? (
+              <div class="v-archive-thumb">
+                <img
+                  src={item.thumb.src}
+                  width={item.thumb.width}
+                  height={item.thumb.height}
+                  alt={item.alt || item.title}
+                  loading="eager"
+                  decoding="async"
+                />
+                {item.temp && (
+                  <div class="v-plate-badge">
+                    <TempBadge compact />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div class="v-archive-thumb v-archive-thumb--text">
+                <span>{item.code}</span>
+              </div>
+            )}
+            <div class="v-archive-card-body">
+              <span class="v-row-kind">{item.kind} // {item.code}</span>
+              <h2 class="v-archive-card-title">{item.title}</h2>
+              <p class="v-archive-card-status">STATUS: {item.status}</p>
+            </div>
+          </a>
+        ))}
+      </div>
+
+      <p class="v-archive-empty" data-archive-empty hidden>
+        NO MATCHING ARCHIVE RECORDS FOUND. RESET QUERY OR TYPE FILTER.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+
+  function initArchiveIndex() {
+    const root = document.querySelector<HTMLElement>('[data-archive-root]');
+    if (!root || root.dataset.archiveWired === '1') return;
+    root.dataset.archiveWired = '1';
+    const scope = createPageScope(root);
+
+    const searchInput = root.querySelector<HTMLInputElement>('[data-archive-search]');
+    const kindButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-filter-kind]'));
+    const viewButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-archive-view]'));
+    const indexPanel = root.querySelector<HTMLElement>('[data-archive-panel="index"]');
+    const visualPanel = root.querySelector<HTMLElement>('[data-archive-panel="visual"]');
+    const countEl = root.querySelector<HTMLElement>('[data-archive-count]');
+    const emptyEl = root.querySelector<HTMLElement>('[data-archive-empty]');
+    const items = Array.from(root.querySelectorAll<HTMLElement>('[data-archive-item]'));
+
+    let activeKind = 'ALL';
+    let query = '';
+    const uniqueTotal = root.querySelectorAll('[data-archive-panel="index"] [data-archive-item]').length;
+
+    const applyFilter = () => {
+      const q = query.trim().toLowerCase();
+      let visibleCount = 0;
+
+      for (const el of items) {
+        const kind = el.dataset.kind || '';
+        const blob = el.dataset.search || '';
+        const matchKind = activeKind === 'ALL' || kind === activeKind;
+        const matchText = !q || blob.includes(q);
+        const show = matchKind && matchText;
+        el.hidden = !show;
+        if (show && el.closest('[data-archive-panel="index"]')) {
+          visibleCount += 1;
+        }
+      }
+
+      if (countEl) {
+        countEl.textContent = `DISPLAYING ${visibleCount} OF ${uniqueTotal} RECORDS`;
+      }
+      if (emptyEl) {
+        emptyEl.hidden = visibleCount > 0;
+      }
+    };
+
+    scope.cleanup(() => {
+      delete root.dataset.archiveWired;
+    });
+
+    if (searchInput) {
+      scope.on(searchInput, 'input', () => {
+        query = searchInput.value;
+        applyFilter();
+      });
+    }
+
+    for (const btn of kindButtons) {
+      scope.on(btn, 'click', () => {
+        activeKind = btn.dataset.filterKind || 'ALL';
+        for (const b of kindButtons) {
+          const on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        applyFilter();
+      });
+    }
+
+    for (const btn of viewButtons) {
+      scope.on(btn, 'click', () => {
+        const view = btn.dataset.archiveView || 'index';
+        for (const b of viewButtons) {
+          const on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        if (indexPanel) indexPanel.hidden = view !== 'index';
+        if (visualPanel) visualPanel.hidden = view !== 'visual';
+      });
+    }
+  }
+
+  initArchiveIndex();
+  document.addEventListener('astro:page-load', initArchiveIndex);
+</script>
+
+<style>
+  .v-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .v-archive-section {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  .v-archive-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .v-archive-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .v-archive-search-wrap {
+    flex: 1 1 18rem;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 46px;
+    padding: 0 0.85rem;
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.58);
+    background: rgba(7, 28, 21, 0.78);
+  }
+
+  .v-search-prompt {
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-biolum, #45D6A0);
+    white-space: nowrap;
+  }
+
+  .v-archive-input {
+    width: 100%;
+    min-height: 40px;
+    border: 0;
+    background: transparent;
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.8rem;
+    outline: none;
+  }
+
+  .v-archive-input::placeholder {
+    color: rgba(205, 200, 184, 0.55);
+  }
+
+  .v-view-toggle,
+  .v-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .v-filter-label {
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-antique-gold, #B39A70);
+    margin-right: 0.25rem;
+  }
+
+  .v-filter-btn {
+    min-height: 40px;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid rgba(7, 92, 66, 0.52);
+    background: rgba(9, 14, 12, 0.75);
+    color: var(--venom-archival-paper, #CDC8B8);
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .v-filter-btn.is-active,
+  .v-filter-btn:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.42);
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-archive-count {
+    margin: 0.25rem 0 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    color: rgba(205, 200, 184, 0.76);
+  }
+
+  .v-archive-list {
+    display: grid;
+    gap: 0.55rem;
+  }
+
+  .v-archive-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.45rem 0.9rem;
+    align-items: center;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.46);
+    background: rgba(7, 28, 21, 0.58);
+    text-decoration: none;
+    color: var(--venom-ivory, #E5E1D6);
+    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .v-archive-row[hidden],
+  .v-archive-card[hidden],
+  .v-archive-grid[hidden],
+  .v-archive-list[hidden] {
+    display: none;
+  }
+
+  .v-archive-row:hover,
+  .v-archive-row:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.28);
+  }
+
+  .v-row-code {
+    font-family: var(--venom-font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    color: var(--venom-biolum, #45D6A0);
+    white-space: nowrap;
+  }
+
+  .v-row-title {
+    font-family: var(--venom-font-serif);
+    font-size: 1.18rem;
+    font-weight: 500;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-row-kind,
+  .v-row-status,
+  .v-row-meta {
+    font-family: var(--venom-font-mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  .v-row-kind,
+  .v-row-status,
+  .v-row-meta {
+    display: none;
+  }
+
+  @media (min-width: 820px) {
+    .v-archive-row {
+      grid-template-columns: 9.5rem minmax(0, 1.3fr) 7rem 8.5rem minmax(0, 1fr) 1.5rem;
+    }
+
+    .v-row-kind,
+    .v-row-status,
+    .v-row-meta {
+      display: block;
+    }
+  }
+
+  .v-row-arrow {
+    font-family: var(--venom-font-mono);
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-archive-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+    gap: 1rem;
+  }
+
+  .v-archive-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.48);
+    background: rgba(7, 28, 21, 0.64);
+    text-decoration: none;
+    overflow: hidden;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .v-archive-card:hover,
+  .v-archive-card:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-archive-thumb {
+    position: relative;
+    aspect-ratio: 4 / 5;
+    background: var(--venom-carbon, #090E0C);
+  }
+
+  .v-archive-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .v-archive-thumb--text {
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-oxblood-ink, #D28592);
+    background: rgba(101, 43, 53, 0.14);
+  }
+
+  .v-plate-badge {
+    position: absolute;
+    left: 0.55rem;
+    top: 0.55rem;
+    z-index: 2;
+  }
+
+  .v-archive-card-body {
+    padding: 0.9rem;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .v-archive-card-body .v-row-kind {
+    display: block;
+    color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-archive-card-title {
+    margin: 0;
+    font-family: var(--venom-font-serif);
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+
+  .v-archive-card-status {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(205, 200, 184, 0.78);
+  }
+
+  .v-archive-empty {
+    padding: 2rem;
+    border-radius: 10px;
+    border: 1px dashed rgba(179, 154, 112, 0.45);
+    text-align: center;
+    font-family: var(--venom-font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    color: rgba(205, 200, 184, 0.8);
+  }
+</style>

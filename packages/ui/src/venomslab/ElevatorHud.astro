@@ -1,0 +1,490 @@
+---
+export interface ElevatorFloor {
+  index: number;
+  code: string;
+  depth: string;
+  label: string;
+  targetId: string;
+}
+
+interface Props {
+  floors: ElevatorFloor[];
+}
+
+const { floors } = Astro.props;
+const initialFloor = floors[0] ?? { index: 0, code: 'L-00', depth: '000m', label: 'SURFACE ENTRY', targetId: 'floor-00' };
+const DESKTOP_TICKER_SLOTS = Array.from({ length: 24 }, (_, i) => i);
+const MOBILE_TICKER_SLOTS = Array.from({ length: 5 }, (_, i) => i);
+---
+
+<aside class="v-hud-wrap" id="venom-elevator-hud" data-elevator-hud aria-label="Lab elevator depth controls">
+  {/* Desktop vertical shaft rail */}
+  <div class="v-hud-rail">
+    <div class="v-hud-readout">
+      <span class="v-hud-code" data-hud-code>{initialFloor.code}</span>
+      <span class="v-hud-slash" aria-hidden="true">//</span>
+      <span class="v-hud-depth" data-hud-depth>{initialFloor.depth}</span>
+    </div>
+
+    <div class="v-hud-body">
+      <div class="v-hud-shaft" aria-hidden="true">
+        <div class="v-hud-ticks" data-hud-ticks></div>
+        <span class="v-hud-indicator" data-hud-indicator></span>
+      </div>
+
+      <nav class="v-hud-stops" aria-label="Elevator floors">
+        {floors.map((floor, idx) => (
+          <button
+            type="button"
+            class:list={['v-hud-stop', { 'is-active': idx === 0 }]}
+            data-floor-jump={floor.targetId}
+            data-floor-index={floor.index}
+            aria-current={idx === 0 ? 'location' : undefined}
+            aria-label={`Descend to ${floor.code} (${floor.depth}): ${floor.label}`}
+          >
+            <span class="v-hud-stop-code">{floor.code}</span>
+            <span class="v-hud-stop-label">{floor.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  </div>
+
+  {/* Mobile compact floating depth pill positioned above bottom pinned terminal dock */}
+  <div class="v-hud-mobile">
+    <div id="v-hud-mobile-panel" class="v-hud-mobile-panel" hidden>
+      <div class="v-hud-mobile-panel-head">
+        <span>ELEVATOR SHAFT</span>
+        <span>SELECT FLOOR</span>
+      </div>
+      <div class="v-hud-mobile-list">
+        {floors.map((floor, idx) => (
+          <button
+            type="button"
+            class:list={['v-hud-mobile-stop', { 'is-active': idx === 0 }]}
+            data-floor-jump={floor.targetId}
+            data-floor-index={floor.index}
+            aria-current={idx === 0 ? 'location' : undefined}
+          >
+            <span class="v-hud-stop-code">{floor.code}</span>
+            <span class="v-hud-mobile-sep" aria-hidden="true">//</span>
+            <span class="v-hud-mobile-depth">{floor.depth}</span>
+            <span class="v-hud-mobile-name">{floor.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="v-hud-pill"
+      data-hud-pill-toggle
+      aria-expanded="false"
+      aria-controls="v-hud-mobile-panel"
+      aria-label="Open elevator floor selector"
+    >
+      <span class="v-hud-pill-dot" aria-hidden="true"></span>
+      <span class="v-hud-pill-text" data-hud-mobile-readout>{initialFloor.code} · {initialFloor.depth}</span>
+      <span class="v-hud-mobile-slashes" data-hud-mobile-slashes aria-hidden="true">
+        {MOBILE_TICKER_SLOTS.map((i) => (
+          <span class:list={['v-slash', { 'is-lit': i === 0 }]}>/</span>
+        ))}
+      </span>
+    </button>
+  </div>
+</aside>
+
+{/* Desktop kinetic slash progress ticker docked cleanly in viewport bottom center */}
+<div class="v-hud-ticker" aria-hidden="true">
+  <span class="v-hud-ticker-slashes" data-hud-ticker-slashes>
+    {DESKTOP_TICKER_SLOTS.map((i) => (
+      <span class:list={['v-slash', { 'is-lit': i === 0 }]}>/</span>
+    ))}
+  </span>
+  <span class="v-hud-ticker-frame" data-hud-ticker-frame>00/64 · {initialFloor.depth}</span>
+</div>
+
+<style>
+  .v-hud-wrap {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+  }
+
+  /* ── Desktop Rail (>= 1024px) ─────────────────────────────────────────── */
+  .v-hud-rail {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .v-hud-wrap {
+      right: clamp(0.75rem, 1.5vw, 1.5rem);
+      top: 52%;
+      transform: translateY(-50%);
+    }
+
+    .v-hud-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.65rem;
+      pointer-events: auto;
+      padding: 0.7rem 0.65rem;
+      border-radius: 10px;
+      border: 1px solid rgba(7, 92, 66, 0.58);
+      background: rgba(7, 28, 21, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        inset 0 1px 0 rgba(229, 225, 214, 0.08),
+        0 16px 40px rgba(0, 0, 0, 0.58);
+    }
+
+    .v-hud-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--venom-font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.14em;
+      color: var(--venom-ivory, #E5E1D6);
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid rgba(179, 154, 112, 0.32);
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .v-hud-code {
+      color: var(--venom-biolum, #45D6A0);
+      font-weight: 500;
+      transition: transform 120ms ease, text-shadow 120ms ease;
+    }
+
+    .v-hud-code.is-pulsing {
+      transform: translate3d(1.5px, 0, 0);
+      text-shadow: 1px 0 rgba(101, 43, 53, 0.85);
+    }
+
+    .v-hud-slash {
+      color: rgba(179, 154, 112, 0.65);
+    }
+
+    .v-hud-depth {
+      font-variant-numeric: tabular-nums;
+      color: var(--venom-ivory, #E5E1D6);
+      min-width: 4.5ch;
+      text-align: right;
+    }
+
+    .v-hud-body {
+      display: flex;
+      align-items: stretch;
+      gap: 0.55rem;
+    }
+
+    .v-hud-shaft {
+      position: relative;
+      width: 14px;
+      border-left: 1px solid rgba(179, 154, 112, 0.42);
+      border-right: 1px solid rgba(7, 92, 66, 0.38);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .v-hud-ticks {
+      position: absolute;
+      inset: -40px 0;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(179, 154, 112, 0.38) 0px,
+        rgba(179, 154, 112, 0.38) 1px,
+        transparent 1px,
+        transparent 12px
+      );
+      opacity: 0.68;
+      will-change: transform;
+    }
+
+    .v-hud-indicator {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 16px;
+      border-top: 2px solid var(--venom-biolum, #45D6A0);
+      background: linear-gradient(
+        to bottom,
+        rgba(69, 214, 160, 0.38),
+        transparent
+      );
+      box-shadow: 0 0 10px rgba(69, 214, 160, 0.4);
+      will-change: transform;
+    }
+
+    .v-hud-stops {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .v-hud-stop {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.45rem;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0.2rem 0.45rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: rgba(205, 200, 184, 0.78);
+      font-family: var(--venom-font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.1em;
+      text-align: right;
+      cursor: pointer;
+      transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .v-hud-stop-label {
+      max-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      opacity: 0;
+      transition: max-width 0.25s ease, opacity 0.2s ease;
+    }
+
+    .v-hud-rail:hover .v-hud-stop-label,
+    .v-hud-rail:has(:focus-visible) .v-hud-stop-label {
+      max-width: 11.5rem;
+      opacity: 1;
+    }
+
+    .v-hud-stop-code {
+      color: inherit;
+      flex-shrink: 0;
+    }
+
+    .v-hud-stop.is-active {
+      color: var(--venom-ivory, #E5E1D6);
+      border-color: rgba(7, 92, 66, 0.85);
+      background: rgba(7, 92, 66, 0.34);
+    }
+
+    .v-hud-stop.is-active .v-hud-stop-code {
+      color: var(--venom-biolum, #45D6A0);
+    }
+
+    .v-hud-stop:hover,
+    .v-hud-stop:focus-visible {
+      color: var(--venom-ivory, #E5E1D6);
+      border-color: rgba(179, 154, 112, 0.5);
+      background: rgba(7, 92, 66, 0.24);
+    }
+  }
+
+  /* ── Mobile Compact Pill (< 1024px, cleanly docked inside 48px bottom bar) ── */
+  .v-hud-mobile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.45rem;
+    pointer-events: auto;
+  }
+
+  @media (max-width: 1023.98px) {
+    .v-hud-wrap {
+      right: 3.35rem;
+      bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+      z-index: 96;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .v-hud-mobile {
+      display: none;
+    }
+  }
+
+  .v-hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.24rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.2rem 0.42rem;
+    border-radius: 6px;
+    border: 1px solid rgba(7, 92, 66, 0.88);
+    background: rgba(9, 14, 12, 0.92);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.55rem;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(229, 225, 214, 0.08);
+  }
+
+  .v-hud-pill-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--venom-biolum, #45D6A0);
+    flex-shrink: 0;
+  }
+
+  .v-hud-mobile-slashes,
+  .v-hud-ticker-slashes {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    font-family: var(--venom-font-mono);
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .v-slash {
+    color: rgba(205, 200, 184, 0.24);
+    transition: color 0.16s ease;
+  }
+
+  .v-slash.is-lit {
+    color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-hud-ticker {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .v-hud-ticker {
+      position: fixed;
+      left: 50%;
+      bottom: 13px;
+      transform: translateX(-50%);
+      z-index: 96;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--venom-font-mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.1em;
+      white-space: nowrap;
+    }
+
+    .v-hud-ticker-frame {
+      color: var(--venom-ivory, #E5E1D6);
+      font-variant-numeric: tabular-nums;
+      min-width: 11.5ch;
+    }
+  }
+
+  .v-hud-mobile-panel {
+    position: fixed;
+    right: 0.75rem;
+    bottom: calc(3.35rem + env(safe-area-inset-bottom, 0px));
+    width: min(17.5rem, calc(100vw - 1.5rem));
+    padding: 0.6rem;
+    border-radius: 10px;
+    border: 1px solid rgba(7, 92, 66, 0.82);
+    background: rgba(7, 28, 21, 0.97);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.8);
+  }
+
+  .v-hud-mobile-panel[hidden] {
+    display: none;
+  }
+
+  .v-hud-mobile-panel-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--venom-font-mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.14em;
+    color: var(--venom-antique-gold, #B39A70);
+    padding: 0.15rem 0.35rem 0.45rem;
+    border-bottom: 1px solid rgba(179, 154, 112, 0.25);
+    margin-bottom: 0.3rem;
+  }
+
+  .v-hud-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .v-hud-mobile-stop {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    width: 100%;
+    padding: 0.3rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(205, 200, 184, 0.78);
+    font-family: var(--venom-font-mono);
+    font-size: 0.63rem;
+    letter-spacing: 0.08em;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .v-hud-mobile-stop.is-active {
+    color: var(--venom-ivory, #E5E1D6);
+    border-color: rgba(7, 92, 66, 0.85);
+    background: rgba(7, 92, 66, 0.34);
+  }
+
+  .v-hud-mobile-stop.is-active .v-hud-stop-code {
+    color: var(--venom-biolum, #45D6A0);
+  }
+
+  .v-hud-mobile-sep {
+    color: rgba(179, 154, 112, 0.6);
+  }
+
+  .v-hud-mobile-depth {
+    min-width: 4.5ch;
+    color: var(--venom-antique-gold, #B39A70);
+  }
+
+  .v-hud-mobile-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .v-hud-code,
+    .v-hud-stop,
+    .v-hud-stop-label,
+    .v-slash {
+      transition: none;
+    }
+    .v-hud-code.is-pulsing {
+      transform: none;
+      text-shadow: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .v-hud-rail,
+    .v-hud-pill,
+    .v-hud-mobile-panel {
+      border: 1px solid CanvasText;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+    .v-hud-stop.is-active,
+    .v-hud-mobile-stop.is-active {
+      border: 1px solid Highlight;
+    }
+  }
+</style>

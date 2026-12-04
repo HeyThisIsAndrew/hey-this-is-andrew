@@ -1,0 +1,99 @@
+---
+import '@andrew/tokens/tokens.css';
+import '@andrew/tokens/themes/venomslab.css';
+import '@andrew/ui/venomslab/venomslab.css';
+import '../styles/theme.css';
+import '../styles/global.css';
+import ChromeMeta from '@andrew/ui/ChromeMeta.astro';
+import RouteTransitions from '@andrew/ui/RouteTransitions.astro';
+import OsHeader from '@andrew/ui/venomslab/OsHeader.astro';
+import OsTerminalDrawer from '@andrew/ui/venomslab/OsTerminalDrawer.astro';
+import LabFooter from '@andrew/ui/venomslab/LabFooter.astro';
+import { OS_NAV_TABS, QUICK_SEARCH_TERMS, SITE, VENOM_SOCIALS, homeUrl, url } from '../data/site';
+import { getTerminalPayload } from '../data/content';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description = SITE.description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const terminalHref = url('/terminal/');
+const { payload: terminalPayload, commandButtons } = getTerminalPayload();
+const routes = [
+  homeUrl,
+  url('/experiments/'),
+  url('/venom-theory/'),
+  url('/lab-notes/'),
+  url('/archive/'),
+  url('/the-subject/'),
+  url('/acquisitions/'),
+  url('/research-log/'),
+  url('/specimens/'),
+  url('/observations/'),
+  terminalHref,
+];
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <ChromeMeta color="#090E0C" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <RouteTransitions routes={routes} />
+  </head>
+  <body>
+    <a class="v-skip-link" href="#main-content">Skip to main content</a>
+    <OsHeader
+      homeHref={homeUrl}
+      terminalHref={terminalHref}
+      tabs={OS_NAV_TABS}
+      statusText="ONLINE"
+    />
+    <main id="main-content" tabindex="-1">
+      <slot />
+    </main>
+    <LabFooter homeHref={homeUrl} socials={VENOM_SOCIALS} terminalHref={terminalHref} />
+    <OsTerminalDrawer
+      terminalHref={terminalHref}
+      commandButtons={commandButtons}
+      quickSearchTerms={QUICK_SEARCH_TERMS}
+    />
+    <script
+      type="application/json"
+      id="venom-terminal-data"
+      set:html={JSON.stringify(terminalPayload).replace(/</g, '\\u003c')}
+    ></script>
+    <script>
+      import '../scripts/venom-motion.ts';
+      import '../scripts/venom-terminal.ts';
+    </script>
+  </body>
+</html>

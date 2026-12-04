@@ -1,0 +1,441 @@
+---
+export interface OsTab {
+  code: string;
+  label: string;
+  subLabel?: string;
+  href: string;
+}
+
+interface Props {
+  homeHref: string;
+  terminalHref: string;
+  tabs: OsTab[];
+  statusText?: string;
+}
+
+const {
+  homeHref,
+  terminalHref,
+  tabs,
+  statusText = 'ONLINE',
+} = Astro.props;
+
+const normalize = (p: string) => p.replace(/\/$/, '') || '/';
+const currentPath = normalize(Astro.url.pathname);
+const homePath = normalize(homeHref);
+
+const isTabActive = (href: string) => {
+  const target = normalize(href);
+  if (target === homePath) return currentPath === homePath;
+  if (target.endsWith('/lab-notes') && (currentPath === '/observations' || currentPath.startsWith('/observations/'))) {
+    return true;
+  }
+  if (target.endsWith('/the-subject') && (currentPath === '/research-log' || currentPath.startsWith('/research-log/'))) {
+    return true;
+  }
+  if (target.endsWith('/acquisitions') && (currentPath === '/specimens' || currentPath.startsWith('/specimens/'))) {
+    return true;
+  }
+  return currentPath === target || currentPath.startsWith(`${target}/`);
+};
+
+const isTerminalPage = currentPath === normalize(terminalHref);
+---
+
+<header class="v-os-header" id="site-header" data-home-path={homePath}>
+  <div class="v-os-bar">
+    <div class="v-container v-os-bar-inner">
+      <a href={homeHref} class="v-os-identity" aria-label="V_SYSTEM // 001 VENOMSLAB home">
+        <svg class="v-os-logo-v" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+          <path
+            d="M4.5 5.5L12 19L19.5 5.5"
+            stroke="#45D6A0"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M7.5 5.5L12 13.5L16.5 5.5"
+            stroke="#E5E1D6"
+            stroke-width="1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.65"
+          />
+        </svg>
+        <span class="v-os-name">{currentPath === homePath ? "VENOM'S LAB" : 'V_SYSTEM'}</span>
+        <span class="v-os-slash" aria-hidden="true">//</span>
+        <span class="v-os-ver">001</span>
+      </a>
+
+      <nav id="v-os-nav-panel" class="v-os-nav" aria-label="VENOM_SYSTEM primary navigation">
+        <ul class="v-os-tabs">
+          {tabs.map((tab) => {
+            const active = isTabActive(tab.href);
+            return (
+              <li class="v-os-tab-item">
+                <a
+                  href={tab.href}
+                  class:list={['v-os-tab', { 'is-active': active }]}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <span class="v-os-tab-main">
+                    {active && <span class="v-os-tab-dot" aria-hidden="true">●</span>}
+                    <span class="v-os-tab-code">{tab.code}</span>
+                    <span class="v-os-tab-label">{tab.label}</span>
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <div class="v-os-controls">
+        <span class="v-os-online" aria-label={`System status: ${statusText}`}>
+          <span class="v-os-online-dot" aria-hidden="true">●</span>
+          <span>{statusText}</span>
+        </span>
+
+        {isTerminalPage ? (
+          <a href="#venom-term-input" class="v-os-term-btn is-active" aria-current="page">
+            <span aria-hidden="true">&gt;_</span>
+            <span>TERMINAL</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            class="v-os-term-btn"
+            id="os-terminal-trigger"
+            data-open-terminal-drawer
+            aria-haspopup="dialog"
+            aria-controls="venom-os-drawer"
+          >
+            <span aria-hidden="true">&gt;_</span>
+            <span>TERMINAL</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          class="v-os-menu-btn"
+          data-os-menu-toggle
+          aria-expanded="false"
+          aria-controls="v-os-nav-panel"
+          aria-label="Toggle lab index navigation"
+        >
+          <span>INDEX</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<script>
+  import { createPageScope } from '../scripts/page-scope';
+
+  function initOsHeaderMenu() {
+    const toggle = document.querySelector<HTMLButtonElement>('[data-os-menu-toggle]');
+    const nav = document.getElementById('v-os-nav-panel');
+    if (!toggle || !nav || toggle.dataset.menuWired === '1') return;
+
+    toggle.dataset.menuWired = '1';
+    const scope = createPageScope(toggle);
+
+    const setOpen = (open: boolean) => {
+      nav.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    scope.cleanup(() => {
+      setOpen(false);
+      delete toggle.dataset.menuWired;
+    });
+
+    scope.on(toggle, 'click', () => {
+      const opening = !nav.classList.contains('is-open');
+      setOpen(opening);
+      if (opening) nav.querySelector<HTMLAnchorElement>('a')?.focus({ preventScroll: true });
+    });
+
+    scope.on(document, 'pointerdown', (e) => {
+      if (e.target instanceof Node && !nav.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
+    });
+    scope.on(window, 'keydown', (e) => {
+      if (e.key === 'Escape' && nav.classList.contains('is-open')) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+
+    nav.querySelectorAll('a').forEach((link) => {
+      scope.on(link, 'click', () => setOpen(false));
+    });
+  }
+
+  initOsHeaderMenu();
+  document.addEventListener('astro:page-load', initOsHeaderMenu);
+</script>
+
+<style>
+  .v-os-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    background: linear-gradient(180deg, rgba(9, 14, 12, 0.78) 0%, rgba(9, 14, 12, 0.24) 68%, transparent 100%);
+    border-bottom: 0;
+  }
+  .v-os-bar {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .v-os-bar-inner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 52px;
+    padding-block: 0.2rem;
+  }
+  @media (min-width: 960px) {
+    .v-os-bar-inner {
+      min-height: 56px;
+      gap: 1.25rem;
+    }
+  }
+  .v-os-identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    text-decoration: none;
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    min-width: 0;
+    flex-shrink: 0;
+  }
+  .v-os-logo-v {
+    flex-shrink: 0;
+  }
+  .v-os-name,
+  .v-os-ver {
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    color: var(--venom-ivory, #E5E1D6);
+    white-space: nowrap;
+  }
+  .v-os-slash {
+    font-size: 0.74rem;
+    color: var(--venom-emerald, #008F65);
+  }
+  .v-os-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-shrink: 0;
+  }
+  .v-os-online {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-os-online-dot {
+    color: var(--venom-biolum, #45D6A0);
+    font-size: 0.58rem;
+    text-shadow: 0 0 8px rgba(69, 214, 160, 0.55);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .v-os-online-dot {
+      animation: v-online-pulse 2.4s ease-in-out infinite;
+    }
+  }
+  @keyframes v-online-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  .v-os-term-btn {
+    display: none;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 36px;
+    min-width: 44px;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    border: 1px solid rgba(69, 214, 160, 0.36);
+    background: rgba(9, 14, 12, 0.42);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  @media (min-width: 960px) {
+    .v-os-term-btn {
+      display: inline-flex;
+    }
+  }
+  .v-os-term-btn.is-active,
+  .v-os-term-btn:focus-visible {
+    border-color: var(--venom-biolum, #45D6A0);
+    background: rgba(7, 92, 66, 0.42);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-os-term-btn:hover {
+      border-color: var(--venom-biolum, #45D6A0);
+      background: rgba(7, 92, 66, 0.42);
+    }
+  }
+
+  .v-os-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 0.75rem;
+    border-radius: 6px;
+    border: 1px solid rgba(7, 92, 66, 0.65);
+    background: rgba(9, 14, 12, 0.62);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+  }
+  @media (min-width: 960px) {
+    .v-os-menu-btn {
+      display: none;
+    }
+  }
+
+  .v-os-nav {
+    display: block;
+  }
+  @media (max-width: 959.98px) {
+    .v-os-nav {
+      position: fixed;
+      top: calc(52px + env(safe-area-inset-top, 0px));
+      left: 0;
+      right: 0;
+      padding: 0.5rem 1rem 0.75rem;
+      background: rgba(7, 28, 21, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(7, 92, 66, 0.45);
+      border-bottom: 1px solid rgba(7, 92, 66, 0.65);
+    }
+    .v-os-nav:not(.is-open) {
+      display: none;
+    }
+  }
+  .v-os-tabs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .v-os-tab-item {
+    display: flex;
+  }
+  .v-os-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.35rem 0.65rem;
+    border: 0;
+    background: transparent;
+    text-decoration: none;
+    color: rgba(205, 200, 184, 0.8);
+    font-family: var(--venom-font-mono);
+    transition: color 0.2s ease;
+  }
+  .v-os-tab-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .v-os-tab-dot {
+    color: var(--venom-biolum, #45D6A0);
+    font-size: 0.52rem;
+    line-height: 1;
+  }
+  .v-os-tab-code {
+    color: var(--venom-antique-gold, #B39A70);
+    font-size: 0.62rem;
+  }
+  .v-os-tab:focus-visible,
+  .v-os-tab.is-active {
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .v-os-tab:hover {
+      color: var(--venom-ivory, #E5E1D6);
+    }
+  }
+  .v-os-tab.is-active::after {
+    content: '';
+    position: absolute;
+    left: 0.45rem;
+    right: 0.45rem;
+    bottom: 0.35rem;
+    height: 1.5px;
+    background: var(--venom-biolum, #45D6A0);
+  }
+  @media (min-width: 960px) {
+    .v-os-nav {
+      flex: 1 1 auto;
+      display: flex;
+      justify-content: center;
+      min-width: 0;
+    }
+    .v-os-tabs {
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(0.28rem, 0.95vw, 0.9rem);
+    }
+    .v-os-tab {
+      min-height: 40px;
+      padding: 0.25rem 0.35rem;
+    }
+    .v-os-tab-main {
+      font-size: clamp(0.6rem, 0.7vw, 0.68rem);
+      letter-spacing: 0.1em;
+    }
+    .v-os-tab-code {
+      display: none;
+    }
+    .v-os-tab.is-active::after {
+      left: 0.35rem;
+      right: 0.35rem;
+      bottom: 0.22rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .v-os-header {
+      border-bottom: 1px solid CanvasText;
+    }
+    .v-os-tab.is-active {
+      text-decoration: underline;
+    }
+  }
+</style>
