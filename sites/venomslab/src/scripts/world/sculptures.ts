@@ -1163,6 +1163,8 @@ export function taperedTube(
   r0: number,
   r1: number,
   bump = 0.18,
+  /** Optional radius multiplier along the tube (u = 0 start, 1 end). */
+  profile?: (u: number) => number,
 ): BufferGeometry {
   const verts: number[] = [];
   const uvs: number[] = [];
@@ -1193,7 +1195,7 @@ export function taperedTube(
     normal.normalize();
     prevNormal = normal;
     const binormal = new Vector3().crossVectors(tan, normal).normalize();
-    const radius = MathUtils.lerp(r0, r1, Math.pow(u, 0.8)) * (1 + bump * Math.sin(u * 40));
+    const radius = MathUtils.lerp(r0, r1, Math.pow(u, 0.8)) * (1 + bump * Math.sin(u * 40)) * (profile ? profile(u) : 1);
     for (let j = 0; j <= radial; j += 1) {
       const ang = (j / radial) * Math.PI * 2;
       const nx = Math.cos(ang);

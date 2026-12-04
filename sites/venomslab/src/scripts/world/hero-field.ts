@@ -3,12 +3,14 @@
 //  - a dense multicolour field (emerald, cyan, ultraviolet, orchid, coral,
 //    antique gold), densest round the V and its strands, drifting, twinkling,
 //    with pointer parallax and a soft pull toward the pointer;
-//  - the V halo: motes orbiting the ring, points running along the V's
-//    edges, and one white point held inside the V.
+//  - the V halo: motes orbiting just outside the ring.
+// The V itself is kept clear (particles ring the logo, never cover it), and
+// scrolling down scatters the whole field outward.
 // Custom ShaderMaterials only; additive, no depth write; culled by camera Y.
 // ════════════════════════════════════════════════════════════════════════
 
 import {
+  BufferAttribute,
   AdditiveBlending,
   BufferGeometry,
   Float32BufferAttribute,
@@ -39,6 +41,8 @@ const FIELD_VERT = /* glsl */ `
   attribute vec3 aColor;
   attribute vec4 aSeed; // x,y,z: random, w: layer depth (0 near .. 1 far)
   uniform float uTime, uPixels, uFade;
+  uniform float uClear;     // radius kept clear round the V seal
+  uniform float uScatter;   // 0 at rest, 1 fully scattered by the scroll
   uniform vec2 uPointer;    // -1..1
   uniform vec3 uAttract;    // world point the field leans toward
   uniform float uAttractAmt;
@@ -53,6 +57,19 @@ const FIELD_VERT = /* glsl */ `
     p.z += 0.12 * cos(t * (0.14 + aSeed.z * 0.2) + aSeed.x * 6.28 + p.x * 0.6);
     // Pointer parallax by layer depth.
     p.xy += uPointer * (0.05 + 0.32 * aSeed.w);
+    // Keep the logo clear: everything inside the seal is pushed out to a
+    // ring around it (continuous, so the cloud still hugs the rim).
+    vec2 q = p.xy;
+    float r = length(q) + 1e-4;
+    float edge = uClear / 0.6;
+    if (r < edge) p.xy = q / r * (uClear + 0.4 * r);
+    // Scroll scatter: the field bursts outward from the seal and swirls.
+    float sc = uScatter * uScatter * (3.0 - 2.0 * uScatter);
+    vec3 outDir = normalize(vec3(p.xy, p.z * 0.6 + 0.25));
+    p += outDir * sc * (1.4 + 4.2 * aSeed.x);
+    float sw = sc * (0.6 + aSeed.y) * 1.4;
+    p.xy = mat2(cos(sw), -sin(sw), sin(sw), cos(sw)) * p.xy;
+    p.y += sc * (aSeed.z - 0.6) * 2.0;
     // Soft attraction toward the pointer.
     vec3 toA = uAttract - p;
     float dA = length(toA);
@@ -81,12 +98,6 @@ const FIELD_FRAG = /* glsl */ `
     gl_FragColor = vec4(vColor * a, 1.0);
   }
 `;
-
-// The V outline (matches entrance.ts letter shape), seal-local.
-const V_PATH: [number, number][] = [
-  [-0.268, 0.239], [-0.163, 0.239], [0, -0.123], [0.165, 0.239],
-  [0.265, 0.239], [0.04, -0.258], [-0.04, -0.258],
-];
 
 export interface HeroField {
   root: Group;
@@ -160,6 +171,8 @@ export function createHeroField(isMobile: boolean, disposables: Disposables): He
       uTime: { value: 0 },
       uPixels: { value: 900 },
       uFade: { value: 1 },
+      uClear: { value: 0.8 },
+      uScatter: { value: 0 },
       uPointer: { value: new Vector2() },
       uAttract: { value: new Vector3() },
       uAttractAmt: { value: 0 },
@@ -172,31 +185,25 @@ export function createHeroField(isMobile: boolean, disposables: Disposables): He
 
   // ── V halo (seal-local) ─────────────────────────────────────────────────
   const ORBIT = isMobile ? 90 : 180;
-  const RUN = isMobile ? 36 : 64;
-  const HN = ORBIT + RUN + 1;
+  // Orbit motes ring the seal outside its rim; nothing sits on the V itself.
+  const HN = ORBIT;
   const hPos = new Float32Array(HN * 3);
   const hCol = new Float32Array(HN * 3);
   const hSeed = new Float32Array(HN * 4);
   const orbitParams: { a: number; r: number; speed: number; tilt: number }[] = [];
   for (let i = 0; i < ORBIT; i += 1) {
-    orbitParams.push({ a: Math.random() * Math.PI * 2, r: 0.56 + gauss() * 0.035, speed: 0.25 + Math.random() * 0.35, tilt: gauss() * 0.05 });
+    orbitParams.push({ a: Math.random() * Math.PI * 2, r: 0.74 + Math.abs(gauss()) * 0.12, speed: 0.25 + Math.random() * 0.35, tilt: gauss() * 0.05 });
     const c = [PALETTE.biolum, PALETTE.cyan, PALETTE.ultraviolet, PALETTE.gold][i % 4];
     hCol.set(c, i * 3);
   }
-  const runParams: { t: number; speed: number }[] = [];
-  for (let i = 0; i < RUN; i += 1) {
-    runParams.push({ t: Math.random(), speed: 0.05 + Math.random() * 0.06 });
-    hCol.set(i % 3 === 0 ? PALETTE.cyan : PALETTE.biolum, (ORBIT + i) * 3);
-  }
-  hCol.set(PALETTE.ivory.map((v) => v * 1.4), (HN - 1) * 3);
   for (let i = 0; i < HN; i += 1) {
-    hSeed[i * 4] = i === HN - 1 ? 1.4 : 0.35 + Math.random() * 0.5;
+    hSeed[i * 4] = 0.35 + Math.random() * 0.5;
     hSeed[i * 4 + 1] = Math.random();
     hSeed[i * 4 + 2] = Math.random();
     hSeed[i * 4 + 3] = 0;
   }
   const hGeo = new BufferGeometry();
-  const hPosAttr = new Float32BufferAttribute(hPos, 3);
+  const hPosAttr = new BufferAttribute(hPos, 3);
   hGeo.setAttribute('position', hPosAttr);
   hGeo.setAttribute('aColor', new Float32BufferAttribute(hCol, 3));
   hGeo.setAttribute('aSeed', new Float32BufferAttribute(hSeed, 4));
@@ -207,34 +214,6 @@ export function createHeroField(isMobile: boolean, disposables: Disposables): He
   halo.add(haloPts);
   disposables.push(hGeo, hMat);
 
-  // Precompute V outline lengths for the edge runners.
-  const segLen: number[] = [];
-  let total = 0;
-  for (let i = 0; i < V_PATH.length; i += 1) {
-    const [ax, ay] = V_PATH[i];
-    const [bx, by] = V_PATH[(i + 1) % V_PATH.length];
-    const l = Math.hypot(bx - ax, by - ay);
-    segLen.push(l);
-    total += l;
-  }
-  const along = (t: number, out: [number, number]) => {
-    let d = (t - Math.floor(t)) * total;
-    for (let i = 0; i < V_PATH.length; i += 1) {
-      if (d <= segLen[i]) {
-        const k = d / segLen[i];
-        const [ax, ay] = V_PATH[i];
-        const [bx, by] = V_PATH[(i + 1) % V_PATH.length];
-        out[0] = ax + (bx - ax) * k;
-        out[1] = ay + (by - ay) * k;
-        return out;
-      }
-      d -= segLen[i];
-    }
-    out[0] = V_PATH[0][0];
-    out[1] = V_PATH[0][1];
-    return out;
-  };
-  const tmp2: [number, number] = [0, 0];
   const attract = new Vector3();
 
   return {
@@ -242,7 +221,14 @@ export function createHeroField(isMobile: boolean, disposables: Disposables): He
     halo,
     update(dt, time, morph, camera, ptrX, ptrY, interact, pixels) {
       const camY = camera.position.y;
-      const fade = 1 - MathUtils.smoothstep(morph, 0.32, 0.62);
+      const fade = 1 - MathUtils.smoothstep(morph, 0.42, 0.75);
+      const scatter = MathUtils.smoothstep(morph, 0.02, 0.5);
+      const sealScale = halo.parent ? halo.parent.scale.x : 1;
+      fMat.uniforms.uScatter.value = scatter;
+      fMat.uniforms.uClear.value = 0.8 * sealScale;
+      hMat.uniforms.uScatter.value = scatter;
+      // The halo lives in seal space: its clear radius is the seal's own.
+      hMat.uniforms.uClear.value = 0.66;
       root.visible = camY > -9 && fade > 0.001;
       halo.visible = fade > 0.001;
       if (!root.visible) return;
@@ -269,18 +255,6 @@ export function createHeroField(isMobile: boolean, disposables: Disposables): He
         hPos[i * 3 + 1] = Math.sin(a) * o.r;
         hPos[i * 3 + 2] = Math.sin(a * 2 + o.tilt * 20) * 0.05 + o.tilt;
       }
-      for (let i = 0; i < RUN; i += 1) {
-        const rp = runParams[i];
-        along(rp.t + time * rp.speed, tmp2);
-        const j = ORBIT + i;
-        hPos[j * 3] = tmp2[0];
-        hPos[j * 3 + 1] = tmp2[1];
-        hPos[j * 3 + 2] = 0.05;
-      }
-      // The white point inside the V.
-      hPos[(HN - 1) * 3] = 0;
-      hPos[(HN - 1) * 3 + 1] = 0.09 + Math.sin(time * 0.9) * 0.012;
-      hPos[(HN - 1) * 3 + 2] = 0.04;
       hPosAttr.needsUpdate = true;
     },
   };

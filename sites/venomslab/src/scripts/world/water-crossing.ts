@@ -12,6 +12,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import {
+  BufferAttribute,
   AdditiveBlending,
   NormalBlending,
   DoubleSide,
@@ -171,10 +172,10 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
     bPos[i * 3 + 1] = -9999;
   }
   const bGeo = new BufferGeometry();
-  bGeo.setAttribute('position', new Float32BufferAttribute(bPos, 3));
-  bGeo.setAttribute('aSize', new Float32BufferAttribute(bSize, 1));
-  bGeo.setAttribute('aAlpha', new Float32BufferAttribute(bAlpha, 1));
-  bGeo.setAttribute('aSeed', new Float32BufferAttribute(bSeed, 1));
+  bGeo.setAttribute('position', new BufferAttribute(bPos, 3));
+  bGeo.setAttribute('aSize', new BufferAttribute(bSize, 1));
+  bGeo.setAttribute('aAlpha', new BufferAttribute(bAlpha, 1));
+  bGeo.setAttribute('aSeed', new BufferAttribute(bSeed, 1));
   const bMat = new ShaderMaterial({
     vertexShader: BURST_VERT,
     fragmentShader: BURST_FRAG,
@@ -200,10 +201,10 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
   const dLife = new Float32Array(D);
   for (let i = 0; i < D; i += 1) dPos[i * 3 + 1] = -9999;
   const dGeo = new BufferGeometry();
-  dGeo.setAttribute('position', new Float32BufferAttribute(dPos, 3));
-  dGeo.setAttribute('aSize', new Float32BufferAttribute(dSize, 1));
-  dGeo.setAttribute('aAlpha', new Float32BufferAttribute(dAlpha, 1));
-  dGeo.setAttribute('aSeed', new Float32BufferAttribute(dSeed, 1));
+  dGeo.setAttribute('position', new BufferAttribute(dPos, 3));
+  dGeo.setAttribute('aSize', new BufferAttribute(dSize, 1));
+  dGeo.setAttribute('aAlpha', new BufferAttribute(dAlpha, 1));
+  dGeo.setAttribute('aSeed', new BufferAttribute(dSeed, 1));
   const dMat = new ShaderMaterial({
     vertexShader: BURST_VERT,
     fragmentShader: DROP_FRAG,
@@ -294,6 +295,28 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
     }
   };
   let emitter: WaterEmitter | null = null;
+  // Entry blast: a thick multicolour burst thrown across the whole frame
+  // the moment the camera breaks the surface.
+  const BLAST_COLORS = [
+    [0.2706, 0.8392, 0.6275], [0.2078, 0.851, 0.9098], [0.5451, 0.3608, 0.9647],
+    [0.8353, 0.2941, 0.9216], [1.0, 0.3294, 0.4392], [0.702, 0.6039, 0.4392], [0.898, 0.882, 0.839],
+  ];
+  const blastAt = new Vector3();
+  const blastDrift = new Vector3(0, 0.6, 0);
+  const blast = (camera: PerspectiveCamera) => {
+    if (!emitter) return;
+    const bursts = isMobile ? 7 : 12;
+    for (let b = 0; b < bursts; b += 1) {
+      const d = 2.2 + Math.random() * 4.5;
+      ndc.set(Math.random() * 2 - 1, Math.random() * 1.6 - 0.9, 0.5).unproject(camera).sub(camera.position).normalize();
+      blastAt.copy(camera.position).addScaledVector(ndc, d);
+      blastAt.y = Math.min(blastAt.y, WATER_Y - 0.1);
+      emitter(blastAt, { count: isMobile ? 110 : 150, radius: 0.5, speed: 2.4, life: 2.6, size: 0.07, colors: BLAST_COLORS, drift: blastDrift });
+    }
+    // A dense core at the impact point, spraying outward.
+    blastAt.set(camera.position.x, WATER_Y - 0.25, camera.position.z - 2.6);
+    emitter(blastAt, { count: isMobile ? 220 : 420, radius: 0.35, speed: 3.6, life: 2.2, size: 0.06, colors: BLAST_COLORS, drift: blastDrift });
+  };
   const moteAt = new Vector3();
   const moteDrift = new Vector3(0, 0.9, 0);
   const MOTE_COLORS = [[0.2078, 0.851, 0.9098], [0.898, 0.882, 0.839], [0.2706, 0.8392, 0.6275], [0.5451, 0.3608, 0.9647]];
@@ -375,6 +398,7 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
           spawnFoam(camera.position);
           spawnBubbles(camera.position, isMobile ? 120 : 280, 1);
           impact(camera.position);
+          blast(camera);
         }
         if (prevY < WATER_Y && camY >= WATER_Y) {
           spawnDrops(camera.position);

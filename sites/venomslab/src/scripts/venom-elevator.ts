@@ -1,4 +1,5 @@
 import {
+  BufferAttribute,
   ACESFilmicToneMapping,
   AdditiveBlending,
   AmbientLight,
@@ -872,7 +873,7 @@ function initVenomElevator(): void {
       // Pointer Light-Trail Spark Pool
       {
         sparkGeo = new BufferGeometry();
-        sparkGeo.setAttribute('position', new Float32BufferAttribute(sparkPositions, 3));
+        sparkGeo.setAttribute('position', new BufferAttribute(sparkPositions, 3));
         for (let i = 0; i < SPARK_COUNT; i += 1) {
           sparkPositions[i * 3 + 1] = 9999;
           sparkLife[i] = 0;

@@ -14,6 +14,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import {
+  BufferAttribute,
   AdditiveBlending,
   BufferGeometry,
   CylinderGeometry,
@@ -443,12 +444,16 @@ const BARK_FRAG = /* glsl */ `
 
     // Vertical bark furrows (around = vUv.y, along = vUv.x).
     float scale = 4.0 + vLevel * 2.0;
-    float furrow = vn(vec2(vUv.y * 22.0, vUv.x * scale * 6.0 + vSeed * 9.0));
+    // Fewer furrows round thin roots so they never alias into stripes.
+    float around = 22.0 / (1.0 + vLevel * 1.6);
+    float furrow = vn(vec2(vUv.y * around, vUv.x * scale * 6.0 + vSeed * 9.0));
     float ridge = smoothstep(0.35, 0.75, furrow);
+    // Roots and branches: softer, finer bark so they never read as blotches.
+    ridge = mix(ridge, 0.5 + 0.3 * (ridge - 0.5), smoothstep(0.8, 1.5, vLevel));
     vec3 col = mix(carbon, blackEm * 1.6, ridge) * diff;
 
     // Neural pathways become living veins under the bark.
-    float vein = smoothstep(0.93, 1.0, sin(vUv.y * 6.2832 * 5.0 + vUv.x * 18.0 + vSeed * 6.0 + vn(vUv * vec2(8.0, 3.0)) * 3.0));
+    float vein = smoothstep(0.93, 1.0, sin(vUv.y * 6.2832 * floor(5.0 / (1.0 + vLevel * 0.8) + 0.5) + vUv.x * 18.0 + vSeed * 6.0 + vn(vUv * vec2(8.0, 3.0)) * 3.0));
     float run = fract(vUv.x * 2.2 - uTime * 0.32 + vSeed * 3.7);
     float energy = smoothstep(0.0, 0.05, run) * (1.0 - smoothstep(0.05, 0.3, run));
     col += mix(imperial, emerald, ridge) * vein * 0.55;
@@ -458,17 +463,15 @@ const BARK_FRAG = /* glsl */ `
     // Spine fusion: at the top of the trunk the bark turns to glassy bone.
     // Vertebral rings continue down into the wood and fade into furrows.
     if (vLevel < 0.25) {
-      float fuse = smoothstep(uFuseY - 4.5, uFuseY + 0.2, vWorldY);
+      float fuse = smoothstep(uFuseY - 6.5, uFuseY + 0.6, vWorldY);
+      fuse = fuse * fuse * (3.0 - 2.0 * fuse);
       float ringPh = fract((vWorldY - uFuseY) / uRing + 0.5);
       float ring = smoothstep(0.42, 0.5, ringPh) * (1.0 - smoothstep(0.5, 0.6, ringPh));
       float disc = 1.0 - smoothstep(0.06, 0.16, min(ringPh, 1.0 - ringPh));
       float grain = 0.55 + 0.45 * vn(vec2(vUv.y * 14.0, vWorldY * 3.0));
-      vec3 bone = mix(cyan, bio, 0.45) * (0.08 + 0.55 * fres) + (cyan * disc * 0.3 + ivory3() * ring * 0.1) * grain * fuse;
+      vec3 bone = mix(cyan, bio, 0.45) * (0.08 + 0.55 * fres) + (cyan * disc * 0.16 + ivory3() * ring * 0.05) * grain * fuse;
       bone += mix(cyan, uv, 0.5 + 0.5 * sin(vUv.y * 6.2832 + uTime * 0.6)) * vein * 0.9;
-      float lower = smoothstep(uFuseY - 4.5, uFuseY - 1.2, vWorldY);
       col = mix(col, col * 0.6 + bone, fuse * 0.8);
-      // Below the bone, the ring ridges remain as glowing growth lines.
-      col += cyan * ring * grain * lower * (1.0 - fuse) * 0.2;
     }
 
     // Below the water line the roots become coral formations.
@@ -823,8 +826,8 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   disposables.push(barkMat);
 
   const barkGeos: BufferGeometry[] = [];
-  const addBark = (pts: Vector3[], segs: number, radial: number, r0: number, r1: number, level: number) => {
-    const g = taperedTube(pts, segs, radial, r0, r1, level < 1 ? 0.03 : 0.1);
+  const addBark = (pts: Vector3[], segs: number, radial: number, r0: number, r1: number, level: number, profile?: (u: number) => number) => {
+    const g = taperedTube(pts, segs, radial, r0, r1, level < 1 ? 0.03 : 0.035, profile);
     tag(g, 'aSeed', rand());
     tag(g, 'aLevel', level);
     barkGeos.push(g);
@@ -838,7 +841,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   // The trunk rises along the vertebral bodies and swallows the last two, so
   // the bone column visibly grows out of (and into) the bark.
   const lastBody = bodies[bodies.length - 1];
-  const fuseTopY = SPINE_BOTTOM_Y + spacing * 1.35;
+  const fuseTopY = SPINE_BOTTOM_Y + spacing * 2.6;
   const trunkPts: Vector3[] = [];
   for (let i = 0; i <= 10; i += 1) {
     const t = i / 10;
@@ -851,7 +854,17 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
   const TRUNK_R0 = 1.15;
   const TRUNK_R1 = 0.34 * 1.24 * lastBody.size * 0.98;
-  addBark(trunkPts, isMobile ? 80 : 130, isMobile ? 14 : 22, TRUNK_R0, TRUNK_R1, 0);
+  // Trunk profile: a rounded root flare at the base (no cut end) and a
+  // gentle waist at the top where the bark closes round the last vertebra.
+  const trunkProfile = (u: number) => {
+    const flare = 1 + 0.75 * Math.pow(Math.max(0, 1 - u / 0.16), 2);
+    // Rounded root bulb: the base closes like a hemisphere, no lip or cut edge.
+    const close = Math.sqrt(MathUtils.smoothstep(u, 0, 0.1));
+    // The top tapers away inside the glass vertebrae like marrow: no cut edge.
+    const top = 1 - 0.88 * Math.pow(MathUtils.smoothstep(u, 0.8, 1), 0.85);
+    return flare * close * top;
+  };
+  addBark(trunkPts, isMobile ? 80 : 130, isMobile ? 14 : 22, TRUNK_R0, TRUNK_R1, 0, trunkProfile);
   barkMat.uniforms.uFuseY.value = SPINE_BOTTOM_Y;
   barkMat.uniforms.uFuseTop.value = fuseTopY;
   barkMat.uniforms.uRing.value = spacing;
@@ -891,16 +904,25 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     tree.add(roots);
     disposables.push(merged);
   }
-  // Buttress flare: a few short thick wedges at the base.
-  for (let i = 0; i < 5; i += 1) {
-    const a = (i / 5) * Math.PI * 2 + rand() * 0.4;
+  // Buttress roots: short, thick, all the way round, growing out of the
+  // flare's surface and curving down so the base reads as one organic form.
+  const flareR = (y: number) => {
+    const u = MathUtils.clamp((y - TREE_BASE_Y) / (fuseTopY - TREE_BASE_Y), 0, 1);
+    return MathUtils.lerp(TRUNK_R0, TRUNK_R1, Math.pow(u, 0.8)) * trunkProfile(u);
+  };
+  const buttress = isMobile ? 6 : 9;
+  for (let i = 0; i < buttress; i += 1) {
+    const a = (i / buttress) * Math.PI * 2 + rand() * 0.5;
     const d = new Vector3(Math.cos(a), 0, Math.sin(a));
     const base = trunkPts[0];
+    const y0 = TREE_BASE_Y + 1.4 + rand() * 0.8;
+    const out = 0.9 + rand() * 0.7;
     addBark([
-      base.clone().add(new Vector3(0, 2.2, 0)).addScaledVector(d, 0.3),
-      base.clone().add(new Vector3(0, 0.8, 0)).addScaledVector(d, 0.75),
-      base.clone().add(new Vector3(0, -0.4, 0)).addScaledVector(d, 1.35),
-    ], 16, 8, 0.32, 0.12, 0.5);
+      base.clone().setY(y0).addScaledVector(d, flareR(y0) * 0.7),
+      base.clone().setY(y0 - 0.7).addScaledVector(d, flareR(y0 - 0.7) * 0.95 + 0.15),
+      base.clone().setY(TREE_BASE_Y - 0.3).addScaledVector(d, flareR(TREE_BASE_Y) + out * 0.5),
+      base.clone().setY(TREE_BASE_Y - 1.3 - rand() * 0.6).addScaledVector(d, flareR(TREE_BASE_Y) + out),
+    ], 24, 10, 0.34, 0.06, 1.2);
   }
 
   const trunkAt = (y: number) => {
@@ -989,19 +1011,41 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     // Roots fan out to the sides and back so none of them cross the copy.
     const a = Math.PI * (1.0 + (i / (rootCount - 1)) * 1.0) + (rand() - 0.5) * 0.2;
     const d = new Vector3(Math.cos(a), 0, Math.sin(a) * 0.9 - 0.25).normalize();
-    const base = trunkPts[0].clone().addScaledVector(d, 0.6);
+    // Each root grows out of the flare's surface, runs outward, then bends
+    // down in a loose S, wandering a little as real roots do.
+    const yStart = TREE_BASE_Y + 0.6 + rand() * 0.6;
+    const base = trunkPts[0].clone().setY(yStart).addScaledVector(d, flareR(yStart) * 0.8);
     const reach = (2.4 + rand() * 2.4) * spread;
     const depth = 8.6 + rand() * 3.4;
-    const pts = [
-      base,
-      base.clone().addScaledVector(d, reach * 0.35).add(new Vector3(0, -depth * 0.2, 0)),
-      base.clone().addScaledVector(d, reach * 0.7).add(new Vector3(0, -depth * 0.55, 0)),
-      base.clone().addScaledVector(d, reach).add(new Vector3((rand() - 0.5) * 0.6, -depth, (rand() - 0.5) * 0.6)),
-    ];
-    addBark(pts, 40, 8, 0.24, 0.085, 1.5);
+    const side = new Vector3(-d.z, 0, d.x);
+    const wob = (rand() - 0.5) * 0.9;
+    const pts: Vector3[] = [base];
+    const K = 6;
+    for (let k = 1; k <= K; k += 1) {
+      const u = k / K;
+      const outU = 1 - Math.pow(1 - u, 2.2); // outward first, then down
+      const downU = Math.pow(u, 1.35);
+      pts.push(base.clone()
+        .addScaledVector(d, reach * outU)
+        .addScaledVector(side, Math.sin(u * Math.PI * 1.3) * wob)
+        .add(new Vector3(0, -depth * downU, 0)));
+    }
+    addBark(pts, 64, 10, 0.36, 0.08, 1.5, (u) => 1 + 0.5 * Math.pow(Math.max(0, 1 - u / 0.12), 2));
+    // A side root peeling off mid-way.
+    {
+      const m = pts[2].clone();
+      const sd = side.clone().multiplyScalar(rand() > 0.5 ? 1 : -1);
+      const L = 1.6 + rand() * 1.4;
+      addBark([
+        m,
+        m.clone().addScaledVector(sd, L * 0.35).addScaledVector(d, L * 0.2).add(new Vector3(0, -L * 0.35, 0)),
+        m.clone().addScaledVector(sd, L * 0.6).addScaledVector(d, L * 0.35).add(new Vector3(0, -L * 0.9, 0)),
+        m.clone().addScaledVector(sd, L * 0.7).addScaledVector(d, L * 0.4).add(new Vector3(0, -L * 1.6, 0)),
+      ], 30, 7, 0.12, 0.035, 2.0);
+    }
+    const tip = pts[K];
     // The root splits into soft drooping tendrils, each ending in a glowing
     // anemone. Gentle S-curves, rounded ends: no spikes, no hooks.
-    const tip = pts[3];
     const tendrils = isMobile ? 2 : 3;
     for (let c = 0; c < tendrils; c += 1) {
       const ang = Math.atan2(d.z, d.x) + (c - (tendrils - 1) / 2) * 0.9 + (rand() - 0.5) * 0.4;
@@ -1175,7 +1219,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     eInfo.set([0.07 + rand() * 0.06, 0], i * 2);
   }
   const eGeo = new BufferGeometry();
-  eGeo.setAttribute('position', new Float32BufferAttribute(ePos, 3));
+  eGeo.setAttribute('position', new BufferAttribute(ePos, 3));
   eGeo.setAttribute('aColor', new Float32BufferAttribute(eCol, 3));
   eGeo.setAttribute('aInfo', new Float32BufferAttribute(eInfo, 2));
   const energy = new Points(eGeo, glowMat);

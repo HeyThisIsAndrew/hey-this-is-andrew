@@ -9,6 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import {
+  BufferAttribute,
   AdditiveBlending,
   BufferGeometry,
   Float32BufferAttribute,
@@ -76,7 +77,7 @@ const DEFAULT_COLORS: RGB[] = [PALETTE.biolum, PALETTE.cyan, PALETTE.ultraviolet
 export function createParticleFx(isMobile: boolean, disposables: Disposables): ParticleFx {
   const root = new Group();
   root.name = 'particle-fx';
-  const N = isMobile ? 1400 : 3600;
+  const N = isMobile ? 2000 : 5200;
   const pos = new Float32Array(N * 3);
   const col = new Float32Array(N * 3);
   const alpha = new Float32Array(N);
@@ -90,10 +91,10 @@ export function createParticleFx(isMobile: boolean, disposables: Disposables): P
   for (let i = 0; i < N; i += 1) pos[i * 3 + 1] = -9999;
 
   const geo = new BufferGeometry();
-  const posAttr = new Float32BufferAttribute(pos, 3);
-  const colAttr = new Float32BufferAttribute(col, 3);
-  const alphaAttr = new Float32BufferAttribute(alpha, 1);
-  const sizeAttr = new Float32BufferAttribute(size, 1);
+  const posAttr = new BufferAttribute(pos, 3);
+  const colAttr = new BufferAttribute(col, 3);
+  const alphaAttr = new BufferAttribute(alpha, 1);
+  const sizeAttr = new BufferAttribute(size, 1);
   geo.setAttribute('position', posAttr);
   geo.setAttribute('aColor', colAttr);
   geo.setAttribute('aAlpha', alphaAttr);
