@@ -1,0 +1,194 @@
+---
+// The one-pager's hologram view panel (Fix Pass v2 §3). The record and
+// Archive/Subject documents are inert <template>s in /view-library/, fetched
+// once on the first view open (never navigated to) and adopted into
+// `.v-view-library`; the view router (scripts/venom-views.ts) projects one into
+// this panel while the 3D world stays live behind it.
+---
+
+<div
+  class="v-view"
+  id="venom-view"
+  data-view-panel
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="venom-view-crumb"
+  hidden
+>
+  <div class="v-view-beam" aria-hidden="true"></div>
+  <div class="v-view-holo">
+    <div class="v-view-bar">
+      <span class="v-view-env" data-view-env>SPECIMEN CHAMBER</span>
+      <span class="v-view-crumb" id="venom-view-crumb" data-view-crumb>EXPERIMENTS</span>
+      <button type="button" class="v-view-return" data-view-return>
+        <span aria-hidden="true">←</span> RETURN TO THE AXIS <kbd>ESC</kbd>
+      </button>
+    </div>
+    <div class="v-view-body" data-view-body data-lenis-prevent tabindex="-1"></div>
+    <span class="v-view-scan" aria-hidden="true"></span>
+  </div>
+</div>
+
+<div class="v-view-library" data-view-library hidden aria-hidden="true"></div>
+
+<style>
+  .v-view {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: grid;
+    place-items: center;
+    padding: calc(var(--v-header-h, 64px) + 0.75rem) clamp(0.5rem, 3vw, 2.5rem) 2.6rem;
+    pointer-events: none;
+  }
+  .v-view[hidden] { display: none; }
+  /* The scene reconfigures around the projection: floor copy steps back. */
+  :global(.v-floor) { transition: opacity 420ms ease, filter 420ms ease; }
+  :global(html.v-view-open .v-floor) { opacity: 0; filter: blur(6px); pointer-events: none; }
+  :global(html.v-view-open #v-card-focus) { display: none; }
+  .v-view.is-open { pointer-events: auto; }
+
+  /* Projection cone from the axis below into the panel. */
+  .v-view-beam {
+    position: absolute;
+    left: 50%;
+    bottom: -10vh;
+    width: min(96vw, 1180px);
+    height: 120vh;
+    transform: translateX(-50%);
+    background: conic-gradient(from 180deg at 50% 100%, transparent 0deg 158deg, rgba(53, 217, 232, 0.07) 172deg, rgba(69, 214, 160, 0.1) 180deg, rgba(139, 92, 246, 0.07) 188deg, transparent 202deg 360deg);
+    filter: blur(6px);
+    opacity: 0;
+    transition: opacity 600ms ease;
+  }
+  .v-view.is-open .v-view-beam { opacity: 1; }
+
+  .v-view-holo {
+    position: relative;
+    width: min(100%, 1120px);
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+    border-radius: 14px;
+    background:
+      linear-gradient(180deg, rgba(53, 217, 232, 0.05), rgba(7, 28, 21, 0.18) 30%, rgba(139, 92, 246, 0.06)),
+      rgba(9, 14, 12, 0.5);
+    backdrop-filter: blur(16px) saturate(1.35);
+    -webkit-backdrop-filter: blur(16px) saturate(1.35);
+    border: 1px solid rgba(69, 214, 160, 0.42);
+    box-shadow:
+      0 0 0 1px rgba(53, 217, 232, 0.12),
+      0 0 28px rgba(69, 214, 160, 0.18),
+      18px 0 46px -18px rgba(139, 92, 246, 0.45),
+      inset 0 0 38px rgba(53, 217, 232, 0.08);
+    opacity: 0;
+    transform: perspective(1400px) rotateX(10deg) scale(0.86) translateY(4vh);
+    transform-origin: 50% 100%;
+    clip-path: inset(48% 0 48% 0 round 14px);
+    transition:
+      opacity 360ms ease,
+      transform 640ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      clip-path 640ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .v-view.is-open .v-view-holo {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0 round 14px);
+  }
+  /* Fine scanlines + faint grid, projected over the content. */
+  .v-view-holo::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(180deg, rgba(229, 225, 214, 0.035) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, rgba(69, 214, 160, 0.035) 1px, transparent 1px) 0 0 / 48px 48px,
+      linear-gradient(0deg, rgba(69, 214, 160, 0.035) 1px, transparent 1px) 0 0 / 48px 48px;
+    mix-blend-mode: screen;
+    animation: v-view-flicker 2.6s steps(2, end) infinite;
+  }
+  /* Ultraviolet far edge. */
+  .v-view-holo::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: inset -2px 0 0 rgba(139, 92, 246, 0.55), inset 2px 0 0 rgba(53, 217, 232, 0.35);
+  }
+  .v-view-scan {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 18%;
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(53, 217, 232, 0.06), transparent);
+    animation: v-view-sweep 5.5s linear infinite;
+  }
+  @keyframes v-view-sweep { from { transform: translateY(-100%); } to { transform: translateY(620%); } }
+  @keyframes v-view-flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.86; } }
+
+  .v-view-bar {
+    position: relative;
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid rgba(69, 214, 160, 0.24);
+    font: 0.72rem/1.2 var(--venom-font-mono);
+    letter-spacing: 0.12em;
+    background: rgba(7, 28, 21, 0.42);
+  }
+  .v-view-env { color: var(--venom-antique-gold, #B39A70); }
+  .v-view-crumb { color: var(--venom-ivory); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v-view-return {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    font: inherit;
+    letter-spacing: inherit;
+    color: var(--venom-ivory);
+    background: rgba(7, 92, 66, 0.35);
+    border: 1px solid rgba(69, 214, 160, 0.55);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .v-view-return:hover,
+  .v-view-return:focus-visible { background: rgba(7, 92, 66, 0.7); outline: none; box-shadow: 0 0 0 2px var(--venom-biolum); }
+  .v-view-return kbd { font: inherit; font-size: 0.62rem; opacity: 0.6; border: 1px solid rgba(229, 225, 214, 0.3); border-radius: 4px; padding: 0.1rem 0.3rem; }
+
+  .v-view-body {
+    position: relative;
+    z-index: 2;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 3rem;
+    outline: none;
+    scrollbar-color: rgba(69, 214, 160, 0.5) transparent;
+  }
+  /* Projected content: no opaque paper, the world shows through. */
+  .v-view-body :global(.v-view-doc) { color: var(--venom-ivory); }
+  .v-view-body :global(.v-page-header) { background: transparent; padding-top: 1.5rem; }
+  .v-view-body :global(.v-container) { width: min(100% - 2rem, 1040px); }
+
+  @media (max-width: 767px) {
+    .v-view { padding: calc(var(--v-header-h, 56px) + 0.4rem) 0.4rem 3.1rem; }
+    .v-view-env { display: none; }
+    .v-view-return kbd { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .v-view-holo { transition: opacity 1ms; transform: none; clip-path: none; }
+    .v-view-holo::before, .v-view-scan { animation: none; }
+    .v-view-beam { transition: none; }
+  }
+</style>

@@ -1,0 +1,198 @@
+---
+import { Image } from 'astro:assets';
+import LabLabel from '@andrew/ui/venomslab/LabLabel.astro';
+import LabButton from '@andrew/ui/venomslab/LabButton.astro';
+import LabCodeBlock from '@andrew/ui/venomslab/LabCodeBlock.astro';
+import TempBadge from '@andrew/ui/venomslab/TempBadge.astro';
+import { COPY, url } from '../../data/site';
+import {
+  getExperimentById,
+  getObservations,
+  getTheoryById,
+  type ObservationRecord,
+} from '../../data/content';
+
+interface Props {
+  note: ObservationRecord;
+}
+
+const { note } = Astro.props;
+const relatedExperiments = note.relatedExperimentIds
+  .map((id) => getExperimentById(id))
+  .filter((e): e is NonNullable<typeof e> => Boolean(e));
+const relatedTheories = note.relatedTheoryIds
+  .map((id) => getTheoryById(id))
+  .filter((t): t is NonNullable<typeof t> => Boolean(t));
+---
+
+<article class="v-view-doc" data-view-doc="LabNoteView">
+  <header class="v-page-header">
+    <div class="v-container v-note-header">
+      <a href={url('/lab-notes/')} class="v-back-link">
+        <span aria-hidden="true">←</span>
+        <span>All lab notes</span>
+      </a>
+
+      <div class="v-note-meta">
+        <LabLabel code={note.code} text={COPY.observations.entryStatus} tone="ivory" />
+        {note.temp && <TempBadge showCaption />}
+      </div>
+
+      <h1 class="v-page-title">{note.title}</h1>
+    </div>
+  </header>
+
+  <section class="v-container v-note-layout">
+    <div class="v-note-media">
+      <div class="v-aspect-9-16 v-media-frame">
+        {'remote' in note.image ? (
+          <img
+            src={note.image.src}
+            width={note.image.width}
+            height={note.image.height}
+            alt={note.alt}
+            loading="eager"
+            decoding="async"
+          />
+        ) : (
+          <Image
+            src={note.image}
+            widths={[600, 960]}
+            sizes="(max-width: 900px) 92vw, 480px"
+            alt={note.alt}
+            loading="eager"
+            decoding="async"
+          />
+        )}
+      </div>
+    </div>
+
+    <div class="v-note-info">
+      <LabCodeBlock
+        headerComment={`src/data/observations.json -> ${note.id}`}
+        structName={note.code}
+        fields={[
+          { key: 'note_id', value: note.code, symbol: 'Λ' },
+          { key: 'state', value: COPY.observations.entryStatus, symbol: '∂' },
+          { key: 'timestamp', value: note.timestampLabel, symbol: '∂' },
+          {
+            key: 'linked_records',
+            value:
+              [
+                ...relatedExperiments.map((e) => e.experimentalId),
+                ...relatedTheories.map((t) => t.code),
+              ].join(' × ') || null,
+            symbol: '×',
+          },
+        ]}
+      />
+
+      {note.note && (
+        <div class="v-archival-card">
+          <div class="v-archival-card-head">
+            <span class="v-archival-id">{note.code}</span>
+            <span class="v-archival-status">UNRESOLVED</span>
+          </div>
+          <p class="v-archival-body">{note.note}</p>
+          <hr class="v-archival-divider" />
+          <p class="v-archival-sig">
+            {note.handwrittenAnnotation || 'Further investigation required. — V.'}
+          </p>
+        </div>
+      )}
+
+      <div class="v-note-actions">
+        {relatedExperiments.map((exp) => (
+          <LabButton
+            href={url(`/experiments/${exp.id}/`)}
+            label={`Open ${exp.experimentalId}`}
+            variant="primary"
+          />
+        ))}
+        {relatedTheories.map((theory) => (
+          <LabButton
+            href={url(`/venom-theory/${theory.id}/`)}
+            label={`Read ${theory.code}`}
+            variant="secondary"
+          />
+        ))}
+        <LabButton href={url('/lab-notes/')} label="Back to Lab Notes" variant="secondary" />
+      </div>
+    </div>
+  </section>
+</article>
+
+<style>
+  .v-note-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+  .v-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    font-family: var(--venom-font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: rgba(205, 200, 184, 0.78);
+  }
+  .v-back-link:hover,
+  .v-back-link:focus-visible {
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-note-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+  }
+  .v-note-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: clamp(1.75rem, 4vw, 3.25rem);
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .v-note-layout {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
+  }
+  .v-aspect-9-16 {
+    aspect-ratio: 9 / 16;
+  }
+  .v-media-frame {
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(7, 92, 66, 0.45);
+    background: var(--venom-black-emerald, #071C15);
+  }
+  .v-media-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .v-note-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .v-archival-body {
+    margin: 0.45rem 0 0;
+    font-family: var(--venom-font-sans);
+    font-size: 0.96rem;
+    line-height: 1.55;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+  }
+</style>

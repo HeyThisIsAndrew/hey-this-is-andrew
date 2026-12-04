@@ -254,7 +254,7 @@ export function mountVenomTerminal(root: HTMLElement, payload: TerminalPayload):
         w.appendChild(el('p', 'v-term-comment', `// ROUTING TO ${payload.theoryRoute}`));
       });
       closeParentDialogIfAny();
-      window.location.assign(payload.theoryRoute);
+      goTo(payload.theoryRoute);
     },
     'VIEW LAB_NOTES': () => {
       appendBlock((w) => {
@@ -279,7 +279,7 @@ export function mountVenomTerminal(root: HTMLElement, payload: TerminalPayload):
         w.appendChild(el('p', 'v-term-comment', `// ROUTING TO ${target}`));
       });
       closeParentDialogIfAny();
-      window.location.assign(target);
+      goTo(target);
     },
     'OPEN ACQUISITIONS': () => {
       const target = payload.acquisitionsUrl || '/acquisitions/';
@@ -287,7 +287,7 @@ export function mountVenomTerminal(root: HTMLElement, payload: TerminalPayload):
         w.appendChild(el('p', 'v-term-comment', `// ROUTING TO ${target}`));
       });
       closeParentDialogIfAny();
-      window.location.assign(target);
+      goTo(target);
     },
     'SEARCH ARCHIVE': () => {
       setSearchMode(true);
@@ -315,6 +315,13 @@ export function mountVenomTerminal(root: HTMLElement, payload: TerminalPayload):
         w.appendChild(el('p', 'v-term-comment', `// ENTERING ${payload.homeUrl}`));
       });
       closeParentDialogIfAny();
+      const views = (window as ViewsWindow).__venomViews;
+      if (views) {
+        // Already inside the lab: return to the axis in place.
+        views.close();
+        window.dispatchEvent(new CustomEvent('venom:fly-floor', { detail: { floor: 'floor-00' } }));
+        return;
+      }
       window.location.assign(payload.homeUrl);
     },
     'REPLAY INTRO': () => {
@@ -439,4 +446,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   } else {
     initAllVenomTerminals();
   }
+}
+
+type ViewsWindow = Window & { __venomViews?: { open: (href: string) => boolean; close: () => void } };
+
+/** v2 §3: on the one-pager, commands switch views in place; elsewhere they load the lab. */
+function goTo(target: string) {
+  const views = (window as ViewsWindow).__venomViews;
+  if (views?.open(target)) return;
+  window.location.assign(target);
 }

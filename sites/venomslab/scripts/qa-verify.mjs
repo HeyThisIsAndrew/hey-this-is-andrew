@@ -17,25 +17,36 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 fs.mkdirSync(SHOT_DIR, { recursive: true });
 
+// v2 §3 one-pager: sections and records are views of `/` (hash routes).
 const ROUTES = [
   '/',
-  '/experiments/',
-  '/experiments/exp-001/',
-  '/venom-theory/',
-  '/venom-theory/theory-001/',
-  '/lab-notes/',
-  '/lab-notes/lab-note-001/',
-  '/archive/',
-  '/the-subject/',
-  '/acquisitions/',
-  '/acquisitions/spec-001/',
-  '/research-log/',
-  '/specimens/',
-  '/specimens/spec-001/',
-  '/observations/',
+  '/#experiments/exp-001',
+  '/#theories/theory-001',
+  '/#lab-notes/lab-note-001',
+  '/#archive',
+  '/#subject',
+  '/#acquisitions/spec-001',
   '/terminal/',
   '/styleguide/',
 ];
+
+// Retired subpages must land on the one-pager in the matching view.
+const LEGACY_REDIRECTS = {
+  '/experiments/': '#experiments',
+  '/experiments/exp-001/': '#experiments/exp-001',
+  '/venom-theory/': '#theories',
+  '/venom-theory/theory-001/': '#theories/theory-001',
+  '/lab-notes/': '#lab-notes',
+  '/lab-notes/lab-note-001/': '#lab-notes/lab-note-001',
+  '/observations/': '#lab-notes',
+  '/archive/': '#archive',
+  '/the-subject/': '#subject',
+  '/research-log/': '#subject',
+  '/acquisitions/': '#acquisitions',
+  '/acquisitions/spec-001/': '#acquisitions/spec-001',
+  '/specimens/': '#acquisitions',
+  '/specimens/spec-001/': '#acquisitions/spec-001',
+};
 
 const EXPECTED_PALETTE_HEXES = [
   '#090E0C',
@@ -276,6 +287,7 @@ const results = {
   drawer: {},
   terminal: {},
   replay: {},
+  onePager: {},
   transferBytesMobileHome: 0,
   transferBreakdown: {},
   reducedMotion: {},
@@ -375,7 +387,7 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
-    await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await page.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
 
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
@@ -387,7 +399,7 @@ try {
     await page.locator('#venom-door-intro').tap();
     await page.waitForFunction(() => document.getElementById('venom-door-intro')?.hidden === true, null, { timeout: 1500 });
 
-    await page.goto(`${BASE_URL}/experiments/`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/terminal/`, { waitUntil: 'networkidle' });
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await page.locator('[data-replay-intro]').tap();
     await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
@@ -408,7 +420,7 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await ctx.newPage();
-    await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await page.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(450);
 
@@ -519,29 +531,35 @@ try {
 
     // Capture all mobile subpages + verify symbolic tones
     const subpages = [
-      { route: '/experiments/', shot: 'pass7-mobile-390-experiments.png', name: 'experiments' },
-      { route: '/venom-theory/', shot: 'pass7-mobile-390-venom-theory.png', name: 'venomTheory' },
-      { route: '/lab-notes/', shot: 'pass7-mobile-390-lab-notes.png', name: 'labNotes' },
-      { route: '/archive/', shot: 'pass7-mobile-390-archive.png', name: 'archive' },
-      { route: '/the-subject/', shot: 'pass7-mobile-390-the-subject.png', name: 'theSubject' },
-      { route: '/acquisitions/', shot: 'pass7-mobile-390-acquisitions.png', name: 'acquisitions' },
-      { route: '/observations/', shot: 'pass7-mobile-390-observations.png', name: 'observations' },
-      { route: '/specimens/', shot: 'pass7-mobile-390-specimens.png', name: 'specimens' },
-      { route: '/research-log/', shot: 'pass7-mobile-390-research-log.png', name: 'researchLog' },
-      { route: '/terminal/', shot: 'pass7-mobile-390-terminal.png', name: 'terminal' },
-      { route: '/styleguide/', shot: 'pass7-mobile-390-styleguide.png', name: 'styleguide' },
+      { route: '/#experiments/exp-001', shot: 'v2-mobile-390-view-experiment.png', name: 'experiments' },
+      { route: '/#theories/theory-001', shot: 'v2-mobile-390-view-theory.png', name: 'venomTheory' },
+      { route: '/#lab-notes/lab-note-001', shot: 'v2-mobile-390-view-lab-note.png', name: 'labNotes' },
+      { route: '/#archive', shot: 'v2-mobile-390-view-archive.png', name: 'archive' },
+      { route: '/#subject', shot: 'v2-mobile-390-view-subject.png', name: 'theSubject' },
+      { route: '/#acquisitions/spec-001', shot: 'v2-mobile-390-view-acquisition.png', name: 'acquisitions' },
+      { route: '/terminal/', shot: 'v2-mobile-390-terminal.png', name: 'terminal' },
+      { route: '/styleguide/', shot: 'v2-mobile-390-styleguide.png', name: 'styleguide' },
     ];
     for (const sp of subpages) {
+      await page.goto('about:blank');
       await page.goto(`${BASE_URL}${sp.route}`, { waitUntil: 'networkidle' });
-      await page.waitForTimeout(200);
-      const toneCounts = await page.evaluate(() => ({
-        emerald: document.querySelectorAll('.v-lab-label--emerald').length,
-        oxblood: document.querySelectorAll('.v-lab-label--oxblood').length,
-        paper: document.querySelectorAll('.v-lab-label--paper').length,
-        ivory: document.querySelectorAll('.v-lab-label--ivory').length,
-        plum: document.querySelectorAll('.v-lab-label--plum').length,
-        red: document.querySelectorAll('.v-lab-label--red').length,
-      }));
+      if (sp.route.startsWith('/#')) {
+        await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+      }
+      await page.waitForTimeout(700);
+      const toneCounts = await page.evaluate(() => {
+        // Views: count only the projected record, not the rest of the one-pager.
+        const root = document.querySelector('#venom-view:not([hidden]) [data-view-body]') ?? document;
+        const n = (c) => root.querySelectorAll(c).length;
+        return {
+          emerald: n('.v-lab-label--emerald'),
+          oxblood: n('.v-lab-label--oxblood'),
+          paper: n('.v-lab-label--paper'),
+          ivory: n('.v-lab-label--ivory'),
+          plum: n('.v-lab-label--plum'),
+          red: n('.v-lab-label--red'),
+        };
+      });
       results.subpageTones[sp.name] = toneCounts;
       await page.screenshot({ path: path.join(SHOT_DIR, sp.shot) });
     }
@@ -576,7 +594,7 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
     const page = await ctx.newPage();
-    await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await page.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(450);
 
@@ -729,8 +747,10 @@ try {
     results.morphAccuracy.desktop = morphDesktop;
 
     // 6-tab single-row check + Archive interactive test on desktop 1440
-    await page.goto(`${BASE_URL}/archive/`, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(200);
+    await page.goto('about:blank');
+    await page.goto(`${BASE_URL}/#archive`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-desktop-1440-archive.png') });
     const archiveInitialText = await page.locator('[data-archive-count]').textContent();
     await page.locator('[data-archive-search]').fill('THEORY_001');
@@ -746,7 +766,10 @@ try {
     };
 
     // P1 #7: 7-Mode Artwork Inspector on /experiments/exp-001/
-    await page.goto(`${BASE_URL}/experiments/exp-001/`, { waitUntil: 'networkidle' });
+    await page.goto('about:blank');
+    await page.goto(`${BASE_URL}/#experiments/exp-001`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(700);
     const inspectorTabCount = await page.locator('[data-inspector-tab]').count();
     await page.locator('[data-inspector-tab="micro"]').click();
     const microSelected = await page.locator('[data-inspector-tab="micro"]').getAttribute('aria-selected');
@@ -768,7 +791,7 @@ try {
     // Laptop 1280x720
     const lCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: false });
     const lPage = await lCtx.newPage();
-    await lPage.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await lPage.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
     await lPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await lPage.waitForTimeout(400);
     results.collisions.push(...(await checkDesktopHudCollisions(lPage, 'desktop-1280-l00')));
@@ -806,7 +829,7 @@ try {
     ]) {
       const mCtx = await browser.newContext({ viewport: { width: mvp.width, height: mvp.height }, hasTouch: true });
       const mPage = await mCtx.newPage();
-      await mPage.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+      await mPage.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
       await mPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
       await mPage.waitForTimeout(400);
       results.collisions.push(...(await checkMobileDockAndCollisions(mPage, `${mvp.name}-l00-fit`)));
@@ -827,6 +850,54 @@ try {
     }
   }
 
+  // v2 §3. One-pager: legacy URLs land in views; clicks never load a document.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
+    const redirects = {};
+    for (const [from, hash] of Object.entries(LEGACY_REDIRECTS)) {
+      await page.goto('about:blank');
+      await page.goto(`${BASE_URL}${from}`, { waitUntil: 'networkidle' });
+      await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 }).catch(() => {});
+      const u = new URL(page.url());
+      redirects[from] = u.pathname === '/' && u.hash === hash;
+    }
+    await page.goto('about:blank');
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(1500);
+    let documentLoads = 0;
+    page.on('load', () => { documentLoads += 1; });
+    const clicks = {};
+    for (const [label, hash] of [['VENOM THEORIES', '#theories'], ['THE ARCHIVE', '#archive'], ['EXPERIMENTS', '#experiments']]) {
+      await page.locator('[data-os-menu-toggle]').click();
+      await page.locator(`#v-os-nav-panel a.v-os-tab:has-text("${label}")`).first().click();
+      await page.waitForTimeout(1400);
+      const u = new URL(page.url());
+      clicks[label] = u.pathname === '/' && u.hash === hash;
+      if (await page.locator('#venom-view.is-open').count()) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(600);
+      }
+    }
+    // Every card proxy link and portal on the page resolves to a view, never a subpage.
+    const subpageLinks = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('a[href]'))
+        .map((a) => a.getAttribute('href'))
+        .filter((h) => h && h.startsWith('/') && !h.startsWith('/#') && h !== '/' && !h.startsWith('/terminal') && !h.startsWith('/styleguide') && !/\.[a-z0-9]+$/i.test(h)),
+    );
+    const viewPanelClosesOnEsc = await (async () => {
+      await page.goto(`${BASE_URL}/#lab-notes/lab-note-002`);
+      await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+      return page.evaluate(() => document.getElementById('venom-view')?.hidden === true && location.hash === '#lab-notes');
+    })();
+    const indexClosed = await page.evaluate(() => !document.getElementById('v-os-nav-panel')?.classList.contains('is-open'));
+    results.onePager = { redirects, clicks, documentLoads, subpageLinks, viewPanelClosesOnEsc, indexClosed };
+    await ctx.close();
+  }
+
   // 6. Standalone /terminal/ checks (mobile tap + desktop keyboard)
   {
     const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -841,8 +912,8 @@ try {
     const mobileOutput = await mPage.locator('#venom-term-output').textContent();
 
     await mPage.locator('#venom-terminal [data-term-cmd="OPEN THEORY_001"]').tap();
-    await mPage.waitForURL((u) => u.pathname === '/venom-theory/theory-001/', { timeout: 5000 });
-    const openTheoryRoute = new URL(mPage.url()).pathname;
+    await mPage.waitForURL((u) => u.pathname === '/' && u.hash === '#theories/theory-001', { timeout: 5000 });
+    const openTheoryRoute = `${new URL(mPage.url()).pathname}${new URL(mPage.url()).hash}`;
 
     await mPage.goto(`${BASE_URL}/terminal/`, { waitUntil: 'networkidle' });
     await mPage.evaluate(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
@@ -896,7 +967,7 @@ try {
   for (const vp of viewports) {
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.hasTouch });
     const page = await ctx.newPage();
-    await page.addInitScript(() => sessionStorage.setItem('venomslab_intro_seen', '1'));
+    await page.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
 
     const errors = [];
     const failedReqs = [];
@@ -907,7 +978,20 @@ try {
     page.on('requestfailed', (req) => failedReqs.push(`${req.url()} (${req.failure()?.errorText})`));
 
     for (const route of ROUTES) {
+      await page.goto('about:blank');
       const resp = await page.goto(`${BASE_URL}${route}`, { waitUntil: 'networkidle' });
+      if (route.startsWith('/#')) {
+        await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+        await page.evaluate(async () => {
+          const body = document.querySelector('#venom-view [data-view-body]');
+          if (!body) return;
+          for (let y = 0; y <= body.scrollHeight; y += 400) {
+            body.scrollTo({ top: y });
+            await new Promise((r) => setTimeout(r, 90));
+          }
+          body.scrollTo({ top: 0 });
+        });
+      }
       const status = resp?.status() ?? 0;
 
       await page.evaluate(async () => {
@@ -957,6 +1041,7 @@ try {
         status,
         ...metrics,
         errorsCount: errors.length,
+        errorSamples: errors.slice(0, 3).map((e) => String(e).slice(0, 240)),
         failedReqsCount: failedReqs.length,
       };
       errors.length = 0;
@@ -984,7 +1069,9 @@ try {
   if (!results.mobilePass5.headerCompactOnMobile) F.push('Header is not compact on mobile');
   if (results.mobilePass5.l00CtaCount !== 2) F.push(`Expected 2 L-00 CTAs, got ${results.mobilePass5.l00CtaCount}`);
   if (!results.mobilePass5.l02CardVisibleInViewport) F.push('L-02 Archival Paper glass card not on screen in 390px viewport');
-  if (results.mobilePass5.archivalPaperBg !== 'rgb(205, 200, 184)') F.push(`Wrong archivalPaperBg ${results.mobilePass5.archivalPaperBg}`);
+  // v2 §2: Lab Note cards are projected, never opaque paper.
+  const paperAlpha = Number((/rgba\([^)]*,\s*([\d.]+)\)/.exec(results.mobilePass5.archivalPaperBg ?? '') ?? [])[1] ?? 1);
+  if (!(paperAlpha < 0.75)) F.push(`Lab Note card is opaque (${results.mobilePass5.archivalPaperBg}); it must be a translucent projection`);
   if (!results.mobilePass5.inlineTerminalWorks) F.push('Inline terminal failed');
   if ((results.desktopPass5.desktopHeaderHeightPx ?? 999) > 68) {
     F.push(`Desktop header height ${results.desktopPass5.desktopHeaderHeightPx}px > 68px`);
@@ -1020,12 +1107,19 @@ try {
     if (Math.abs(v - k) > 0.35) F.push(`Desktop L-0${k} morphState=${v} drifted > 0.35`);
   }
 
+  const op = results.onePager;
+  for (const [from, ok] of Object.entries(op.redirects ?? {})) if (!ok) F.push(`Legacy route ${from} did not open its view`);
+  for (const [label, ok] of Object.entries(op.clicks ?? {})) if (!ok) F.push(`Header ${label} did not switch view in place`);
+  if (op.documentLoads !== 0) F.push(`Clicks loaded ${op.documentLoads} document(s); one-pager must not navigate`);
+  if (op.subpageLinks?.length) F.push(`Links still point at subpages: ${op.subpageLinks.slice(0, 6).join(', ')}`);
+  if (!op.indexClosed) F.push('INDEX menu stayed open after choosing a view');
+  if (!op.viewPanelClosesOnEsc) F.push('Esc did not return from a record view to its section');
+  if (results.terminal.mobile?.openTheoryRoute !== '/#theories/theory-001') F.push(`Terminal OPEN THEORY_001 went to ${results.terminal.mobile?.openTheoryRoute}`);
+
   const st = results.subpageTones;
   if (!st.experiments?.emerald || st.experiments?.oxblood > 0) F.push(`Experiments symbolic tone mismatch: ${JSON.stringify(st.experiments)}`);
-  if (!st.specimens?.paper || st.specimens?.oxblood > 0) F.push(`Specimens symbolic tone mismatch: ${JSON.stringify(st.specimens)}`);
   if (!st.acquisitions?.paper || st.acquisitions?.oxblood > 0) F.push(`Acquisitions symbolic tone mismatch: ${JSON.stringify(st.acquisitions)}`);
   if (!st.venomTheory?.oxblood) F.push(`Venom Theory missing oxblood: ${JSON.stringify(st.venomTheory)}`);
-  if (!st.observations?.ivory) F.push(`Observations missing ivory: ${JSON.stringify(st.observations)}`);
   if (!st.labNotes?.ivory) F.push(`Lab Notes missing ivory: ${JSON.stringify(st.labNotes)}`);
   if (!st.theSubject?.emerald) F.push(`The Subject missing emerald: ${JSON.stringify(st.theSubject)}`);
   if (!st.archive?.emerald) F.push(`The Archive missing emerald: ${JSON.stringify(st.archive)}`);

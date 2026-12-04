@@ -1,14 +1,25 @@
 import type { NavItem } from '@andrew/ui/types';
 import { SOCIAL_LINE_ICONS } from '@andrew/ui/icons';
+import { hashForRoute, routeForPath } from './views';
 
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 export const homeUrl = base ? `${base}/` : '/';
 
+/**
+ * Site URL. Section and record paths (e.g. `/experiments/exp-001/`) resolve to
+ * in-place views of the one-pager (`/#experiments/exp-001`): no click ever
+ * loads a subpage (Fix Pass v2 §3). `/terminal/` and `/styleguide/` stay pages.
+ */
 export const url = (path: string) => {
   const clean = path.startsWith('/') ? path : `/${path}`;
+  const route = routeForPath(clean);
+  if (route) return `${base}/${hashForRoute(route)}`;
   return `${base}${clean}`;
 };
+
+/** Real file path, bypassing view mapping (redirect stubs, canonical links). */
+export const rawUrl = (path: string) => `${base}${path.startsWith('/') ? path : `/${path}`}`;
 
 export const SITE = {
   name: 'The Venom Lab',

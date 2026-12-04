@@ -43,6 +43,9 @@ import {
   type DnaNavigationController,
 } from './world/dna-navigation';
 import { createEntrance } from './world/entrance';
+import { createHeroField } from './world/hero-field';
+import { createParticleFx, type ParticleFx } from './world/particle-fx';
+import { SPINE_BOTTOM_Y } from './world/spine-tree';
 import {
   createBotanicalOceanicLayers,
   type BotanicalOceanicController,
@@ -655,10 +658,7 @@ function initVenomElevator(): void {
 
   let lenis: Lenis | null = null;
 
-  for (const btn of stopButtons) {
-    scope.on(btn, 'click', () => {
-      const targetId = btn.dataset.floorJump;
-      if (!targetId) return;
+  const jumpToFloor = (targetId: string) => {
       const target = document.getElementById(targetId);
       if (!target) return;
       setMobilePanelOpen(false);
@@ -667,7 +667,7 @@ function initVenomElevator(): void {
       // same absolute destination as native scrolling so L-00 clears the header.
       const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + offset));
       if (lenis && !motionQuery.matches && !isMotionPaused) {
-        lenis.scrollTo(top, { duration: 1.05 });
+        lenis.scrollTo(top, { duration: 1.05, force: true });
       } else if (motionQuery.matches || isMotionPaused) {
         window.scrollTo({ top, behavior: 'auto' });
       } else {
@@ -682,6 +682,11 @@ function initVenomElevator(): void {
         window.addEventListener('touchstart', cancelTween, { once: true, passive: true });
         window.addEventListener('wheel', cancelTween, { once: true, passive: true });
       }
+  };
+  for (const btn of stopButtons) {
+    scope.on(btn, 'click', () => {
+      const targetId = btn.dataset.floorJump;
+      if (targetId) jumpToFloor(targetId);
     });
   }
 
@@ -743,6 +748,7 @@ function initVenomElevator(): void {
   let dynamicAccentLight: PointLight | null = null;
 
   let entrance: ReturnType<typeof createEntrance> | null = null;
+  let heroField: ReturnType<typeof createHeroField> | null = null;
   let cellSculpture: Sculpture | null = null;
   let trefoil: Sculpture | null = null;
   let organism: ReturnType<typeof createLiquidOrganism> | null = null;
@@ -779,6 +785,12 @@ function initVenomElevator(): void {
 
   // Interactive 3D World Showcase Artwork Glass Planes & Spark Trail Pool
   let glassCards: GlassCardSystem | null = null;
+  let particleFx: ParticleFx | null = null;
+  const fxOrigin = new Vector3();
+  let fxLastHalfState = -1;
+  let fxSpineAcc = 0;
+  let fxTrailAcc = 0;
+  const fxDrift = new Vector3(0, 0.12, 0);
   // Hero sculptures that can be selected for an eased camera focus (root → local pick radius).
   const FOCUS_RADIUS = new Map<Object3D, number>();
   const raycaster = new Raycaster();
@@ -886,6 +898,10 @@ function initVenomElevator(): void {
       {
         entrance = createEntrance(isMobile, disposables);
         scene.add(entrance.root);
+        // v2 §4: dense multicolour hero field + V halo (rides the seal's rotation).
+        heroField = createHeroField(isMobile, disposables);
+        scene.add(heroField.root);
+        entrance.seal.add(heroField.halo);
 
         // (The old y = -14 horizon plane is gone: the cell membrane is the threshold now.)
       }
@@ -937,6 +953,8 @@ function initVenomElevator(): void {
       {
         glassCards = createGlassCards(isMobile, disposables);
         scene.add(glassCards.root);
+        particleFx = createParticleFx(isMobile, disposables);
+        scene.add(particleFx.root);
         const c = worldData.cards;
         if (c) {
           glassCards.addRing(c.experiments, {
@@ -1410,6 +1428,7 @@ function initVenomElevator(): void {
     glassCards.focus(card, cardFocusPos, finalCam);
     focusedRoot = card.mesh;
     setCardUi(card);
+    window.dispatchEvent(new CustomEvent('venom:card-focused'));
     if (!cardHistoryPushed && !fromKeyboard) {
       try {
         history.pushState({ ...(history.state ?? {}), venomCard: card.spec.id }, '');
@@ -1431,25 +1450,55 @@ function initVenomElevator(): void {
     focusOut();
   };
 
+  // v2 §3: ENTER projects the record in place; it never loads a subpage.
+  const openView = (href: string) => {
+    window.dispatchEvent(new CustomEvent('venom:open-view', { detail: { href } }));
+  };
+
   const enterCard = (card: GlassCard) => {
-    const href = card.spec.href;
-    if (motionQuery.matches || focusNavigating) {
-      window.location.href = href;
-      return;
-    }
-    focusNavigating = true;
+    // The record is projected in place; the card returns to its orbit behind it.
     if (cardHistoryPushed) {
-      // Replace the focus entry so Back from the section returns to the lab, not to focus.
       try { history.replaceState({ ...(history.state ?? {}), venomCard: null }, ''); } catch { /* noop */ }
       cardHistoryPushed = false;
     }
-    if (glassCards?.focused !== card) focusCard(card);
-    card.mesh.getWorldPosition(cardFocusPos);
-    // Travel through the panel into the section.
-    focusIn(cardFocusPos.clone(), 0.35, () => {
-      window.location.href = href;
-    }, 0.85);
+    openView(card.spec.href);
   };
+
+  // Bridge from the view router (scripts/venom-views.ts).
+  scope.on(window, 'venom:fly-floor', (e: Event) => {
+    const detail = (e as CustomEvent<{ floor: string; keepFocus?: boolean }>).detail;
+    if (!detail?.floor) return;
+    if (glassCards?.focused && !detail.keepFocus) {
+      cardHistoryPushed = false;
+      releaseFocus(true);
+    }
+    jumpToFloor(detail.floor);
+  });
+  scope.on(window, 'venom:view-opened', () => {
+    lenis?.stop();
+    // v2 §4: the cards in view dissolve into particles while a record is projected.
+    if (glassCards && particleFx && !motionQuery.matches) {
+      for (const c of glassCards.cards) {
+        if (c.ring.group.visible) particleFx.emit(c.mesh.position, { count: 60, radius: 0.8, speed: 1.1, life: 1.8, size: 0.035 });
+      }
+    }
+    glassCards?.setDissolve(1);
+    cardHistoryPushed = false;
+    if (glassCards?.focused) releaseFocus(true);
+    if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = true;
+  });
+  scope.on(window, 'venom:view-closed', () => {
+    lenis?.start();
+    // ...and reform from particles on return.
+    if (glassCards && particleFx && !motionQuery.matches) {
+      for (const c of glassCards.cards) {
+        if (c.ring.group.visible) particleFx.emit(c.mesh.position, { count: 50, radius: 1.1, speed: 0.5, condense: 1, life: 1.4, size: 0.03 });
+      }
+    }
+    glassCards?.setDissolve(0);
+    focusNavigating = false;
+    abortDnaTransition();
+  });
 
   scope.on(window, 'popstate', () => {
     if (glassCards?.focused) releaseFocus(true);
@@ -1562,7 +1611,7 @@ function initVenomElevator(): void {
     const cfg = dnaNavRig?.getModuleByIndex(modIdx);
     if (!dnaNavRig || !cfg?.href) return;
     if (motionQuery.matches) {
-      window.location.assign(cfg.href);
+      openView(cfg.href);
       return;
     }
 
@@ -1632,7 +1681,7 @@ function initVenomElevator(): void {
     tl.call(() => {
       if (!dnaTransitionActive || scope.signal.aborted) return;
       if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = 'STAGE_06 // CONTENT RECONSTRUCTION';
-      window.location.assign(cfg.href);
+      openView(cfg.href);
     }, [], 1.58);
   };
 
@@ -2118,6 +2167,7 @@ function initVenomElevator(): void {
       const settled = entrance?.update(dt, elapsed, smoothMorph, (smoothPtrX-.5)*smoothInteract,
         (smoothPtrY-.5)*smoothInteract, renderer.domElement.height);
       if (settled && stage && !stage.dataset.sealReady) stage.dataset.sealReady = '1';
+      if (heroField && camera) heroField.update(dt, elapsed, smoothMorph, camera, smoothPtrX, smoothPtrY, smoothInteract, renderer.domElement.height);
 
       // Zone culling: each floor's sculpture only exists inside its camera envelope.
       const camY = camera.position.y;
@@ -2156,6 +2206,35 @@ function initVenomElevator(): void {
       }
 
       glassCards?.update(dt, elapsed, smoothMorph, camera, ptrX);
+      if (particleFx && !motionQuery.matches) {
+        // v2 §4: every morph sheds particles that condense back into the next form.
+        const half = Math.round(smoothMorph * 2);
+        if (fxLastHalfState >= 0 && half !== fxLastHalfState) {
+          fxOrigin.set(lx, ly, lz);
+          particleFx.emit(fxOrigin, { count: 220, radius: 1.3, speed: 1.6, condense: 0.75, life: 2.2, size: 0.04 });
+        }
+        fxLastHalfState = half;
+        // Moving hologram cards leave a trail.
+        fxTrailAcc += dt;
+        if (glassCards && fxTrailAcc > 0.05) {
+          fxTrailAcc = 0;
+          for (const c of glassCards.cards) {
+            if (c.motion < 0.2 || !c.ring.group.visible) continue;
+            particleFx.emit(c.mesh.position, { count: Math.ceil(c.motion * 4), radius: 0.7, speed: 0.15, life: 1.4, size: 0.028 });
+          }
+        }
+        // The densest cloud of the descent circulates at the base of the spine.
+        if (camY < SPINE_BOTTOM_Y + 12 && camY > SPINE_BOTTOM_Y - 12) {
+          fxSpineAcc += dt * (isMobile ? 30 : 70);
+          const n = Math.floor(fxSpineAcc);
+          if (n > 0) {
+            fxSpineAcc -= n;
+            fxOrigin.set(0, SPINE_BOTTOM_Y + 0.5, -1.65);
+            particleFx.emit(fxOrigin, { count: n, radius: 1.6, speed: 0.35, condense: 0.4, life: 3.2, size: 0.03, drift: fxDrift });
+          }
+        }
+      }
+      particleFx?.update(dt, elapsed, camY, pixels);
 
       // Update pointer light-trail spark pool
       if (sparkGeo) {
