@@ -14,11 +14,8 @@ import {
   FogExp2,
   Group,
   HemisphereLight,
-  InstancedMesh,
   MathUtils,
-  Matrix4,
   Mesh,
-  MeshPhysicalMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -26,7 +23,6 @@ import {
   Object3D,
   Points,
   PointsMaterial,
-  Quaternion,
   Raycaster,
   Scene,
   ShaderMaterial,
@@ -55,11 +51,13 @@ import {
   type BotanicalOceanicController,
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
+import { createSpineTree, type SpineTree } from './world/spine-tree.ts';
 import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
 import {
   createArtificialCell,
   createLiquidOrganism,
+  createMobius,
   createSingularity,
   createTrefoil,
   PALETTE,
@@ -211,38 +209,6 @@ void main() {
 `;
 
 // ── Horizon Plunge Threshold Membrane Shader ───────────────────────────────
-const HORIZON_VERT = `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const HORIZON_FRAG = `
-precision highp float;
-varying vec2 vUv;
-uniform float uTime;
-uniform float uVelocity;
-
-void main() {
-  vec2 centered = vUv * 2.0 - 1.0;
-  float radial = length(centered * vec2(0.7, 1.1));
-  float wave = sin(centered.x * 8.0 + uTime * 1.4) * cos(centered.y * 6.0 - uTime * 1.1) * 0.04;
-  float portal = smoothstep(0.18, 0.65, radial + wave);
-  float edgeFade = 1.0 - smoothstep(0.55, 1.05, length(centered));
-
-  vec3 base = vec3(0.0275, 0.1098, 0.0824); // #071C15
-  vec3 rim = vec3(0.2706, 0.8392, 0.6275);  // #45D6A0
-  float rimBand = smoothstep(0.15, 0.32, radial + wave) * (1.0 - smoothstep(0.32, 0.56, radial + wave));
-  vec3 col = mix(base, rim, rimBand * (0.65 + min(0.35, abs(uVelocity) * 0.25)));
-  float alpha = portal * edgeFade * 0.72 + rimBand * edgeFade * 0.36;
-
-  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.9));
-}
-`;
-
-// ── World-Space 3D Glass Artwork Showcase Card Shader ──────────────────────
 const ARTWORK_VERT = `
 varying vec2 vUv;
 varying vec3 vNormal;
@@ -494,20 +460,48 @@ interface WorldKeyframe {
   lookZ: number;
 }
 
-// Unified continuous vertical world coordinate spline (y = 0 -> y = -112)
+// Unified continuous vertical world coordinate spline (y = 0 -> y = -112).
+// Doc 2 §4 order: V (0) → trefoil (-8) → cell (-17) → DNA (-22..-36, L-01)
+// → spine (-37..-57, L-02) → tree (-57..-76, L-03) → water surface (-79.6)
+// → ocean (L-04) → Möbius (-95) → singularity (L-05).
 const WORLD_KEYFRAMES: WorldKeyframe[] = [
   { pos: 0.0, camX: 0.0, camY: 0.0, camZ: 6.2, lookX: 0.0, lookY: 0.0, lookZ: 0.0 },
-  { pos: 0.18, camX: 0.15, camY: -0.16, camZ: 5.6, lookX: 0, lookY: -0.24, lookZ: 0 },
-  { pos: 0.35, camX: -0.48, camY: -3.2, camZ: 3.9, lookX: 0, lookY: -4.3, lookZ: -0.3 },
-  { pos: 0.5, camX: 0.0, camY: -11.5, camZ: 5.4, lookX: 0.0, lookY: -15.5, lookZ: -0.6 },
-  // Pass within a few metres of the first glass plate, then reveal the full axis.
-  { pos: 0.76, camX: -0.42, camY: -26.1, camZ: 4.55, lookX: 0, lookY: -26.4, lookZ: 1.1 },
+  { pos: 0.16, camX: 0.15, camY: -0.4, camZ: 5.8, lookX: 0.1, lookY: -0.8, lookZ: 0 },
+  // State 02: the V gives way to the trefoil knot.
+  { pos: 0.32, camX: 0.1, camY: -7.2, camZ: 5.6, lookX: 0.7, lookY: -8.0, lookZ: -1.6 },
+  // State 03: through the horizon membrane into the artificial cell.
+  { pos: 0.52, camX: 0.2, camY: -16.4, camZ: 5.2, lookX: 0.8, lookY: -17.2, lookZ: -1.5 },
+  // State 04: the helix is released; pass the first glass plate, then reveal the axis.
+  { pos: 0.76, camX: -0.42, camY: -25.6, camZ: 4.8, lookX: 0, lookY: -26.4, lookZ: 1.1 },
   { pos: 1.0, camX: 0.0, camY: -29.0, camZ: 6.4, lookX: 0.0, lookY: -29.0, lookZ: -1.5 },
-  { pos: 2.0, camX: -0.9, camY: -49.0, camZ: 6.8, lookX: 0.0, lookY: -50.0, lookZ: -1.2 },
-  { pos: 3.0, camX: 0.9, camY: -68.0, camZ: 6.2, lookX: 0.4, lookY: -68.5, lookZ: -1.2 },
+  // State 05: the spinal column.
+  { pos: 1.55, camX: -0.5, camY: -40.0, camZ: 6.6, lookX: 0.0, lookY: -41.0, lookZ: -1.6 },
+  { pos: 2.0, camX: -0.9, camY: -49.0, camZ: 6.8, lookX: 0.0, lookY: -50.0, lookZ: -1.4 },
+  // State 06: through the canopy, then the whole trunk.
+  { pos: 2.5, camX: -0.4, camY: -57.8, camZ: 8.2, lookX: 0.0, lookY: -59.2, lookZ: -1.8 },
+  { pos: 3.0, camX: 0.6, camY: -65.2, camZ: 10.6, lookX: 0.0, lookY: -63.6, lookZ: -1.8 },
+  // State 07: down the roots and through the water surface.
+  { pos: 3.5, camX: 0.4, camY: -77.0, camZ: 7.6, lookX: 0.4, lookY: -79.0, lookZ: -1.6 },
   { pos: 4.0, camX: -0.4, camY: -85.0, camZ: 6.9, lookX: 0.0, lookY: -85.5, lookZ: -1.0 },
+  // State 08: the Möbius structure.
+  { pos: 4.5, camX: 0.2, camY: -94.6, camZ: 6.6, lookX: 0.8, lookY: -95.0, lookZ: -1.8 },
   { pos: 5.0, camX: 0.0, camY: -105.2, camZ: 7.6, lookX: 0.0, lookY: -106.4, lookZ: -1.5 },
 ];
+
+// Doc 2 §4 states, keyed by scroll morph (floors 0..5). States 02, 03 and 08
+// live in the transit between floors; the HUD reports whichever one is in view.
+const MORPH_STATES: { until: number; label: string }[] = [
+  { until: 0.24, label: 'STATE 01 · THE SYMBOL' },
+  { until: 0.42, label: 'STATE 02 · MATHEMATICAL STRUCTURE' },
+  { until: 0.66, label: 'STATE 03 · ARTIFICIAL CELL' },
+  { until: 1.3, label: 'STATE 04 · THE DNA' },
+  { until: 2.3, label: 'STATE 05 · ANATOMICAL STRUCTURE' },
+  { until: 3.38, label: 'STATE 06 · BOTANICAL STRUCTURE' },
+  { until: 4.3, label: 'STATE 07 · OCEANIC ENVIRONMENT' },
+  { until: 4.78, label: 'STATE 08 · MÖBIUS STRUCTURE' },
+  { until: Infinity, label: 'STATE 09 · THE SINGULARITY' },
+];
+const stateForMorph = (m: number) => MORPH_STATES.find((s) => m < s.until)!.label;
 
 const FLOOR_META = [
   { code: 'L-00', depthNum: 0 },
@@ -522,9 +516,10 @@ const FLOOR_META = [
 // (typography owns the left column, like frameDnaAxis on L-01); on phones
 // it sits on the centre line behind the copy.
 const HERO = {
-  cell: { x: 1.55, mobileX: 0, y: -49, z: -1.5 },
-  knot: { x: 1.5, mobileX: 0, y: -68, z: -1.6 },
+  knot: { x: 1.5, mobileX: 0, y: -8, z: -1.6 },
+  cell: { x: 1.55, mobileX: 0, y: -17, z: -1.5 },
   organism: { x: 1.5, mobileX: 0, y: -85, z: -1.8 },
+  mobius: { x: 1.5, mobileX: 0, y: -95, z: -1.8 },
   singularity: { x: 0, mobileX: 0, y: -104.6, z: -2.4 },
 };
 
@@ -582,6 +577,7 @@ function initVenomElevator(): void {
   const hud = document.getElementById('venom-elevator-hud');
   const hudCode = hud?.querySelector<HTMLElement>('[data-hud-code]') ?? null;
   const hudDepth = hud?.querySelector<HTMLElement>('[data-hud-depth]') ?? null;
+  const hudState = hud?.querySelector<HTMLElement>('[data-hud-state]') ?? null;
   const hudTicks = hud?.querySelector<HTMLElement>('[data-hud-ticks]') ?? null;
   const hudIndicator = hud?.querySelector<HTMLElement>('[data-hud-indicator]') ?? null;
   const hudShaftTrack = hud?.querySelector<HTMLElement>('.v-hud-shaft') ?? null;
@@ -685,9 +681,15 @@ function initVenomElevator(): void {
   const updateHudFromProgress = (progress: number, allowPulse = true) => {
     const p = MathUtils.clamp(progress, 0, 1);
     scrollProgress = p;
-    const domMorph = computeDomMorphTarget();
-    const floorIdx = floorEls.length ? computeDomFloorIndex() : Math.min(5, Math.round(domMorph));
+    const rawMorph = computeDomMorphTarget();
+    // Snap the counter onto a floor when the visitor is parked at it, and onto
+    // -500m at the very bottom, so the readout always agrees with the elevator.
+    const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    const nearest = Math.round(rawMorph);
+    const domMorph = atBottom ? 5 : Math.abs(rawMorph - nearest) < 0.06 ? nearest : rawMorph;
+    const floorIdx = atBottom ? 5 : floorEls.length ? computeDomFloorIndex() : Math.min(5, Math.round(domMorph));
     const depthMeters = Math.round((domMorph / 5.0) * -500);
+    if (hudState) hudState.textContent = stateForMorph(domMorph);
     const depthStr = depthMeters === 0 ? '000m' : `${depthMeters}m`;
 
     setActiveFloorUi(floorIdx, allowPulse);
@@ -825,7 +827,6 @@ function initVenomElevator(): void {
   let scene: Scene | null = null;
   let camera: PerspectiveCamera | null = null;
   let liquidBgMat: ShaderMaterial | null = null;
-  let horizonMat: ShaderMaterial | null = null;
   let poolMat: ShaderMaterial | null = null;
   let keyLight: DirectionalLight | null = null;
   let emeraldBack: DirectionalLight | null = null;
@@ -846,8 +847,10 @@ function initVenomElevator(): void {
   let perfStep = 0;
   const transitionTint = new Color();
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
-  const FLOOR_TINTS = [0x008f65, 0x45d6a0, 0x45d6a0, 0x652b35, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
-  let zoneSpine: Group | null = null;
+  const FLOOR_TINTS = [0x008f65, 0x35d9e8, 0x45d6a0, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
+  let spineTree: SpineTree | null = null;
+  let mobius: Sculpture | null = null;
+  let zoneMobius: Group | null = null;
   let zoneCell: Group | null = null;
   let zoneKnot: Group | null = null;
   let zoneOrganism: Group | null = null;
@@ -936,25 +939,6 @@ function initVenomElevator(): void {
       dynamicAccentLight.position.set(0.8, -2.2, 3.8);
       scene.add(hemi, amb, keyLight, emeraldBack, rimLight, dynamicAccentLight);
 
-      const makePhysical = (
-        params: NonNullable<ConstructorParameters<typeof MeshPhysicalMaterial>[0]>,
-        rimVec: [number, number, number] = [0.271, 0.839, 0.627],
-        rimPower = 1.65,
-      ): MeshPhysicalMaterial => {
-        const mat = new MeshPhysicalMaterial(params);
-        const key = `${rimVec.join(',')}-${rimPower}-${params.flatShading ? 'flat' : 'smooth'}`;
-        mat.customProgramCacheKey = () => `venom-fresnel-${key}`;
-        mat.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-             float vFres = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.35);
-             totalEmissiveRadiance += vec3(${rimVec[0].toFixed(3)}, ${rimVec[1].toFixed(3)}, ${rimVec[2].toFixed(3)}) * vFres * ${rimPower.toFixed(2)};`,
-          );
-        };
-        disposables.push(mat);
-        return mat;
-      };
 
       const bokehTex = createBokehSporeTexture();
       if (bokehTex) disposables.push(bokehTex);
@@ -989,121 +973,19 @@ function initVenomElevator(): void {
         entrance = createEntrance(isMobile, disposables);
         scene.add(entrance.root);
 
-        // Tilted horizon plunge membrane threshold at y = -14
-        const hGeo = new PlaneGeometry(26, 12, 1, 1);
-        horizonMat = new ShaderMaterial({
-          vertexShader: HORIZON_VERT,
-          fragmentShader: HORIZON_FRAG,
-          transparent: true,
-          depthWrite: false,
-          side: DoubleSide,
-          uniforms: {
-            uTime: { value: 0 },
-            uVelocity: { value: 0 },
-          },
-        });
-        const hMesh = new Mesh(hGeo, horizonMat);
-        hMesh.position.set(0, -14, -0.5);
-        hMesh.rotation.x = -0.36;
-        scene.add(hMesh);
-        disposables.push(hGeo, horizonMat);
+        // (The old y = -14 horizon plane is gone: the cell membrane is the threshold now.)
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // ZONE 1 (y = -18 -> -42): Biomechanical DNA spine behind the L-01 axis.
-      // It ends above L-02 so nothing pierces the cell or the knot below.
+      // STATES 05–06 (y = -36 -> -92): the helix condenses into a vertebral
+      // spine, which grows into the great tree whose roots become coral.
       // ════════════════════════════════════════════════════════════════════
-      {
-        zoneSpine = new Group();
-        scene.add(zoneSpine);
-        const SPINE_TOP = -18;
-        const SPINE_SPAN = 24;
-        const spinePts: Vector3[] = [];
-        const numSpine = 24;
-        for (let i = 0; i <= numSpine; i += 1) {
-          const t = i / numSpine;
-          const y = SPINE_TOP - t * SPINE_SPAN;
-          const x = Math.sin(t * Math.PI * 1.32) * 0.42;
-          const z = -1.65 + Math.cos(t * Math.PI * 1.0) * 0.28;
-          spinePts.push(new Vector3(x, y, z));
-        }
-        const spineCurve = new CatmullRomCurve3(spinePts, false);
-        const outerSpineGeo = new TubeGeometry(spineCurve, isMobile ? 80 : 120, 0.22, isMobile ? 14 : 20, false);
-        const outerSpineMat = makePhysical({
-          color: 0x075c42,
-          emissive: 0x071c15,
-          emissiveIntensity: 0.48,
-          roughness: 0.08,
-          metalness: 0.22,
-          clearcoat: 1.0,
-          envMapIntensity: 2.25,
-          transparent: true,
-          opacity: 0.42,
-          depthWrite: false,
-        });
-        zoneSpine.add(new Mesh(outerSpineGeo, outerSpineMat));
-        disposables.push(outerSpineGeo);
-
-        const strandSteps = isMobile ? 70 : 100;
-        const strandAPts: Vector3[] = [];
-        const strandBPts: Vector3[] = [];
-        const rungMatrices: Matrix4[] = [];
-        const upAxis = new Vector3(0, 1, 0);
-
-        for (let i = 0; i <= strandSteps; i += 1) {
-          const u = i / strandSteps;
-          const c = spineCurve.getPointAt(u);
-          const tan = spineCurve.getTangentAt(u).normalize();
-          const b1 = new Vector3(-tan.y, tan.x, 0).normalize();
-          const b2 = new Vector3().crossVectors(tan, b1).normalize();
-          const twist = u * Math.PI * 8.3;
-          const hr = 0.26;
-          const pA = c.clone().addScaledVector(b1, Math.cos(twist) * hr).addScaledVector(b2, Math.sin(twist) * hr);
-          const pB = c.clone().addScaledVector(b1, -Math.cos(twist) * hr).addScaledVector(b2, -Math.sin(twist) * hr);
-          strandAPts.push(pA);
-          strandBPts.push(pB);
-
-          if (i % 2 === 0) {
-            const mid = new Vector3().addVectors(pA, pB).multiplyScalar(0.5);
-            const dir = new Vector3().subVectors(pB, pA);
-            const q = new Quaternion().setFromUnitVectors(upAxis, dir.clone().normalize());
-            const m = new Matrix4().compose(mid, q, new Vector3(1, dir.length(), 1));
-            rungMatrices.push(m);
-          }
-        }
-
-        const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), isMobile ? 90 : 130, 0.024, 8, false);
-        const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), isMobile ? 90 : 130, 0.024, 8, false);
-        const strandMat = makePhysical({
-          color: 0x45d6a0,
-          emissive: 0x45d6a0,
-          emissiveIntensity: 1.0,
-          roughness: 0.16,
-          metalness: 0.15,
-        });
-        zoneSpine.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMat));
-        disposables.push(strandGeoA, strandGeoB);
-
-        const rungGeo = new CylinderGeometry(0.013, 0.013, 1, 6, 1);
-        const rungMat = makePhysical({
-          color: 0x008f65,
-          emissive: 0x008f65,
-          emissiveIntensity: 0.72,
-          roughness: 0.2,
-          metalness: 0.5,
-        });
-        const rungInst = new InstancedMesh(rungGeo, rungMat, rungMatrices.length);
-        for (let i = 0; i < rungMatrices.length; i += 1) {
-          rungInst.setMatrixAt(i, rungMatrices[i]);
-        }
-        rungInst.instanceMatrix.needsUpdate = true;
-        zoneSpine.add(rungInst);
-        disposables.push(rungGeo);
-      }
+      spineTree = createSpineTree(isMobile, disposables);
+      scene.add(spineTree.root);
 
       // ════════════════════════════════════════════════════════════════════
-      // L-02 (y = -49): Artificial Cell · L-03 (y = -68): Trefoil & Möbius
-      // L-04 (y = -85): Liquid Organism — all custom studio shaders.
+      // State 02 (y = -8): Trefoil · State 03 (y = -17): Artificial Cell
+      // State 07 (y = -85): Liquid Organism · State 08 (y = -95): Möbius.
       // ════════════════════════════════════════════════════════════════════
       {
         cellSculpture = createArtificialCell(isMobile, disposables);
@@ -1124,6 +1006,11 @@ function initVenomElevator(): void {
         zoneOrganism = organism.root;
         FOCUS_RADIUS.set(organism.root, 1.3);
         scene.add(zoneOrganism);
+
+        mobius = createMobius(isMobile, disposables);
+        zoneMobius = mobius.root;
+        FOCUS_RADIUS.set(mobius.root, 2.0);
+        scene.add(zoneMobius);
       }
 
       // ════════════════════════════════════════════════════════════════════
@@ -1352,7 +1239,7 @@ function initVenomElevator(): void {
       }
 
       botanicalOceanic = createBotanicalOceanicLayers({ isMobile, disposables });
-      scene.add(botanicalOceanic.botanicalGroup, botanicalOceanic.oceanicGroup);
+      scene.add(botanicalOceanic.oceanicGroup);
 
       if (stage) {
         stage.dataset.artworkPlanes = String(artworkMeshes.length);
@@ -1390,6 +1277,8 @@ function initVenomElevator(): void {
         place(zoneCell, HERO.cell, 0.82);
         place(zoneKnot, HERO.knot, 0.8);
         place(zoneOrganism, HERO.organism, 0.82);
+        place(zoneMobius, HERO.mobius, 0.72);
+        spineTree?.layout({ mobile: mobileViewport });
         if (singularity) singularity.root.scale.setScalar(mobileViewport ? 0.74 : 1);
         organismCenterX = MathUtils.lerp(HERO.organism.mobileX, HERO.organism.x, frame);
         evolution?.layout({
@@ -2260,10 +2149,6 @@ function initVenomElevator(): void {
         liquidBgMat.uniforms.uPointer.value.set(smoothPtrX, smoothPtrY);
         liquidBgMat.uniforms.uInteract.value = smoothInteract;
       }
-      if (horizonMat) {
-        horizonMat.uniforms.uTime.value = elapsed;
-        horizonMat.uniforms.uVelocity.value = smoothVelocity;
-      }
       if (poolMat) {
         poolMat.uniforms.uTime.value = elapsed;
         poolMat.uniforms.uPointer.value.set(smoothPtrX, smoothPtrY);
@@ -2279,18 +2164,22 @@ function initVenomElevator(): void {
       const ptrX = 0.5 + (smoothPtrX - 0.5) * smoothInteract;
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
-      if (zoneSpine) zoneSpine.visible = camY < -6 && camY > -58;
+      spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
       evolution?.update(elapsed, camY, pixels, ptrX);
       if (zoneCell && cellSculpture) {
-        zoneCell.visible = camY < -35 && camY > -64;
+        zoneCell.visible = camY < -3 && camY > -34;
         if (zoneCell.visible) {
           setPointPixels(zoneCell, pixels);
           cellSculpture.update(elapsed, ptrX, ptrY);
         }
       }
       if (zoneKnot && trefoil) {
-        zoneKnot.visible = camY < -52 && camY > -84;
+        zoneKnot.visible = camY < -0.6 && camY > -26;
         if (zoneKnot.visible) trefoil.update(elapsed, ptrX, ptrY);
+      }
+      if (zoneMobius && mobius) {
+        zoneMobius.visible = camY < -84 && camY > -108;
+        if (zoneMobius.visible) mobius.update(elapsed, ptrX, ptrY);
       }
       if (zoneOrganism && organism) {
         zoneOrganism.visible = camY < -70 && camY > -100;

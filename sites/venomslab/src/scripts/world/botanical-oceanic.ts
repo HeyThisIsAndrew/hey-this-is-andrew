@@ -15,7 +15,6 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { taperedTube } from './sculptures.ts';
 
 // Venom's fluorescent deep-sea accents (shader-only; Doc 2 palette).
 const ORCHID: [number, number, number] = [0.8353, 0.2941, 0.9216]; // #D54BEB Electric Orchid
@@ -31,53 +30,6 @@ const FOG = /* glsl */ `
 `;
 
 // ── State 06: botanical veins framing the L-03 knot ─────────────────────────
-const VEIN_VERT = /* glsl */ `
-  uniform float uTime, uSeed;
-  varying vec3 vN, vEye;
-  varying vec2 vUv;
-  varying float vFogDepth;
-  void main() {
-    vUv = uv;
-    vec3 p = position;
-    // Tips drift like roots in a slow current; roots stay anchored.
-    float sway = uv.x * uv.x;
-    p.x += sin(uTime * 0.45 + uSeed * 9.0 + p.y * 0.35) * 0.18 * sway;
-    p.z += cos(uTime * 0.38 + uSeed * 7.0 + p.y * 0.3) * 0.14 * sway;
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    vN = normalMatrix * normal;
-    vEye = -mv.xyz;
-    vFogDepth = -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const VEIN_FRAG = /* glsl */ `
-  uniform float uTime, uSeed, uGain;
-  varying vec3 vN, vEye;
-  varying vec2 vUv;
-  ${FOG}
-  void main() {
-    vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-    vec3 V = normalize(vEye);
-    float nv = abs(dot(N, V));
-    float fres = pow(1.0 - nv, 2.2);
-    vec3 R = reflect(-V, N);
-    vec3 col = vec3(0.012, 0.045, 0.034);
-    col += vec3(0.0, 0.5608, 0.3961) * fres * 0.55;
-    col += vec3(0.2706, 0.8392, 0.6275) * pow(1.0 - nv, 5.0) * 0.6;
-    float sd = 1.0 - dot(R, normalize(vec3(0.6, 0.7, 0.3)));
-    col += vec3(0.898, 0.8824, 0.8392) * exp(-sd * sd / 0.004) * 0.45;
-    // Sap pulse travelling root → tip.
-    float pulse = pow(0.5 + 0.5 * sin(vUv.x * 9.0 - uTime * 0.9 + uSeed * 6.2831), 18.0);
-    col += vec3(0.2706, 0.8392, 0.6275) * pulse * 0.9;
-    float tip = 1.0 - smoothstep(0.62, 1.0, vUv.x);
-    float root = smoothstep(0.0, 0.06, vUv.x);
-    float alpha = tip * root * (0.5 + 0.5 * fres) * uGain * (1.0 - fogFactor());
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// ── State 07: oceanic caustic water surface, light sheets and jellyfish ──
 const WATER_SURFACE_VERT = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
@@ -286,7 +238,6 @@ void main() {
 `;
 
 export interface BotanicalOceanicController {
-  botanicalGroup: Group;
   oceanicGroup: Group;
   /** Anchor the layers to the hero sculptures for the current viewport. */
   layout: (opts: { knotX: number; organismX: number; mobile: boolean }) => void;
@@ -307,87 +258,6 @@ export function createBotanicalOceanicLayers(options: {
 }): BotanicalOceanicController {
   const { isMobile, disposables } = options;
   const rand = rng(77123);
-
-  // ── 1. State 06: organic veins orbiting the knot at radius 3.8–5.2 ───────
-  // They stay outside the knot's 2.5 bounding radius and sweep around the
-  // right-hand side and the back, so they frame the sculpture without ever
-  // crossing the typography column on the left.
-  const botanicalGroup = new Group();
-  botanicalGroup.position.set(1.5, KNOT_Y, -1.6);
-  botanicalGroup.visible = false;
-  const leftVeins = new Group();
-  const rightVeins = new Group();
-  botanicalGroup.add(rightVeins, leftVeins);
-
-  const veinMats: ShaderMaterial[] = [];
-  const makeVeinMat = (seed: number, gain: number) => {
-    const mat = new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uSeed: { value: seed },
-        uGain: { value: gain },
-        uFogDensity: { value: FOG_DENSITY },
-      },
-      vertexShader: VEIN_VERT,
-      fragmentShader: VEIN_FRAG,
-    });
-    veinMats.push(mat);
-    disposables.push(mat);
-    return mat;
-  };
-
-  const veinCount = isMobile ? 4 : 7;
-  const segs = isMobile ? 90 : 150;
-  const radial = isMobile ? 5 : 7;
-  const buildVein = (theta0: number, sweep: number, r0: number, mirror: boolean, index: number) => {
-    const pts: Vector3[] = [];
-    const steps = 8;
-    const top = 5.6 + rand() * 1.6;
-    const fall = 11.5 + rand() * 2.5;
-    for (let k = 0; k <= steps; k += 1) {
-      const t = k / steps;
-      const theta = theta0 + sweep * t + 0.16 * Math.sin(t * Math.PI * 2 + index);
-      const r = r0 + 0.55 * Math.sin(t * Math.PI * 1.3 + index * 1.7);
-      const x = r * Math.cos(theta);
-      // Veins that wrap in front are pulled back so they never pass between camera and knot.
-      const sinT = Math.sin(theta);
-      const z = sinT > 0 ? -r * sinT * 0.95 - 0.6 : -r * sinT * 0.8 - 0.3;
-      pts.push(new Vector3(mirror ? -x : x, top - t * fall + 0.35 * Math.sin(t * 7 + index), z));
-    }
-    const geo = taperedTube(pts, segs, radial, 0.034 + rand() * 0.018, 0.0025);
-    const mat = makeVeinMat(rand(), 0.85);
-    const mesh = new Mesh(geo, mat);
-    disposables.push(geo);
-
-    // One fine side root branching off the main vein.
-    const at = Math.floor(steps * (0.3 + rand() * 0.25));
-    const origin = pts[at];
-    const outward = new Vector3(origin.x, 0, origin.z).normalize();
-    const branchPts = [0, 1, 2, 3].map((j) => {
-      const t = j / 3;
-      return origin
-        .clone()
-        .addScaledVector(outward, t * 1.1)
-        .add(new Vector3(0, -t * 2.2 - t * t * 0.6, -t * 0.5));
-    });
-    const bGeo = taperedTube(branchPts, Math.round(segs / 3), radial - 2, 0.014, 0.0015);
-    const bMesh = new Mesh(bGeo, makeVeinMat(rand(), 0.7));
-    disposables.push(bGeo);
-    return [mesh, bMesh];
-  };
-
-  for (let i = 0; i < veinCount; i += 1) {
-    const f = i / (veinCount - 1);
-    const theta0 = MathUtils.lerp(-1.05, 1.35, f) + (rand() - 0.5) * 0.2;
-    const sweep = (rand() - 0.5) * 1.1;
-    const r0 = 3.8 + rand() * 1.4;
-    rightVeins.add(...buildVein(theta0, sweep, r0, false, i));
-    leftVeins.add(...buildVein(theta0, sweep, r0, true, i + 11));
-  }
-  leftVeins.visible = isMobile;
 
   // ── 2. State 07: oceanic caustic water surface & abyss ──────────────────
   const oceanicGroup = new Group();
@@ -555,20 +425,12 @@ export function createBotanicalOceanicLayers(options: {
   }
 
   const layout = ({ knotX, organismX, mobile }: { knotX: number; organismX: number; mobile: boolean }) => {
-    botanicalGroup.position.x = knotX;
-    botanicalGroup.scale.setScalar(mobile ? 0.62 : 1);
-    leftVeins.visible = mobile;
+    void knotX;
+    void mobile;
     oceanicGroup.position.x = organismX;
   };
 
   const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => {
-    const botVisible = cameraY < -52 && cameraY > -84;
-    botanicalGroup.visible = botVisible;
-    if (botVisible) {
-      botanicalGroup.rotation.y = Math.sin(elapsed * 0.12) * 0.06 + (ptrX - 0.5) * 0.08;
-      for (const m of veinMats) m.uniforms.uTime.value = elapsed;
-    }
-
     const oceanVisible = cameraY < -64 && cameraY > -98;
     oceanicGroup.visible = oceanVisible;
     if (oceanVisible) {
@@ -586,5 +448,5 @@ export function createBotanicalOceanicLayers(options: {
     }
   };
 
-  return { botanicalGroup, oceanicGroup, layout, update };
+  return { oceanicGroup, layout, update };
 }

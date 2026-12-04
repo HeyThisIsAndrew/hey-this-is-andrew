@@ -608,7 +608,8 @@ function mobiusGeometry(radius: number, width: number, segments: number): Buffer
 
 export function createTrefoil(isMobile: boolean, disposables: Disposables): Sculpture {
   const root = new Group();
-  const knotGeo = new TorusKnotGeometry(1.18, 0.27, isMobile ? 220 : 360, isMobile ? 20 : 32, 2, 3);
+  const R = 1.18;
+  const knotGeo = new TorusKnotGeometry(R, 0.27, isMobile ? 220 : 360, isMobile ? 20 : 32, 2, 3);
   const knotMat = studioChrome({
     base: [0.012, 0.016, 0.015],
     band: [0.3, 0.1, 0.13],
@@ -619,10 +620,94 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
     localScale: 0.55,
     pulse: 1.1,
     pulseFreq: 2,
+    opacity: 0.9,
   });
   const knot = new Mesh(knotGeo, knotMat);
 
-  const mobiusGeo = mobiusGeometry(2.05, 0.15, isMobile ? 220 : 360);
+  // State 02: internal DNA and electrical currents stay visible inside the
+  // knot. Two strands wind around the knot's own centre line (the same
+  // (2,3) curve TorusKnotGeometry uses) just under the chrome skin.
+  const knotPoint = (u: number) => {
+    const t = u * Math.PI * 4;
+    const qp = 1.5 * t;
+    const r = R * (2 + Math.cos(qp)) * 0.5;
+    return new Vector3(r * Math.cos(t), r * Math.sin(t), R * Math.sin(qp) * 0.5);
+  };
+  const steps = isMobile ? 360 : 620;
+  const centre = Array.from({ length: steps + 1 }, (_, i) => knotPoint(i / steps));
+  const strands = [0, Math.PI].map((phase) => {
+    const pts: Vector3[] = [];
+    let prevN = new Vector3(0, 0, 1);
+    for (let i = 0; i <= steps; i += 1) {
+      const c = centre[i];
+      const tan = centre[Math.min(steps, i + 1)].clone().sub(centre[Math.max(0, i - 1)]).normalize();
+      let n = prevN.clone().sub(tan.clone().multiplyScalar(prevN.dot(tan)));
+      if (n.lengthSq() < 1e-6) n = new Vector3(1, 0, 0).cross(tan);
+      n.normalize();
+      prevN = n;
+      const bN = new Vector3().crossVectors(tan, n);
+      const a = (i / steps) * Math.PI * 2 * 26 + phase;
+      pts.push(c.clone().addScaledVector(n, Math.cos(a) * 0.14).addScaledVector(bN, Math.sin(a) * 0.14));
+    }
+    return pts;
+  });
+  const currentMat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uFogDensity: { value: FOG_DENSITY } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying float vFogDepth;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vFogDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      ${GLSL_FOG}
+      void main() {
+        float run = fract(vUv.x * 6.0 - uTime * 0.35);
+        float pulse = smoothstep(0.0, 0.03, run) * (1.0 - smoothstep(0.03, 0.16, run));
+        vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+        vec3 bio = vec3(0.2706, 0.8392, 0.6275);
+        vec3 col = bio * 0.35 + cyan * pulse * 1.6;
+        gl_FragColor = vec4(col * (1.0 - fogFactor()), 1.0);
+      }`,
+  });
+  for (const pts of strands) {
+    const g = taperedTube(pts, isMobile ? 360 : 620, 4, 0.016, 0.016);
+    const m = new Mesh(g, currentMat);
+    m.renderOrder = 3;
+    knot.add(m);
+    disposables.push(g);
+  }
+
+  root.add(knot);
+  disposables.push(knotGeo, knotMat, currentMat);
+  const animated = [knotMat, currentMat];
+
+  return {
+    root,
+    update(time, ptrX, ptrY) {
+      tick(animated, time);
+      knot.rotation.y = time * 0.16 + (ptrX - 0.5) * 0.35;
+      knot.rotation.x = Math.sin(time * 0.23) * 0.16 + (ptrY - 0.5) * 0.2;
+    },
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// STATE 08 · THE MÖBIUS STRUCTURE — ivory chrome band with an oxblood edge
+// and a faint ultraviolet hairline orbit for scale.
+// ════════════════════════════════════════════════════════════════════════
+
+export function createMobius(isMobile: boolean, disposables: Disposables): Sculpture {
+  const root = new Group();
+  const mobiusGeo = mobiusGeometry(2.05, 0.62, isMobile ? 220 : 360);
   const mobiusMat = studioChrome({
     base: [0.03, 0.025, 0.018],
     band: [0.4, 0.392, 0.373], // Laboratory Ivory chrome
@@ -635,10 +720,9 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
     pulseFreq: 1,
   });
   const mobius = new Mesh(mobiusGeo, mobiusMat);
-  mobius.rotation.set(1.02, 0.28, 0.24);
+  mobius.rotation.set(0.62, 0.28, 0.24);
 
-  // A faint second hairline orbit gives the ivory band a sense of scale.
-  const orbitGeo = new TorusGeometry(2.42, 0.004, 6, 220);
+  const orbitGeo = new TorusGeometry(2.62, 0.006, 6, 220);
   const orbitMat = studioChrome({
     base: [0.05, 0.03, 0.03],
     band: PALETTE.oxblood,
@@ -650,17 +734,15 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
   const orbit = new Mesh(orbitGeo, orbitMat);
   orbit.rotation.set(-0.72, -0.42, 0.38);
 
-  root.add(knot, mobius, orbit);
-  disposables.push(knotGeo, knotMat, mobiusGeo, mobiusMat, orbitGeo, orbitMat);
-  const animated = [knotMat, mobiusMat, orbitMat];
-
+  root.add(mobius, orbit);
+  disposables.push(mobiusGeo, mobiusMat, orbitGeo, orbitMat);
+  const animated = [mobiusMat, orbitMat];
   return {
     root,
     update(time, ptrX, ptrY) {
       tick(animated, time);
-      knot.rotation.y = time * 0.16 + (ptrX - 0.5) * 0.35;
-      knot.rotation.x = Math.sin(time * 0.23) * 0.16 + (ptrY - 0.5) * 0.2;
-      mobius.rotation.y = 0.28 + time * 0.12;
+      mobius.rotation.y = 0.28 + time * 0.12 + (ptrX - 0.5) * 0.3;
+      mobius.rotation.x = 0.62 + Math.sin(time * 0.2) * 0.12 + (ptrY - 0.5) * 0.15;
       orbit.rotation.z = 0.38 - time * 0.05;
     },
   };
@@ -1079,6 +1161,7 @@ export function taperedTube(
   radial: number,
   r0: number,
   r1: number,
+  bump = 0.18,
 ): BufferGeometry {
   const verts: number[] = [];
   const uvs: number[] = [];
@@ -1109,7 +1192,7 @@ export function taperedTube(
     normal.normalize();
     prevNormal = normal;
     const binormal = new Vector3().crossVectors(tan, normal).normalize();
-    const radius = MathUtils.lerp(r0, r1, Math.pow(u, 0.8)) * (1 + 0.18 * Math.sin(u * 40));
+    const radius = MathUtils.lerp(r0, r1, Math.pow(u, 0.8)) * (1 + bump * Math.sin(u * 40));
     for (let j = 0; j <= radial; j += 1) {
       const ang = (j / radial) * Math.PI * 2;
       const nx = Math.cos(ang);

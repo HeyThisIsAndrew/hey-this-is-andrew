@@ -215,14 +215,19 @@ export interface DnaNavigationController {
   getModuleByIndex: (index: number) => DnaModuleConfig | undefined;
   getModuleCount: () => number;
   getTelemetry: () => DnaTelemetrySnapshot;
+  /** Current Y rotation of the helix axis (the State 05 spine continues it). */
+  getAxisSpin: () => number;
 }
 
 // Keep the navigation and the continuous spine on the same world axis.
 // An off-centre projection reserves space for the copy and keeps picking accurate.
 export function frameDnaAxis(camera: PerspectiveCamera, width: number, morph: number): number {
   const weight = MathUtils.smoothstep(morph, .76, .98) * (1 - MathUtils.smoothstep(morph, 1.1, 1.48));
+  // The same axis carries the State 05 spine and the State 06 trunk, so the
+  // editorial off-centre framing holds from L-01 through L-03.
+  const axisWeight = MathUtils.smoothstep(morph, .76, .98) * (1 - MathUtils.smoothstep(morph, 3.3, 3.75));
   const wide = width >= 1024;
-  const shift = wide ? Math.min(0.21, 310 / width) * weight : 0;
+  const shift = wide ? Math.min(0.21, 310 / width) * axisWeight : 0;
   if (shift) {
     camera.setViewOffset(camera.aspect, 1, -shift * camera.aspect, 0, camera.aspect, 1);
   } else if (camera.view?.enabled) {
@@ -643,6 +648,7 @@ export function createDnaNavigationRig(
   return {
     rootGroup,
     interactiveMeshes,
+    getAxisSpin: () => axisGroup.rotation.y,
     spinBySteps,
     focusModule,
     alignModuleForEntry: (index: number) => {
