@@ -6,7 +6,6 @@ import {
   CanvasTexture,
   CatmullRomCurve3,
   Color,
-  ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
@@ -19,9 +18,7 @@ import {
   MathUtils,
   Matrix4,
   Mesh,
-  MeshBasicMaterial,
   MeshPhysicalMaterial,
-  OctahedronGeometry,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -32,12 +29,10 @@ import {
   Raycaster,
   Scene,
   ShaderMaterial,
-  SphereGeometry,
   SRGBColorSpace,
   Texture,
   TextureLoader,
   TorusGeometry,
-  TorusKnotGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
@@ -59,6 +54,16 @@ import {
   type BotanicalOceanicController,
 } from './world/botanical-oceanic';
 import { TextScrambleDecoder } from './world/text-scramble';
+import {
+  createArtificialCell,
+  createLiquidOrganism,
+  createSingularity,
+  createTrefoil,
+  PALETTE,
+  setPointPixels,
+  studioChrome,
+  type Sculpture,
+} from './world/sculptures';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -136,27 +141,56 @@ void main() {
   vec3 impEmerald = vec3(0.0275, 0.3608, 0.2588);   // #075C42
   vec3 venomEmerald = vec3(0.0, 0.5608, 0.3961);    // #008F65
   vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
+  vec3 cyan = vec3(0.2078, 0.851, 0.9098);          // #35D9E8 (shader-only)
   vec3 oxblood = vec3(0.3961, 0.1686, 0.2078);      // #652B35
   vec3 gold = vec3(0.7020, 0.6039, 0.4392);         // #B39A70
 
-  float sOxblood = smoothstep(2.35, 3.0, uMorph) * (1.0 - smoothstep(3.25, 3.9, uMorph));
-  float sGold = smoothstep(3.45, 4.1, uMorph);
+  // Per-floor weights (L-01 .. L-05) so every chamber has its own air.
+  float w1 = clamp(1.0 - abs(uMorph - 1.0), 0.0, 1.0);
+  float w2 = clamp(1.0 - abs(uMorph - 2.0), 0.0, 1.0);
+  float w3 = clamp(1.0 - abs(uMorph - 3.0), 0.0, 1.0);
+  float w4 = clamp(1.0 - abs(uMorph - 4.0), 0.0, 1.0);
+  float w5 = clamp(uMorph - 4.0, 0.0, 1.0);
 
-  vec3 col = mix(carbon, blackEmerald, smoothstep(0.24, 0.76, f));
-  col = mix(col, impEmerald * 0.52, smoothstep(0.52, 0.88, r.x) * 0.55);
-  col += venomEmerald * caustic * 0.22;
-  col += biolum * pow(caustic, 3.2) * 0.12;
-  col += gold * max(0.0, causticHi - caustic) * 0.38;
-  col += oxblood * max(0.0, causticLo - caustic) * 0.28;
+  vec3 deep = carbon;
+  deep = mix(deep, vec3(0.022, 0.07, 0.054), w1);
+  deep = mix(deep, vec3(0.02, 0.078, 0.058), w2);
+  deep = mix(deep, vec3(0.03, 0.034, 0.033), w3);
+  deep = mix(deep, vec3(0.012, 0.058, 0.066), w4);
+  deep = mix(deep, vec3(0.012, 0.022, 0.019), w5);
 
-  col = mix(col, oxblood * 0.34, sOxblood * smoothstep(0.42, 0.85, q.y) * 0.55);
-  col += gold * sGold * pow(caustic, 4.0) * 0.11;
+  // Ultra-deep volumetric nebula wisps.
+  float wisps = smoothstep(0.38, 0.95, f) * smoothstep(0.25, 0.9, r.y);
+  vec3 col = mix(carbon * 0.82, deep, smoothstep(0.18, 0.8, f));
+  col += impEmerald * wisps * 0.16;
+  col += venomEmerald * caustic * 0.09;
+  col += biolum * pow(caustic, 3.2) * 0.07 * (1.0 - w3 * 0.7);
+  col += gold * max(0.0, causticHi - caustic) * 0.22;
+  col += oxblood * max(0.0, causticLo - caustic) * 0.2;
+
+  // L-03: brutalist shadow with a low Oxblood hearth glowing up from below.
+  float hearth = exp(-2.6 * length((vUv - vec2(0.68, -0.08)) * vec2(1.15, 2.1)));
+  col += oxblood * hearth * 0.34 * w3;
+  col += gold * pow(hearth, 3.0) * 0.06 * w3;
+
+  // L-04: abyssal caustic god-rays fanning down from the surface overhead.
+  float ray = pow(0.5 + 0.5 * sin(p.x * 7.0 + p.y * 1.4 + fbm(vec2(p.x * 3.0, uTime * 0.12)) * 5.0), 7.0);
+  ray *= smoothstep(-0.7, 0.55, p.y) * (0.6 + 0.4 * caustic);
+  col += mix(biolum, cyan, 0.55) * ray * 0.07 * w4;
+  col += cyan * pow(caustic, 2.0) * 0.05 * w4;
+
+  // L-05: obsidian chamber with a faint gravitational swirl above centre.
+  vec2 sv = (vUv - vec2(0.5, 0.7)) * vec2(aspect, 1.0);
+  float sr = length(sv);
+  float swirl = pow(0.5 + 0.5 * sin(atan(sv.y, sv.x) * 3.0 + log(sr + 0.02) * 6.0 - uTime * 0.35), 6.0);
+  col += venomEmerald * swirl * exp(-sr * 3.2) * 0.07 * w5;
+  col *= 1.0 - 0.35 * exp(-sr * 9.0) * w5;
 
   // Atmospheric pointer glow near upper edge / cursor
-  col += impEmerald * 0.12 * uInteract * exp(-dist * dist * 2.2);
+  col += impEmerald * 0.1 * uInteract * exp(-dist * dist * 2.2);
 
   float vignette = smoothstep(1.42, 0.22, length(p * vec2(0.84, 0.96)));
-  col = mix(carbon, col, 0.30 + 0.70 * vignette);
+  col = mix(carbon * 0.7, col, 0.28 + 0.72 * vignette);
 
   // Soft grazing light at the upper corners, with a dark centre for the seal.
   vec2 uv = vUv;
@@ -165,7 +199,11 @@ void main() {
   vec3 chamber = vec3(.025,.038,.046) + vec3(.056,.18,.145)*(left+right)*(.65+f);
   chamber += vec3(.006,.033,.022)*f + (hash(floor(gl_FragCoord.xy))-.5)*.012;
   col = mix(chamber,col,smoothstep(.42,1.4,uMorph));
-  gl_FragColor = vec4(col, 1.0);
+  // Film grain + triangular dither: removes 8-bit banding on dark panels.
+  vec2 gp = gl_FragCoord.xy + fract(uTime * 7.31) * vec2(97.0, 57.0);
+  float dither = hash(gp) + hash(gp + 17.3) - 1.0;
+  col += dither * (1.4 / 255.0) + (hash(gp * 0.5) - 0.5) * 0.008;
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
 }
 `;
 
@@ -297,31 +335,43 @@ varying vec3 vWorldPos;
 uniform float uTime;
 uniform vec2 uPointer;
 uniform float uInteract;
+uniform vec2 uCenter;
+
+float strip(float x, float w) { return exp(-x * x / (w * w)); }
 
 void main() {
   vec2 centered = vUv - 0.5;
-  float distToRig = length(vec2(vWorldPos.x, vWorldPos.z + 1.5));
+  vec2 rel = vWorldPos.xz - uCenter;
+  float d = length(rel);
 
-  float r1 = sin(vWorldPos.x * 2.4 + uTime * 1.15) * cos(vWorldPos.z * 2.1 - uTime * 0.95);
-  float r2 = sin(distToRig * 4.5 - uTime * 1.85);
-  float ripple = r1 * 0.5 + r2 * 0.5;
+  // Slow concentric ripples spreading out from beneath the singularity.
+  float ring = sin(d * 5.2 - uTime * 1.4) * exp(-d * 0.32);
+  float cross = sin(vWorldPos.x * 2.3 + uTime * 0.9) * cos(vWorldPos.z * 1.9 - uTime * 0.7);
+  float ripple = ring * 0.7 + cross * 0.3;
 
   vec3 carbon = vec3(0.0353, 0.0549, 0.0471);       // #090E0C
+  vec3 obsidian = vec3(0.012, 0.02, 0.017);
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
   vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
+  vec3 pearl = vec3(0.92, 0.96, 0.9);
   vec3 gold = vec3(0.7020, 0.6039, 0.4392);         // #B39A70
 
-  // Specular reflected columns shimmering across wet surface directly beneath the rig
-  float specCol = exp(-abs(vWorldPos.x + ripple * 0.28) * 0.85) * exp(-abs(vWorldPos.z + 1.5 + ripple * 0.35) * 0.22);
-  float shimmer = smoothstep(0.15, 0.92, 0.5 + 0.5 * ripple);
+  // Mirror of the vortex: a vertical smear of light toward the viewer,
+  // broken up by the ripples like a reflection on wet concrete.
+  float wob = ripple * 0.22;
+  float smear = strip(rel.x + wob, 0.55 + 0.05 * d) * exp(-max(rel.y, 0.0) * 0.09) * smoothstep(-3.0, 0.5, rel.y);
+  float glint = pow(max(0.0, 0.5 + 0.5 * ripple), 10.0);
+  float halo = strip(d - 2.4 - wob, 0.25) * 0.5;
 
-  vec3 col = mix(carbon, blackEmerald, exp(-distToRig * 0.16));
-  col += biolum * specCol * (0.28 + 0.34 * shimmer);
-  col += gold * exp(-distToRig * 0.55) * pow(shimmer, 3.0) * 0.22;
-  col += biolum * 0.06 * uInteract * exp(-length(centered - (uPointer - 0.5)) * 4.0);
+  vec3 col = mix(obsidian, blackEmerald, exp(-d * 0.2) * 0.7);
+  col += biolum * smear * (0.22 + 0.4 * glint);
+  col += pearl * smear * glint * 0.18;
+  col += biolum * halo * (0.25 + 0.5 * glint);
+  col += gold * exp(-d * 0.6) * glint * 0.12;
+  col += biolum * 0.05 * uInteract * exp(-length(centered - (uPointer - 0.5)) * 4.0);
 
-  float edgeFade = 1.0 - smoothstep(0.32, 0.50, length(centered));
-  gl_FragColor = vec4(mix(carbon, col, edgeFade), edgeFade * 0.95);
+  float edgeFade = 1.0 - smoothstep(0.3, 0.5, length(centered));
+  gl_FragColor = vec4(mix(carbon, col, edgeFade), edgeFade * 0.96);
 }
 `;
 
@@ -465,6 +515,16 @@ const FLOOR_META = [
   { code: 'L-04', depthNum: -400 },
   { code: 'L-05', depthNum: -500 },
 ];
+
+// Editorial framing: on desktop every hero sculpture breathes on the right
+// (typography owns the left column, like frameDnaAxis on L-01); on phones
+// it sits on the centre line behind the copy.
+const HERO = {
+  cell: { x: 1.55, mobileX: 0, y: -49, z: -1.5 },
+  knot: { x: 1.5, mobileX: 0, y: -68, z: -1.6 },
+  organism: { x: 1.5, mobileX: 0, y: -85, z: -1.8 },
+  singularity: { x: 0, mobileX: 0, y: -104.6, z: -2.4 },
+};
 
 function sampleWorldCamera(pos: number): Omit<WorldKeyframe, 'pos'> {
   const c = MathUtils.clamp(pos, 0, 5);
@@ -771,13 +831,18 @@ function initVenomElevator(): void {
   let dynamicAccentLight: PointLight | null = null;
 
   let entrance: ReturnType<typeof createEntrance> | null = null;
-  let cellOrganellesGroup: Group | null = null;
-  let knotMesh: Mesh | null = null;
-  let knotScannerRingA: Mesh | null = null;
-  let knotScannerRingB: Mesh | null = null;
-  let sphereOrganismGeo: BufferGeometry | null = null;
-  let sphereOrganismBasePos: Float32Array | null = null;
-  let chamberCrystalGroup: Group | null = null;
+  let cellSculpture: Sculpture | null = null;
+  let trefoil: Sculpture | null = null;
+  let organism: ReturnType<typeof createLiquidOrganism> | null = null;
+  let singularity: ReturnType<typeof createSingularity> | null = null;
+  let zoneSpine: Group | null = null;
+  let zoneCell: Group | null = null;
+  let zoneKnot: Group | null = null;
+  let zoneOrganism: Group | null = null;
+  let zoneSublevel: Group | null = null;
+  const sublevelMats: ShaderMaterial[] = [];
+  let layoutMobile = isMobile;
+  let organismCenterX = HERO.organism.x;
 
   let dnaNavRig: DnaNavigationController | null = null;
   let botanicalOceanic: BotanicalOceanicController | null = null;
@@ -811,7 +876,7 @@ function initVenomElevator(): void {
       renderer.toneMappingExposure = 1.24;
       renderer.setClearColor(0x090e0c, 1);
 
-      scene = new Scene();
+      scene = new Scene(); (window as any).__vScene = scene;
       scene.fog = new FogExp2(0x090e0c, 0.028);
 
       camera = new PerspectiveCamera(44, Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight), 0.1, 65);
@@ -929,20 +994,25 @@ function initVenomElevator(): void {
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // ZONE 1 (y = -18 -> -76): Central Biomechanical DNA Spine + Cell
+      // ZONE 1 (y = -18 -> -42): Biomechanical DNA spine behind the L-01 axis.
+      // It ends above L-02 so nothing pierces the cell or the knot below.
       // ════════════════════════════════════════════════════════════════════
       {
+        zoneSpine = new Group();
+        scene.add(zoneSpine);
+        const SPINE_TOP = -18;
+        const SPINE_SPAN = 24;
         const spinePts: Vector3[] = [];
-        const numSpine = 40;
+        const numSpine = 24;
         for (let i = 0; i <= numSpine; i += 1) {
           const t = i / numSpine;
-          const y = -18 - t * 58;
-          const x = Math.sin(t * Math.PI * 3.2) * 0.42;
-          const z = -1.65 + Math.cos(t * Math.PI * 2.4) * 0.28;
+          const y = SPINE_TOP - t * SPINE_SPAN;
+          const x = Math.sin(t * Math.PI * 1.32) * 0.42;
+          const z = -1.65 + Math.cos(t * Math.PI * 1.0) * 0.28;
           spinePts.push(new Vector3(x, y, z));
         }
         const spineCurve = new CatmullRomCurve3(spinePts, false);
-        const outerSpineGeo = new TubeGeometry(spineCurve, isMobile ? 120 : 180, 0.22, isMobile ? 14 : 20, false);
+        const outerSpineGeo = new TubeGeometry(spineCurve, isMobile ? 80 : 120, 0.22, isMobile ? 14 : 20, false);
         const outerSpineMat = makePhysical({
           color: 0x075c42,
           emissive: 0x042d1f,
@@ -955,10 +1025,10 @@ function initVenomElevator(): void {
           opacity: 0.42,
           depthWrite: false,
         });
-        scene.add(new Mesh(outerSpineGeo, outerSpineMat));
+        zoneSpine.add(new Mesh(outerSpineGeo, outerSpineMat));
         disposables.push(outerSpineGeo);
 
-        const strandSteps = isMobile ? 120 : 180;
+        const strandSteps = isMobile ? 70 : 100;
         const strandAPts: Vector3[] = [];
         const strandBPts: Vector3[] = [];
         const rungMatrices: Matrix4[] = [];
@@ -970,7 +1040,7 @@ function initVenomElevator(): void {
           const tan = spineCurve.getTangentAt(u).normalize();
           const b1 = new Vector3(-tan.y, tan.x, 0).normalize();
           const b2 = new Vector3().crossVectors(tan, b1).normalize();
-          const twist = u * Math.PI * 20;
+          const twist = u * Math.PI * 8.3;
           const hr = 0.26;
           const pA = c.clone().addScaledVector(b1, Math.cos(twist) * hr).addScaledVector(b2, Math.sin(twist) * hr);
           const pB = c.clone().addScaledVector(b1, -Math.cos(twist) * hr).addScaledVector(b2, -Math.sin(twist) * hr);
@@ -986,8 +1056,8 @@ function initVenomElevator(): void {
           }
         }
 
-        const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), isMobile ? 140 : 220, 0.024, 8, false);
-        const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), isMobile ? 140 : 220, 0.024, 8, false);
+        const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), isMobile ? 90 : 130, 0.024, 8, false);
+        const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), isMobile ? 90 : 130, 0.024, 8, false);
         const strandMat = makePhysical({
           color: 0x45d6a0,
           emissive: 0x45d6a0,
@@ -995,7 +1065,7 @@ function initVenomElevator(): void {
           roughness: 0.16,
           metalness: 0.15,
         });
-        scene.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMat));
+        zoneSpine.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMat));
         disposables.push(strandGeoA, strandGeoB);
 
         const rungGeo = new CylinderGeometry(0.013, 0.013, 1, 6, 1);
@@ -1011,119 +1081,26 @@ function initVenomElevator(): void {
           rungInst.setMatrixAt(i, rungMatrices[i]);
         }
         rungInst.instanceMatrix.needsUpdate = true;
-        scene.add(rungInst);
+        zoneSpine.add(rungInst);
         disposables.push(rungGeo);
-
-        // Artificial Cell Chamber at y = -49
-        const cellGroup = new Group();
-        cellGroup.position.set(0.3, -49, -1.5);
-        const cellGeo = new SphereGeometry(1.52, isMobile ? 32 : 46, isMobile ? 24 : 34);
-        const cellMat = makePhysical({
-          color: 0x075c42,
-          emissive: 0x04281d,
-          emissiveIntensity: 0.44,
-          roughness: 0.06,
-          metalness: 0.16,
-          clearcoat: 1.0,
-          envMapIntensity: 2.3,
-          transparent: true,
-          opacity: 0.34,
-          depthWrite: false,
-        });
-        cellGroup.add(new Mesh(cellGeo, cellMat));
-        disposables.push(cellGeo);
-
-        cellOrganellesGroup = new Group();
-        const nucGeo = new SphereGeometry(0.36, 28, 22);
-        const vesGeo = new SphereGeometry(0.115, 18, 14);
-        const ringGeo = new TorusGeometry(0.76, 0.02, 14, 64);
-        const nucMat = makePhysical({ color: 0x008f65, emissive: 0x075c42, emissiveIntensity: 0.85, roughness: 0.14 });
-        const coreMat = makePhysical({ color: 0x45d6a0, emissive: 0x45d6a0, emissiveIntensity: 0.95, roughness: 0.14 });
-
-        const nuc = new Mesh(nucGeo, nucMat);
-        nuc.position.set(-0.2, 0.12, 0.08);
-        cellOrganellesGroup.add(nuc);
-        for (const [vx, vy, vz, vs] of [
-          [0.56, -0.26, 0.18, 1.15],
-          [0.48, 0.42, -0.24, 0.88],
-          [-0.58, -0.38, -0.16, 0.95],
-          [-0.45, 0.58, 0.25, 0.75],
-          [0.18, -0.68, -0.28, 0.82],
-        ]) {
-          const vm = new Mesh(vesGeo, nucMat);
-          vm.position.set(vx, vy, vz);
-          vm.scale.setScalar(vs);
-          cellOrganellesGroup.add(vm);
-        }
-        const cellRingA = new Mesh(ringGeo, coreMat);
-        cellRingA.rotation.set(0.65, 0.42, 0.18);
-        const cellRingB = new Mesh(ringGeo, nucMat);
-        cellRingB.scale.setScalar(0.84);
-        cellRingB.rotation.set(-0.78, 0.52, -0.35);
-        cellOrganellesGroup.add(cellRingA, cellRingB);
-        cellGroup.add(cellOrganellesGroup);
-        scene.add(cellGroup);
-        disposables.push(nucGeo, vesGeo, ringGeo);
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // ZONE 2 (y = -68 & y = -85): Oxblood Trefoil Knot + Liquid Organism
+      // L-02 (y = -49): Artificial Cell · L-03 (y = -68): Trefoil & Möbius
+      // L-04 (y = -85): Liquid Organism — all custom studio shaders.
       // ════════════════════════════════════════════════════════════════════
       {
-        const knotGeo = new TorusKnotGeometry(1.25, 0.29, isMobile ? 96 : 144, isMobile ? 18 : 26, 2, 3);
-        const knotMat = makePhysical({
-          color: 0x071c15,
-          emissive: 0x3b131b,
-          emissiveIntensity: 0.46,
-          roughness: 0.06,
-          metalness: 0.3,
-          clearcoat: 1.0,
-          envMapIntensity: 2.3,
-          iridescence: 0.28,
-        }, [0.58, 0.22, 0.28], 1.88);
-        knotMesh = new Mesh(knotGeo, knotMat);
-        knotMesh.position.set(0.85, -68, -1.6);
-        scene.add(knotMesh);
-        disposables.push(knotGeo);
+        cellSculpture = createArtificialCell(isMobile, disposables);
+        zoneCell = cellSculpture.root;
+        scene.add(zoneCell);
 
-        const scanGeo = new TorusGeometry(2.05, 0.02, 12, 88);
-        const scanMat = makePhysical({
-          color: 0x652b35,
-          emissive: 0x652b35,
-          emissiveIntensity: 0.55,
-          roughness: 0.18,
-          metalness: 0.72,
-        }, [0.702, 0.604, 0.439], 1.3);
-        knotScannerRingA = new Mesh(scanGeo, scanMat);
-        knotScannerRingA.position.copy(knotMesh.position);
-        knotScannerRingA.rotation.set(0.95, 0.35, 0.2);
-        knotScannerRingB = new Mesh(scanGeo, scanMat);
-        knotScannerRingB.position.copy(knotMesh.position);
-        knotScannerRingB.scale.setScalar(1.18);
-        knotScannerRingB.rotation.set(-0.75, -0.45, 0.4);
-        scene.add(knotScannerRingA, knotScannerRingB);
-        disposables.push(scanGeo);
+        trefoil = createTrefoil(isMobile, disposables);
+        zoneKnot = trefoil.root;
+        scene.add(zoneKnot);
 
-        // Golden-rimmed Liquid Organism Sphere at y = -85
-        const orgGeo = new SphereGeometry(1.18, isMobile ? 40 : 56, isMobile ? 30 : 42);
-        sphereOrganismGeo = orgGeo;
-        const pos = orgGeo.attributes.position as Float32BufferAttribute;
-        sphereOrganismBasePos = new Float32Array(pos.array.length);
-        sphereOrganismBasePos.set(pos.array as Float32Array);
-        const orgMat = makePhysical({
-          color: 0x075c42,
-          emissive: 0x162b1c,
-          emissiveIntensity: 0.38,
-          roughness: 0.05,
-          metalness: 0.28,
-          clearcoat: 1.0,
-          envMapIntensity: 2.25,
-          iridescence: 0.32,
-        }, [0.702, 0.604, 0.439], 1.9);
-        const orgMesh = new Mesh(orgGeo, orgMat);
-        orgMesh.position.set(0.35, -85, -1.8);
-        scene.add(orgMesh);
-        disposables.push(orgGeo);
+        organism = createLiquidOrganism(isMobile, disposables);
+        zoneOrganism = organism.root;
+        scene.add(zoneOrganism);
       }
 
       // ════════════════════════════════════════════════════════════════════
@@ -1216,10 +1193,11 @@ function initVenomElevator(): void {
         });
 
         // L-02 Observations (3 archival/microscope vertical glass slabs)
+        // Pushed back and to the right of the cell so no slab crosses its centre.
         const obsLayouts: [number, number, number, number, number][] = [
-          [2.1, -44.8, -0.9, -0.28, 0.04],
-          [-0.1, -49.8, -0.4, 0.12, -0.05],
-          [1.85, -54.8, -1.0, -0.24, 0.06],
+          [4.1, -45.6, -4.2, -0.46, 0.04],
+          [5.0, -51.6, -5.0, -0.52, -0.04],
+          [2.6, -56.2, -5.8, -0.32, 0.05],
         ];
         worldData.observations.slice(0, 3).forEach((item, i) => {
           const [px, py, pz, ry, rx] = obsLayouts[i];
@@ -1230,137 +1208,95 @@ function initVenomElevator(): void {
         const specCount = Math.min(6, worldData.specimens.length);
         for (let i = 0; i < specCount; i += 1) {
           const angle = (i / Math.max(1, specCount)) * Math.PI * 2;
-          const ox = 0.35 + Math.cos(angle) * 2.55;
-          const oz = -1.8 + Math.sin(angle) * 2.0;
+          const ox = HERO.organism.x + Math.cos(angle) * 2.7;
+          const oz = -2.4 + Math.sin(angle) * 2.1;
           const oy = -82.0 - (i / Math.max(1, specCount - 1)) * 6.0;
           spawnArtworkPlane(worldData.specimens[i], 1.65, 2.06, ox, oy, oz, -angle * 0.25, 0.04, 0xb39a70, true, angle);
         }
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // ZONE 3 (y = -100 -> -112): Subterranean Containment Rig + Wet Pool
+      // ZONE 3 (y = -100 -> -112): Brutalist containment chamber, the
+      // Singularity vortex and the rippling wet floor.
       // ════════════════════════════════════════════════════════════════════
       {
-        const rigMat = makePhysical({
-          color: 0x071c15,
-          emissive: 0x042318,
-          emissiveIntensity: 0.45,
-          roughness: 0.16,
-          metalness: 0.78,
-          clearcoat: 0.9,
-          envMapIntensity: 2.3,
-        }, [0.271, 0.839, 0.627], 1.15);
+        zoneSublevel = new Group();
+        scene.add(zoneSublevel);
+        const rigMat = studioChrome({
+          base: [0.008, 0.014, 0.012],
+          band: PALETTE.impEmerald,
+          hot: [0.5, 0.58, 0.54],
+          warm: PALETTE.gold,
+          rim: [0.05, 0.26, 0.19],
+          rimPower: 2.6,
+          localScale: 0.35,
+          sheen: 0.6,
+        });
+        const cableMat = studioChrome({
+          base: [0.006, 0.01, 0.009],
+          band: [0.02, 0.18, 0.13],
+          hot: [0.38, 0.44, 0.41],
+          warm: PALETTE.gold,
+          rim: [0.03, 0.16, 0.12],
+          rimPower: 2.8,
+          localScale: 0.3,
+          sheen: 0.45,
+          opacity: 0.6,
+        });
+        sublevelMats.push(rigMat, cableMat);
+        disposables.push(rigMat, cableMat);
 
-        const topRingA = new TorusGeometry(2.55, 0.075, 16, 84);
-        const topRingB = new TorusGeometry(2.15, 0.055, 14, 72);
-        const baseRing = new TorusGeometry(2.75, 0.10, 16, 84);
-        const pillarGeo = new CylinderGeometry(0.045, 0.045, 8.4, 8, 1);
+        const cz = HERO.singularity.z;
+        const topRingA = new TorusGeometry(3.3, 0.05, 16, 120);
+        const topRingB = new TorusGeometry(2.92, 0.032, 12, 120);
+        const baseRing = new TorusGeometry(3.6, 0.075, 16, 140);
+        const pillarGeo = new CylinderGeometry(0.035, 0.035, 10.2, 8, 1);
         disposables.push(topRingA, topRingB, baseRing, pillarGeo);
 
         const rA = new Mesh(topRingA, rigMat);
-        rA.position.set(0, -101.6, -1.5);
+        rA.position.set(0, -100.4, cz);
         rA.rotation.x = Math.PI / 2;
         const rB = new Mesh(topRingB, rigMat);
-        rB.position.set(0, -102.4, -1.5);
+        rB.position.set(0, -101.1, cz);
         rB.rotation.x = Math.PI / 2;
         const rBase = new Mesh(baseRing, rigMat);
-        rBase.position.set(0, -109.8, -1.5);
+        rBase.position.set(0, -110.9, cz);
         rBase.rotation.x = Math.PI / 2;
-        scene.add(rA, rB, rBase);
+        zoneSublevel.add(rA, rB, rBase);
 
+        // Pillars only stand in the back half of the chamber so they frame
+        // the vortex instead of slicing through the typography.
         for (let i = 0; i < 6; i += 1) {
-          const ang = (i / 6) * Math.PI * 2 + 0.26;
+          const ang = Math.PI * (1.1 + (0.8 * i) / 5);
           const pMesh = new Mesh(pillarGeo, rigMat);
-          pMesh.position.set(Math.cos(ang) * 2.55, -105.7, -1.5 + Math.sin(ang) * 2.55);
-          scene.add(pMesh);
+          pMesh.position.set(Math.cos(ang) * 4.4, -105.6, cz + Math.sin(ang) * 4.4);
+          zoneSublevel.add(pMesh);
         }
 
-        // 14 Draped Catenary Conduit Cables arching into the containment rig
-        const cableMat = makePhysical({
-          color: 0x090e0c,
-          emissive: 0x071c15,
-          emissiveIntensity: 0.35,
-          roughness: 0.25,
-          metalness: 0.65,
-        });
-        for (let i = 0; i < 14; i += 1) {
-          const ang = (i / 14) * Math.PI * 2;
-          const side = Math.cos(ang) >= 0 ? 1 : -1;
-          const wallX = side * (6.2 + (i % 3) * 1.4);
-          const wallZ = -1.5 + Math.sin(ang) * 5.2;
-          const ringR = i % 2 === 0 ? 2.45 : 2.05;
-          const endX = Math.cos(ang) * ringR;
-          const endZ = -1.5 + Math.sin(ang) * ringR;
-          const endY = i % 2 === 0 ? -102.2 : -109.6;
-
+        // Thin, dark conduits draped from the far walls into the top ring.
+        for (let i = 0; i < 10; i += 1) {
+          const side = i % 2 === 0 ? 1 : -1;
+          const k = Math.floor(i / 2);
+          const wallX = side * (6.4 + k * 1.1);
+          const wallZ = cz - 5.5 - (k % 3) * 1.2;
+          // Land on the back arc of the top ring (radius 3.3).
+          const endX = side * Math.min(3.0, 0.9 + k * 0.52);
+          const endZ = cz - Math.sqrt(3.3 * 3.3 - endX * endX);
           const cCurve = new CatmullRomCurve3([
-            new Vector3(wallX, -98.4 - (i % 3) * 0.7, wallZ),
-            new Vector3(wallX * 0.56, -103.5 - (i % 2) * 1.1, wallZ * 0.62 - 0.6),
-            new Vector3(endX, endY, endZ),
+            new Vector3(wallX, -97.2 - (k % 3) * 0.6, wallZ),
+            new Vector3((wallX + endX) * 0.5, -101.4 - (k % 2) * 0.9, (wallZ + endZ) * 0.5),
+            new Vector3(endX, -100.5, endZ),
           ]);
-          const cGeo = new TubeGeometry(cCurve, 28, 0.022 + (i % 2) * 0.01, 6, false);
-          scene.add(new Mesh(cGeo, cableMat));
+          const cGeo = new TubeGeometry(cCurve, 32, 0.011 + (k % 2) * 0.006, 6, false);
+          zoneSublevel.add(new Mesh(cGeo, cableMat));
           disposables.push(cGeo);
         }
 
-        // Suspended Crystalline "V" Sculpture in Containment Rig (y = -106.2)
-        chamberCrystalGroup = new Group();
-        chamberCrystalGroup.position.set(0, -106.2, -1.5);
-        const crystalMat = makePhysical({
-          color: 0x071c15,
-          emissive: 0x075c42,
-          emissiveIntensity: 0.52,
-          roughness: 0.08,
-          metalness: 0.45,
-          clearcoat: 1.0,
-          flatShading: true,
-          envMapIntensity: 2.4,
-        }, [0.271, 0.839, 0.627], 1.9);
+        singularity = createSingularity(isMobile, disposables);
+        singularity.root.position.set(HERO.singularity.x, HERO.singularity.y, cz);
+        zoneSublevel.add(singularity.root);
 
-        const crystalCurve = new CatmullRomCurve3([
-          new Vector3(-1.02, 1.15, 0.08),
-          new Vector3(-0.42, -0.45, -0.05),
-          new Vector3(0.0, -1.12, 0.10),
-          new Vector3(0.42, -0.45, -0.05),
-          new Vector3(1.02, 1.15, 0.08),
-        ]);
-        const facetedV = new TubeGeometry(crystalCurve, 32, 0.24, 6, false);
-        const gemGeo = new OctahedronGeometry(0.18, 0);
-        const gemMat = makePhysical({
-          color: 0x45d6a0,
-          emissive: 0xb39a70,
-          emissiveIntensity: 0.85,
-          roughness: 0.1,
-          metalness: 0.6,
-          flatShading: true,
-        });
-        chamberCrystalGroup.add(new Mesh(facetedV, crystalMat));
-        for (const t of [0.15, 0.5, 0.85]) {
-          const gp = crystalCurve.getPointAt(t);
-          const gm = new Mesh(gemGeo, gemMat);
-          gm.position.copy(gp);
-          gm.scale.setScalar(t === 0.5 ? 1.55 : 1.0);
-          chamberCrystalGroup.add(gm);
-        }
-        scene.add(chamberCrystalGroup);
-        disposables.push(facetedV, gemGeo);
-
-        // Soft Additive Volumetric Light Beams descending through rig
-        const coneGeo = new ConeGeometry(3.2, 9.6, 28, 1, true);
-        const coneMat = new MeshBasicMaterial({
-          color: 0x45d6a0,
-          transparent: true,
-          opacity: 0.06,
-          side: DoubleSide,
-          depthWrite: false,
-          blending: AdditiveBlending,
-        });
-        const coneMesh = new Mesh(coneGeo, coneMat);
-        coneMesh.position.set(0, -106.0, -1.5);
-        scene.add(coneMesh);
-        disposables.push(coneGeo, coneMat);
-
-        // Rippling Wet Reflective Floor Pool (y = -111.2)
+        // Rippling wet reflective floor (y = -111.2)
         const poolGeo = new PlaneGeometry(36, 26, 1, 1);
         poolMat = new ShaderMaterial({
           vertexShader: POOL_VERT,
@@ -1371,12 +1307,13 @@ function initVenomElevator(): void {
             uTime: { value: 0 },
             uPointer: { value: ptrVec },
             uInteract: { value: 0.3 },
+            uCenter: { value: new Vector2(HERO.singularity.x, cz) },
           },
         });
         const poolMesh = new Mesh(poolGeo, poolMat);
-        poolMesh.position.set(0, -111.2, -1.5);
+        poolMesh.position.set(0, -111.2, cz);
         poolMesh.rotation.x = -Math.PI / 2;
-        scene.add(poolMesh);
+        zoneSublevel.add(poolMesh);
         disposables.push(poolGeo, poolMat);
       }
 
@@ -1415,7 +1352,27 @@ function initVenomElevator(): void {
         const xFactor = mobileViewport ? 0.42 : 1.0;
         for (const bundle of artworkPlanes) {
           if (!bundle.isOrbital) bundle.mesh.position.x = bundle.baseX * xFactor;
+          else bundle.mesh.scale.set(1.65 * (mobileViewport ? 0.74 : 1), 2.06 * (mobileViewport ? 0.74 : 1), 1);
         }
+
+        // Tablet widths split the difference between centred and editorial framing.
+        layoutMobile = mobileViewport;
+        const frame = w >= 960 ? 1 : w >= 768 ? 0.55 : 0;
+        const place = (obj: Group | null, h: { x: number; mobileX: number; y: number; z: number }, mobileScale: number) => {
+          if (!obj) return;
+          obj.position.set(MathUtils.lerp(h.mobileX, h.x, frame), h.y, h.z);
+          obj.scale.setScalar(mobileViewport ? mobileScale : 1);
+        };
+        place(zoneCell, HERO.cell, 0.82);
+        place(zoneKnot, HERO.knot, 0.8);
+        place(zoneOrganism, HERO.organism, 0.82);
+        if (singularity) singularity.root.scale.setScalar(mobileViewport ? 0.74 : 1);
+        organismCenterX = MathUtils.lerp(HERO.organism.mobileX, HERO.organism.x, frame);
+        botanicalOceanic?.layout({
+          knotX: MathUtils.lerp(HERO.knot.mobileX, HERO.knot.x, frame),
+          organismX: organismCenterX,
+          mobile: mobileViewport,
+        });
       };
 
       resizeStage();
@@ -2134,44 +2091,34 @@ function initVenomElevator(): void {
         (smoothPtrY-.5)*smoothInteract, renderer.domElement.height);
       if (settled && stage && !stage.dataset.sealReady) stage.dataset.sealReady = '1';
 
-      if (cellOrganellesGroup && camera.position.y < -35 && camera.position.y > -64) {
-        cellOrganellesGroup.rotation.z = elapsed * 0.24;
-        cellOrganellesGroup.rotation.y = Math.sin(elapsed * 0.35) * 0.24;
-      }
-
-      if (knotMesh && knotScannerRingA && knotScannerRingB && camera.position.y < -54 && camera.position.y > -82) {
-        knotMesh.rotation.y = elapsed * 0.22;
-        knotMesh.rotation.x = Math.sin(elapsed * 0.28) * 0.18;
-        knotScannerRingA.rotation.z = elapsed * 0.32;
-        knotScannerRingB.rotation.z = -elapsed * 0.24;
-      }
-
-      if (sphereOrganismGeo && sphereOrganismBasePos && camera.position.y < -70 && camera.position.y > -100) {
-        const pos = sphereOrganismGeo.attributes.position as Float32BufferAttribute;
-        const arr = pos.array as Float32Array;
-        const ptrPushX = (smoothPtrX - 0.5) * 0.26 * smoothInteract;
-        const ptrPushY = (smoothPtrY - 0.5) * 0.22 * smoothInteract;
-        const t = elapsed * 1.35;
-        for (let i = 0; i < pos.count; i += 1) {
-          const bx = sphereOrganismBasePos[i * 3];
-          const by = sphereOrganismBasePos[i * 3 + 1];
-          const bz = sphereOrganismBasePos[i * 3 + 2];
-          const disp =
-            1 +
-            0.14 * Math.sin(bx * 2.4 + t) * Math.cos(by * 2.2 - t * 0.85) +
-            0.09 * Math.cos(bz * 3.0 + t * 0.7) +
-            (bx * ptrPushX - by * ptrPushY);
-          arr[i * 3] = bx * disp;
-          arr[i * 3 + 1] = by * disp;
-          arr[i * 3 + 2] = bz * disp;
+      // Zone culling: each floor's sculpture only exists inside its camera envelope.
+      const camY = camera.position.y;
+      const ptrX = 0.5 + (smoothPtrX - 0.5) * smoothInteract;
+      const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
+      const pixels = renderer.domElement.height;
+      if (zoneSpine) zoneSpine.visible = camY < -6 && camY > -58;
+      if (zoneCell && cellSculpture) {
+        zoneCell.visible = camY < -35 && camY > -64;
+        if (zoneCell.visible) {
+          setPointPixels(zoneCell, pixels);
+          cellSculpture.update(elapsed, ptrX, ptrY);
         }
-        pos.needsUpdate = true;
-        sphereOrganismGeo.computeVertexNormals();
       }
-
-      if (chamberCrystalGroup && camera.position.y < -90) {
-        chamberCrystalGroup.rotation.y = Math.sin(elapsed * 0.42) * 0.38 + (smoothPtrX - 0.5) * 0.32 * smoothInteract;
-        chamberCrystalGroup.position.y = -106.2 + Math.sin(elapsed * 1.1) * 0.14;
+      if (zoneKnot && trefoil) {
+        zoneKnot.visible = camY < -52 && camY > -84;
+        if (zoneKnot.visible) trefoil.update(elapsed, ptrX, ptrY);
+      }
+      if (zoneOrganism && organism) {
+        zoneOrganism.visible = camY < -70 && camY > -100;
+        if (zoneOrganism.visible) organism.update(elapsed, ptrX, ptrY);
+      }
+      if (zoneSublevel && singularity) {
+        zoneSublevel.visible = camY < -90;
+        if (zoneSublevel.visible) {
+          setPointPixels(singularity.root, pixels);
+          singularity.update(elapsed, ptrX, ptrY);
+          for (const m of sublevelMats) m.uniforms.uTime.value = elapsed;
+        }
       }
 
       // Animate all 3D glass artwork showcase planes
@@ -2183,10 +2130,10 @@ function initVenomElevator(): void {
 
         if (b.isOrbital) {
           const orbitAng = b.orbitAngle + elapsed * 0.12 + (smoothMorph - 4.0) * 0.55;
-          const rX = (isPortrait ? 1.2 : 2.55);
-          const rZ = (isPortrait ? 1.1 : 2.0);
-          b.mesh.position.x = (isPortrait ? 0.12 : 0.35) + Math.cos(orbitAng) * rX;
-          b.mesh.position.z = -1.8 + Math.sin(orbitAng) * rZ;
+          const rX = layoutMobile ? 1.95 : 2.7;
+          const rZ = layoutMobile ? 1.7 : 2.1;
+          b.mesh.position.x = organismCenterX + Math.cos(orbitAng) * rX;
+          b.mesh.position.z = (layoutMobile ? -3.4 : -2.4) + Math.sin(orbitAng) * rZ;
           b.mesh.rotation.y = -orbitAng * 0.25 + (smoothPtrX - 0.5) * 0.15;
         } else {
           b.mesh.position.y = b.baseY + Math.sin(elapsed * 0.9 + b.baseX) * 0.08;
