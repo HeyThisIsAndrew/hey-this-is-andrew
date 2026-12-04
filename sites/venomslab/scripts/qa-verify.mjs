@@ -50,6 +50,7 @@ const EXPECTED_PALETTE_HEXES = [
   '#8B5CF6',
   '#D54BEB',
   '#FF5470',
+  '#B39A70',
 ];
 
 const GLOBAL_FORBIDDEN_PATTERNS = [

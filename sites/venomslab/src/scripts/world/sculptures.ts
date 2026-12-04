@@ -44,6 +44,7 @@ export const PALETTE = {
   orchid: [0.8353, 0.2941, 0.9216] as RGB, // #D54BEB Electric Orchid (shader-only token)
   coral: [1.0, 0.3294, 0.4392] as RGB, // #FF5470 Cellular Coral (shader-only token)
   oxblood: [0.3961, 0.1686, 0.2078] as RGB, // #652B35
+  gold: [0.702, 0.6039, 0.4392] as RGB, // #B39A70 Antique Gold (discoveries, coordinates, seals)
   ivory: [0.898, 0.8824, 0.8392] as RGB, // #E5E1D6 Laboratory Ivory
   paper: [0.8039, 0.7843, 0.7216] as RGB, // #CDC8B8 Archival Paper
   pearl: [0.898, 0.8824, 0.8392] as RGB, // alias of Laboratory Ivory (specular highlights)
