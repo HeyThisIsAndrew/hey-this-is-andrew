@@ -8,7 +8,6 @@ import {
   Color,
   CylinderGeometry,
   DirectionalLight,
-  DoubleSide,
   EquirectangularReflectionMapping,
   Float32BufferAttribute,
   FogExp2,
@@ -27,8 +26,6 @@ import {
   Scene,
   ShaderMaterial,
   SRGBColorSpace,
-  Texture,
-  TextureLoader,
   TorusGeometry,
   TubeGeometry,
   Vector2,
@@ -52,6 +49,7 @@ import {
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
 import { createSpineTree, type SpineTree } from './world/spine-tree.ts';
+import { createGlassCards, type CardSpec, type GlassCard, type GlassCardSystem } from './world/glass-cards.ts';
 import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
 import {
@@ -209,82 +207,6 @@ void main() {
 `;
 
 // ── Horizon Plunge Threshold Membrane Shader ───────────────────────────────
-const ARTWORK_VERT = `
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vViewPos;
-uniform float uTime;
-uniform float uVelocity;
-uniform float uHover;
-
-void main() {
-  vUv = uv;
-  vec3 p = position;
-  float wave = sin(uv.x * 3.14159 + uTime * 1.6) * sin(uv.y * 3.14159) * (0.04 + abs(uVelocity) * 0.035 + uHover * 0.03);
-  p.z += wave;
-  vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
-  vViewPos = -mvPos.xyz;
-  vNormal = normalize(normalMatrix * normal);
-  gl_Position = projectionMatrix * mvPos;
-}
-`;
-
-const ARTWORK_FRAG = `
-precision highp float;
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vViewPos;
-
-uniform sampler2D uMap;
-uniform float uHasMap;
-uniform float uTime;
-uniform float uVelocity;
-uniform float uHover;
-uniform vec3 uRimColor;
-
-float roundedRectSdf(vec2 p, vec2 halfSize, float radius) {
-  vec2 q = abs(p) - halfSize + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-}
-
-void main() {
-  vec2 centered = vUv - 0.5;
-  float d = roundedRectSdf(centered, vec2(0.49, 0.49), 0.055);
-  if (d > 0.0) discard;
-
-  float edgeMask = 1.0 - smoothstep(-0.025, 0.0, d);
-  float borderBand = smoothstep(-0.016, -0.005, d) * (1.0 - smoothstep(-0.005, 0.0, d));
-
-  // Subtle refractive liquid ripple & velocity RGB chromatic edge split
-  float ripple = sin(vUv.y * 14.0 + uTime * 1.4) * 0.0025 * (0.5 + uHover);
-  float ca = min(0.016, abs(uVelocity) * 0.0075 + uHover * 0.004);
-
-  vec3 texCol = vec3(0.0275, 0.1098, 0.0824);
-  if (uHasMap > 0.5) {
-    vec2 uvR = clamp(vUv + vec2(ca + ripple, 0.0), 0.01, 0.99);
-    vec2 uvG = clamp(vUv + vec2(ripple * 0.5, 0.0), 0.01, 0.99);
-    vec2 uvB = clamp(vUv + vec2(-ca + ripple, 0.0), 0.01, 0.99);
-    float r = texture2D(uMap, uvR).r;
-    float g = texture2D(uMap, uvG).g;
-    float b = texture2D(uMap, uvB).b;
-    texCol = vec3(r, g, b);
-  } else {
-    float g = smoothstep(0.15, 0.85, vUv.y);
-    texCol = mix(vec3(0.035, 0.055, 0.047), vec3(0.027, 0.361, 0.259), g * 0.45);
-  }
-
-  // Frosted specular sheen & Fresnel glass edge
-  float fres = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPos))), 0.0, 1.0), 2.2);
-  vec3 col = mix(texCol, uRimColor, 0.08 + uHover * 0.10);
-  col += uRimColor * fres * (0.28 + uHover * 0.38);
-  col += uRimColor * borderBand * (0.72 + uHover * 0.45);
-
-  float alpha = mix(0.84, 0.96, uHover) * (0.94 + 0.06 * edgeMask);
-  gl_FragColor = vec4(col, alpha);
-}
-`;
-
-// ── Rippling Wet Reflective Subterranean Pool Shader (Zone 3) ───────────────
 const POOL_VERT = `
 varying vec2 vUv;
 varying vec3 vWorldPos;
@@ -433,21 +355,7 @@ interface WorldDataPayload {
   observations: WorldArtworkItem[];
   specimens: WorldArtworkItem[];
   dnaNav?: DnaModuleConfig[];
-}
-
-interface ArtworkPlaneBundle {
-  mesh: Mesh;
-  mat: ShaderMaterial;
-  baseX: number;
-  baseY: number;
-  baseZ: number;
-  baseRotY: number;
-  baseRotX: number;
-  href: string;
-  hoverTarget: number;
-  hoverCurrent: number;
-  isOrbital: boolean;
-  orbitAngle: number;
+  cards?: { experiments: CardSpec[]; notes: CardSpec[]; theories: CardSpec[]; specimens: CardSpec[] };
 }
 
 interface WorldKeyframe {
@@ -856,15 +764,13 @@ function initVenomElevator(): void {
   let zoneOrganism: Group | null = null;
   let zoneSublevel: Group | null = null;
   const sublevelMats: ShaderMaterial[] = [];
-  let layoutMobile = isMobile;
   let organismCenterX = HERO.organism.x;
 
   let dnaNavRig: DnaNavigationController | null = null;
   let botanicalOceanic: BotanicalOceanicController | null = null;
 
   // Interactive 3D World Showcase Artwork Glass Planes & Spark Trail Pool
-  const artworkPlanes: ArtworkPlaneBundle[] = [];
-  const artworkMeshes: Mesh[] = [];
+  let glassCards: GlassCardSystem | null = null;
   // Hero sculptures that can be selected for an eased camera focus (root → local pick radius).
   const FOCUS_RADIUS = new Map<Object3D, number>();
   const raycaster = new Raycaster();
@@ -1014,114 +920,43 @@ function initVenomElevator(): void {
       }
 
       // ════════════════════════════════════════════════════════════════════
-      // 3D WORLD SHOWCASE GLASS ARTWORK PLANES (Experiments, Notes, Specimens)
+      // 3D GLASS CARDS (Doc 2 §5): curved smoked-emerald glass panels orbiting
+      // the axis: Experiments round the DNA, Lab Notes round the spine, Venom
+      // Theories round the trunk, Specimens round the ocean organism.
       // ════════════════════════════════════════════════════════════════════
       {
-        const texLoader = new TextureLoader();
-        const planeGeo = new PlaneGeometry(1, 1, 8, 8);
-        disposables.push(planeGeo);
-
-        const spawnArtworkPlane = (
-          item: WorldArtworkItem,
-          aspectW: number,
-          aspectH: number,
-          x: number,
-          y: number,
-          z: number,
-          rotY: number,
-          rotX: number,
-          rimHex: number,
-          isOrbital = false,
-          orbitAngle = 0,
-        ) => {
-          const mat = new ShaderMaterial({
-            vertexShader: ARTWORK_VERT,
-            fragmentShader: ARTWORK_FRAG,
-            transparent: true,
-            side: DoubleSide,
-            uniforms: {
-              uMap: { value: null },
-              uHasMap: { value: 0 },
-              uTime: { value: 0 },
-              uVelocity: { value: 0 },
-              uHover: { value: 0 },
-              uRimColor: { value: new Color(rimHex) },
-            },
+        glassCards = createGlassCards(isMobile, disposables);
+        scene.add(glassCards.root);
+        const c = worldData.cards;
+        if (c) {
+          glassCards.addRing(c.experiments, {
+            axis: { x: 0, mobileX: 0, z: -1.65 },
+            radius: 3.3, mobileRadius: 2.0,
+            yTop: -34.6, yStep: 2.3, angle0: 0.55, angleStep: 2.09,
+            width: 1.72, height: 2.32, morphAnchor: 1.3,
+            visibleFrom: -18, visibleTo: -50,
           });
-          disposables.push(mat);
-
-          if (item.src) {
-            texLoader.load(
-              item.src,
-              (tex: Texture) => {
-                if (scope.signal.aborted) {
-                  tex.dispose();
-                  return;
-                }
-                tex.colorSpace = SRGBColorSpace;
-                mat.uniforms.uMap.value = tex;
-                mat.uniforms.uHasMap.value = 1;
-                disposables.push(tex);
-              },
-              undefined,
-              () => {},
-            );
-          }
-
-          const mesh = new Mesh(planeGeo, mat);
-          mesh.scale.set(aspectW, aspectH, 1);
-          mesh.position.set(isMobile ? x * 0.42 : x, y, z);
-          mesh.rotation.set(rotX, rotY, 0);
-          mesh.userData.href = item.href;
-          scene!.add(mesh);
-          artworkMeshes.push(mesh);
-          artworkPlanes.push({
-            mesh,
-            mat,
-            baseX: x,
-            baseY: y,
-            baseZ: z,
-            baseRotY: rotY,
-            baseRotX: rotX,
-            href: item.href,
-            hoverTarget: 0,
-            hoverCurrent: 0,
-            isOrbital,
-            orbitAngle,
+          glassCards.addRing(c.notes, {
+            axis: { x: 0, mobileX: 0, z: -1.65 },
+            radius: 3.0, mobileRadius: 1.9,
+            yTop: -45.0, yStep: 2.9, angle0: -0.45, angleStep: 2.2,
+            width: 1.66, height: 2.26, morphAnchor: 2.0,
+            visibleFrom: -32, visibleTo: -63,
           });
-        };
-
-        // L-01 Experiments (3 portrait glass planes framing the DNA Navigation Hub)
-        const expLayouts: [number, number, number, number, number][] = [
-          [2.75, -21.0, -2.5, -0.26, 0.05],
-          [-2.35, -36.5, -2.6, 0.22, -0.04],
-          [2.85, -39.6, -2.7, -0.30, 0.06],
-        ];
-        worldData.experiments.slice(0, 3).forEach((item, i) => {
-          const [px, py, pz, ry, rx] = expLayouts[i];
-          spawnArtworkPlane(item, 1.92, 2.4, px, py, pz, ry, rx, 0x45d6a0);
-        });
-
-        // L-02 Observations (3 archival/microscope vertical glass slabs)
-        // Pushed back and to the right of the cell so no slab crosses its centre.
-        const obsLayouts: [number, number, number, number, number][] = [
-          [4.1, -45.6, -4.2, -0.46, 0.04],
-          [5.0, -51.6, -5.0, -0.52, -0.04],
-          [2.6, -56.2, -5.8, -0.32, 0.05],
-        ];
-        worldData.observations.slice(0, 3).forEach((item, i) => {
-          const [px, py, pz, ry, rx] = obsLayouts[i];
-          spawnArtworkPlane(item, 1.68, 2.75, px, py, pz, ry, rx, 0x8b5cf6);
-        });
-
-        // L-04 Specimens (6 glass slabs orbiting smoothly around Liquid Organism)
-        const specCount = Math.min(6, worldData.specimens.length);
-        for (let i = 0; i < specCount; i += 1) {
-          const angle = (i / Math.max(1, specCount)) * Math.PI * 2;
-          const ox = HERO.organism.x + Math.cos(angle) * 2.7;
-          const oz = -2.4 + Math.sin(angle) * 2.1;
-          const oy = -82.0 - (i / Math.max(1, specCount - 1)) * 6.0;
-          spawnArtworkPlane(worldData.specimens[i], 1.65, 2.06, ox, oy, oz, -angle * 0.25, 0.04, 0x8b5cf6, true, angle);
+          glassCards.addRing(c.theories, {
+            axis: { x: 0, mobileX: 0, z: -1.9 },
+            radius: 2.5, mobileRadius: 1.85,
+            yTop: -66.3, yStep: 1.9, angle0: 0.4, angleStep: 2.4,
+            width: 1.86, height: 2.5, morphAnchor: 3.0,
+            visibleFrom: -54, visibleTo: -79,
+          });
+          glassCards.addRing(c.specimens, {
+            axis: { x: HERO.organism.x, mobileX: 0, z: -2.0 },
+            radius: 3.05, mobileRadius: 2.0,
+            yTop: -81.6, yStep: 1.25, angle0: 0.0, angleStep: (Math.PI * 2) / Math.max(1, c.specimens.length),
+            width: 1.46, height: 1.9, morphAnchor: 4.0,
+            visibleFrom: -70, visibleTo: -99,
+          });
         }
       }
 
@@ -1242,7 +1077,8 @@ function initVenomElevator(): void {
       scene.add(botanicalOceanic.oceanicGroup);
 
       if (stage) {
-        stage.dataset.artworkPlanes = String(artworkMeshes.length);
+        stage.dataset.artworkPlanes = String(glassCards?.cards.length ?? 0);
+        stage.dataset.glassCards = String(glassCards?.cards.length ?? 0);
         stage.dataset.dnaModules = String(dnaNavRig?.getModuleCount() ?? 0);
         stage.dataset.oceanicReady = '1';
       }
@@ -1260,14 +1096,8 @@ function initVenomElevator(): void {
         liquidBgMat?.uniforms.uResolution.value.set(w, h);
         if (liquidBgMat) liquidBgMat.uniforms.uMobile.value = mobileViewport ? 1.0 : 0.0;
 
-        const xFactor = mobileViewport ? 0.42 : 1.0;
-        for (const bundle of artworkPlanes) {
-          if (!bundle.isOrbital) bundle.mesh.position.x = bundle.baseX * xFactor;
-          else bundle.mesh.scale.set(1.65 * (mobileViewport ? 0.74 : 1), 2.06 * (mobileViewport ? 0.74 : 1), 1);
-        }
 
         // Tablet widths split the difference between centred and editorial framing.
-        layoutMobile = mobileViewport;
         const frame = w >= 960 ? 1 : w >= 768 ? 0.55 : 0;
         const place = (obj: Group | null, h: { x: number; mobileX: number; y: number; z: number }, mobileScale: number) => {
           if (!obj) return;
@@ -1279,6 +1109,7 @@ function initVenomElevator(): void {
         place(zoneOrganism, HERO.organism, 0.82);
         place(zoneMobius, HERO.mobius, 0.72);
         spineTree?.layout({ mobile: mobileViewport });
+        glassCards?.layout({ mobile: mobileViewport, frame });
         if (singularity) singularity.root.scale.setScalar(mobileViewport ? 0.74 : 1);
         organismCenterX = MathUtils.lerp(HERO.organism.mobileX, HERO.organism.x, frame);
         evolution?.layout({
@@ -1447,8 +1278,9 @@ function initVenomElevator(): void {
   const focusDir = new Vector3();
   const focusScale = new Vector3();
 
-  const focusIn = (center: Vector3, distance: number, onArrive?: () => void, duration = 1.15) => {
-    if (!camera) return;
+  const focusFinalCam = new Vector3();
+  const focusIn = (center: Vector3, distance: number, onArrive?: () => void, duration = 1.15): Vector3 => {
+    if (!camera) return focusFinalCam;
     focusDir.copy(camera.position).sub(center);
     focusDir.y *= 0.35;
     if (focusDir.lengthSq() < 1e-4) focusDir.set(0, 0, 1);
@@ -1464,6 +1296,7 @@ function initVenomElevator(): void {
     focusCam.lookX = center.x - slide;
     focusCam.lookY = center.y;
     focusCam.lookZ = center.z;
+    focusFinalCam.set(focusCam.x, focusCam.y, focusCam.z);
     focusScrollY = window.scrollY;
     focusTween?.kill();
     focusTween = gsap.to(focusCam, {
@@ -1472,6 +1305,7 @@ function initVenomElevator(): void {
       ease: 'power3.inOut',
       onComplete: onArrive,
     });
+    return focusFinalCam;
   };
 
   const focusOut = (duration = 0.95) => {
@@ -1515,27 +1349,143 @@ function initVenomElevator(): void {
     focusIn(focusCenter.clone(), r * (camera && camera.aspect < 0.85 ? 4.6 : 3.6));
   };
 
-  const focusArtworkThenNavigate = (mesh: Mesh, href: string) => {
+  // ── 3D glass card focus (Doc 2 §5 + Venom's Dec 3 notes) ──────────────
+  // Click/tap 1 focuses: the camera eases to the card, the card turns toward
+  // the camera, comes forward and clears. Click/tap 2 (or ENTER) travels
+  // through it into the section. Esc, the back button, a click on empty
+  // space or scrolling away returns.
+  const cardFocusUi = document.getElementById('v-card-focus');
+  const cardFocusCode = cardFocusUi?.querySelector<HTMLElement>('[data-card-focus-code]') ?? null;
+  const cardFocusTitle = cardFocusUi?.querySelector<HTMLElement>('[data-card-focus-title]') ?? null;
+  const cardFocusEnter = cardFocusUi?.querySelector<HTMLAnchorElement>('[data-card-focus-enter]') ?? null;
+  const cardFocusBack = cardFocusUi?.querySelector<HTMLButtonElement>('[data-card-focus-back]') ?? null;
+  let cardHistoryPushed = false;
+  const cardFocusPos = new Vector3();
+  const cardCamPos = new Vector3();
+
+  const setCardUi = (card: GlassCard | null) => {
+    if (stage) stage.dataset.cardFocus = card?.spec.id ?? '';
+    document.documentElement.classList.toggle('v-card-focused', !!card);
+    if (!cardFocusUi) return;
+    if (!card) {
+      cardFocusUi.hidden = true;
+      cardFocusUi.classList.remove('is-open');
+      return;
+    }
+    if (cardFocusCode) cardFocusCode.textContent = card.spec.code;
+    if (cardFocusTitle) cardFocusTitle.textContent = card.spec.title;
+    if (cardFocusEnter) {
+      cardFocusEnter.href = card.spec.href;
+      cardFocusEnter.textContent = `${card.spec.cta} →`;
+    }
+    cardFocusUi.hidden = false;
+    requestAnimationFrame(() => cardFocusUi.classList.add('is-open'));
+  };
+
+  const focusCard = (card: GlassCard, fromKeyboard = false) => {
+    if (!camera || !glassCards || focusNavigating) return;
+    const reduce = motionQuery.matches;
+    const { opts } = card.ring;
+    const mobileVp = window.innerWidth < 768;
+    const w = opts.width * (isMobile ? 0.82 : 1);
+    const h = opts.height * (isMobile ? 0.82 : 1);
+    const tanHalf = Math.tan(MathUtils.degToRad(camera.fov * 0.5));
+    // Fit the card: ~72% of the screen height on desktop, ~84% of the width on phones.
+    const distance = Math.max(h / (2 * tanHalf * 0.72), mobileVp ? w / (2 * tanHalf * camera.aspect * 0.84) : 0, 1.4);
+    glassCards.ringPosition(card, cardFocusPos);
+    // Bring the card forward toward the viewer, off the orbit.
+    cardCamPos.copy(camera.position).sub(cardFocusPos).setY(0).normalize();
+    cardFocusPos.addScaledVector(cardCamPos, 0.9);
+    const finalCam = focusIn(cardFocusPos.clone(), distance, undefined, reduce ? 0.01 : 1.15);
+    glassCards.focus(card, cardFocusPos, finalCam);
+    focusedRoot = card.mesh;
+    setCardUi(card);
+    if (!cardHistoryPushed && !fromKeyboard) {
+      try {
+        history.pushState({ ...(history.state ?? {}), venomCard: card.spec.id }, '');
+        cardHistoryPushed = true;
+      } catch { /* history unavailable (sandboxed iframe) */ }
+    }
+  };
+
+  const releaseFocus = (fromPopState = false) => {
+    if (glassCards?.focused) {
+      glassCards.clearFocus();
+      setCardUi(null);
+      if (cardHistoryPushed && !fromPopState) {
+        cardHistoryPushed = false;
+        history.back();
+      }
+      cardHistoryPushed = false;
+    }
+    focusOut();
+  };
+
+  const enterCard = (card: GlassCard) => {
+    const href = card.spec.href;
     if (motionQuery.matches || focusNavigating) {
       window.location.href = href;
       return;
     }
     focusNavigating = true;
-    mesh.getWorldPosition(focusCenter);
-    const h = Math.max(mesh.scale.x, mesh.scale.y);
-    focusedRoot = mesh;
-    focusIn(focusCenter.clone(), 1.15 + h * 0.9, () => {
+    if (cardHistoryPushed) {
+      // Replace the focus entry so Back from the section returns to the lab, not to focus.
+      try { history.replaceState({ ...(history.state ?? {}), venomCard: null }, ''); } catch { /* noop */ }
+      cardHistoryPushed = false;
+    }
+    if (glassCards?.focused !== card) focusCard(card);
+    card.mesh.getWorldPosition(cardFocusPos);
+    // Travel through the panel into the section.
+    focusIn(cardFocusPos.clone(), 0.35, () => {
       window.location.href = href;
-    }, 0.9);
+    }, 0.85);
   };
+
+  scope.on(window, 'popstate', () => {
+    if (glassCards?.focused) releaseFocus(true);
+  });
+  // Automated QA only: report where a card sits on screen so tests can click it.
+  if (navigator.webdriver) {
+    (window as unknown as { __venomCardScreen?: (id: string) => { x: number; y: number; visible: boolean } | null }).__venomCardScreen = (id: string) => {
+      const card = glassCards?.cardById(id);
+      if (!card || !camera) return null;
+      const v = card.mesh.getWorldPosition(new Vector3()).project(camera);
+      return { x: (v.x + 1) * 0.5 * window.innerWidth, y: (1 - v.y) * 0.5 * window.innerHeight, visible: card.ring.group.visible && v.z < 1 };
+    };
+  }
+  if (cardFocusBack) scope.on(cardFocusBack, 'click', () => releaseFocus());
+  if (cardFocusEnter) {
+    scope.on(cardFocusEnter, 'click', (e) => {
+      const card = glassCards?.focused;
+      if (!card || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      enterCard(card);
+    });
+  }
+  // Keyboard: the accessible card links drive the same 3D focus.
+  for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-card-id]'))) {
+    scope.on(link, 'focus', () => {
+      const card = glassCards?.cardById(link.dataset.cardId ?? '');
+      if (card && document.documentElement.classList.contains('v-world-3d')) focusCard(card, true);
+    });
+    scope.on(link, 'blur', (e) => {
+      const next = (e as FocusEvent).relatedTarget as HTMLElement | null;
+      if (!next?.closest('[data-card-id], #v-card-focus') && glassCards?.focused) releaseFocus();
+    });
+  }
 
   scope.on(window, 'pageshow', () => {
     // Returning via back/forward cache: ease back out to the scroll-driven camera.
     focusNavigating = false;
+    if (glassCards?.focused) {
+      glassCards.clearFocus();
+      setCardUi(null);
+      cardHistoryPushed = false;
+    }
     if (focusCam.mix > 0.001) focusOut(0.7);
   });
   scope.on(window, 'keydown', (e) => {
-    if (e.key === 'Escape' && focusedRoot && !focusNavigating) focusOut();
+    if (e.key === 'Escape' && focusedRoot && !focusNavigating) releaseFocus();
   });
   scope.cleanup(() => {
     focusTween?.kill();
@@ -1781,13 +1731,11 @@ function initVenomElevator(): void {
       dnaNavRig?.clearModuleHover();
     }
 
-    if (camera && artworkMeshes.length) {
+    if (camera && glassCards?.meshes.length) {
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(artworkMeshes, false);
+      const hits = overInteractiveDom ? [] : raycaster.intersectObjects(glassCards.meshes, false);
       hoveredMesh = hits.length > 0 ? (hits[0].object as Mesh) : null;
-      for (const b of artworkPlanes) {
-        b.hoverTarget = b.mesh === hoveredMesh ? 1 : 0;
-      }
+      glassCards.setHover(glassCards.cardForMesh(hoveredMesh));
     }
 
     const hoverSculpture = !hoveredMesh && hitModIdx < 0 && !overInteractiveDom ? pickSculpture(pointerNdc) : null;
@@ -1823,7 +1771,7 @@ function initVenomElevator(): void {
   scope.on(window, 'pointerleave', () => {
     targetInteract = 0.28;
     hoveredMesh = null;
-    for (const b of artworkPlanes) b.hoverTarget = 0;
+    glassCards?.setHover(null);
     dnaNavRig?.clearModuleHover();
     if (dnaDragActive) {
       dnaDragActive = false;
@@ -1856,22 +1804,24 @@ function initVenomElevator(): void {
       }
     }
     if (focusNavigating) return;
-    if (artworkMeshes.length) {
+    if (glassCards?.meshes.length) {
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(artworkMeshes, false);
-      const hitMesh = hits[0]?.object as Mesh | undefined;
-      const href = hitMesh?.userData?.href as string | undefined;
-      if (hitMesh && href) {
-        focusArtworkThenNavigate(hitMesh, href);
+      const hits = raycaster.intersectObjects(glassCards.meshes, false);
+      const card = glassCards.cardForMesh(hits[0]?.object as Mesh | undefined);
+      if (card) {
+        // First click/tap focuses; a second one on the focused card enters it.
+        if (glassCards.focused === card) enterCard(card);
+        else focusCard(card);
         return;
       }
     }
     const picked = pickSculpture(pointerNdc);
     if (picked && picked !== focusedRoot && !motionQuery.matches) {
+      if (glassCards?.focused) releaseFocus();
       focusSculpture(picked);
     } else if (focusedRoot) {
       // Second click (on the object or empty space) eases back out.
-      focusOut();
+      releaseFocus();
     }
   });
 
@@ -2086,7 +2036,7 @@ function initVenomElevator(): void {
 
       const camPosX = kf.camX * xScale + (smoothPtrX - 0.5) * 1.1 * smoothInteract;
       const camPosY = kf.camY + l00PortraitOffset - (smoothPtrY - 0.5) * 0.65 * smoothInteract;
-      const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph);
+      const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph, focusCam.mix);
       const flyMix = dnaCamFly.mix;
       let px = camPosX;
       let py = camPosY;
@@ -2103,7 +2053,7 @@ function initVenomElevator(): void {
         lz = MathUtils.lerp(lz, dnaCamFly.lookZ, flyMix);
       }
       // Selected-object focus: ease-in/ease-out dolly layered over the scroll camera.
-      if (focusedRoot && !focusNavigating && Math.abs(window.scrollY - focusScrollY) > 60) focusOut();
+      if (focusedRoot && !focusNavigating && Math.abs(window.scrollY - focusScrollY) > 60) releaseFocus();
       const focusMix = focusCam.mix;
       if (focusMix > 0.001) {
         // Keep a little pointer parallax alive while focused so the shot still breathes.
@@ -2194,25 +2144,7 @@ function initVenomElevator(): void {
         }
       }
 
-      // Animate all 3D glass artwork showcase planes
-      for (const b of artworkPlanes) {
-        b.hoverCurrent += (b.hoverTarget - b.hoverCurrent) * Math.min(1, dt * 8);
-        b.mat.uniforms.uTime.value = elapsed;
-        b.mat.uniforms.uVelocity.value = smoothVelocity;
-        b.mat.uniforms.uHover.value = b.hoverCurrent;
-
-        if (b.isOrbital) {
-          const orbitAng = b.orbitAngle + elapsed * 0.12 + (smoothMorph - 4.0) * 0.55;
-          const rX = layoutMobile ? 1.95 : 2.7;
-          const rZ = layoutMobile ? 1.7 : 2.1;
-          b.mesh.position.x = organismCenterX + Math.cos(orbitAng) * rX;
-          b.mesh.position.z = (layoutMobile ? -3.4 : -2.4) + Math.sin(orbitAng) * rZ;
-          b.mesh.rotation.y = -orbitAng * 0.25 + (smoothPtrX - 0.5) * 0.15;
-        } else {
-          b.mesh.position.y = b.baseY + Math.sin(elapsed * 0.9 + b.baseX) * 0.08;
-          b.mesh.rotation.y = b.baseRotY + (smoothPtrX - 0.5) * 0.12 * smoothInteract;
-        }
-      }
+      glassCards?.update(dt, elapsed, smoothMorph, camera, ptrX);
 
       // Update pointer light-trail spark pool
       if (sparkGeo) {

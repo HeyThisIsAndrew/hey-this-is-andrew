@@ -108,6 +108,61 @@ const worldDataPayload = {
     height: spec.img.height,
     temp: Boolean(spec.temp),
   })),
+  // Doc 2 §5: every homepage card is a 3D glass object in the scene.
+  cards: {
+    experiments: featuredExperiments.map((exp) => ({
+      id: exp.id,
+      kind: 'experiment',
+      code: exp.experimentalId,
+      title: exp.title,
+      href: exp.href,
+      cta: `Inspect ${exp.experimentalId}`,
+      status: exp.status,
+      src: exp.img.src,
+      temp: Boolean(exp.temp),
+    })),
+    notes: observationPlates.slice(0, 3).map((obs) => ({
+      id: obs.id,
+      kind: 'note',
+      code: obs.code,
+      title: obs.title,
+      href: obs.href,
+      cta: `Open ${obs.code}`,
+      status: 'UNRESOLVED',
+      body: obs.note,
+      signature: obs.signature,
+      src: obs.img.src,
+      temp: Boolean(obs.temp),
+    })),
+    theories: theories.map((t) => ({
+      id: t.id,
+      kind: 'theory',
+      code: t.code,
+      title: t.title,
+      href: url(`/venom-theory/${t.id}/`),
+      cta: `Open ${t.code}`,
+      status: 'UNRESOLVED',
+      body: "Section pending — awaiting Venom's text.",
+      fields: [
+        ['theory_id', t.code],
+        ['status', t.status],
+        ['associated_experiments', String(t.associatedExperimentIds.length)],
+        ['related_lab_notes', String(t.relatedNoteIds.length)],
+      ],
+      temp: Boolean(t.temp),
+    })),
+    specimens: specimenPlates.slice(0, 6).map((spec) => ({
+      id: spec.id,
+      kind: 'specimen',
+      code: spec.code,
+      title: spec.title,
+      href: spec.href,
+      cta: `View ${spec.code}`,
+      body: spec.acquisitionNote,
+      src: spec.img.src,
+      temp: Boolean(spec.temp),
+    })),
+  },
   dnaNav: [
     {
       id: 'experiments',
@@ -183,6 +238,17 @@ const worldDataPayload = {
   <LabDoorIntro enabled={config.intro_door} targetId="floor-01" />
   <VenomElevatorStage />
   <ElevatorHud floors={ELEVATOR_FLOORS} />
+  {/* 3D glass card focus controls: ENTER travels into the section, BACK (or Esc) returns. */}
+  <div id="v-card-focus" class="v-card-focus" hidden role="group" aria-label="Focused specimen">
+    <div class="v-card-focus-meta">
+      <span class="v-card-focus-code" data-card-focus-code></span>
+      <span class="v-card-focus-title" data-card-focus-title></span>
+    </div>
+    <div class="v-card-focus-actions">
+      <button type="button" class="v-card-focus-back" data-card-focus-back>Back <kbd>Esc</kbd></button>
+      <a class="v-card-focus-enter" data-card-focus-enter href="#">Enter →</a>
+    </div>
+  </div>
   <script
     type="application/json"
     id="venom-world-data"
@@ -336,7 +402,7 @@ const worldDataPayload = {
           <pre class="v-dna-decrypt-log" data-dna-decrypt-log></pre>
         </div>
 
-        <div class="v-exp-stage">
+        <div class="v-exp-stage v-card-dom">
           {featuredExperiments.map((exp, idx) => (
             <article
               class:list={['v-exp-plate', `v-exp-plate--${idx}`]}
@@ -344,7 +410,7 @@ const worldDataPayload = {
               data-parallax-mid={exp.parallaxAttr === 'mid' ? '' : undefined}
               data-parallax-fast={exp.parallaxAttr === 'fast' ? '' : undefined}
             >
-              <a href={exp.href} class="v-plate-link" data-venom-card>
+              <a href={exp.href} class="v-plate-link" data-venom-card data-card-id={exp.id}>
                 <div class="v-plate-frame v-plate-frame--portrait">
                   <img
                     src={exp.img.src}
@@ -382,6 +448,8 @@ const worldDataPayload = {
           ))}
         </div>
 
+        <div class="v-card-orbit-space" aria-hidden="true"></div>
+
         <div class="v-chamber-foot" data-parallax-slow>
           <a href={url('/experiments/')} class="v-chamber-portal v-chamber-portal--emerald">
             View all {experiments.length} experiments →
@@ -407,7 +475,7 @@ const worldDataPayload = {
           <p class="v-chamber-sub">{COPY.observations.subtitle}</p>
         </header>
 
-        <div class="v-obs-collage">
+        <div class="v-obs-collage v-card-dom">
           {observationPlates.map((obs, idx) => (
             <article
               class:list={['v-obs-item', `v-obs-item--${idx}`]}
@@ -415,7 +483,7 @@ const worldDataPayload = {
               data-parallax-mid={obs.parallaxAttr === 'mid' ? '' : undefined}
               data-parallax-fast={obs.parallaxAttr === 'fast' ? '' : undefined}
             >
-              <a href={obs.href} class="v-obs-plate" data-venom-card>
+              <a href={obs.href} class="v-obs-plate" data-venom-card data-card-id={obs.id}>
                 {/* Layer 4 Foreground Physical Archival Paper Manuscript Card (Surfaced Above the Fold on L-02) */}
                 <div class="v-archival-card v-obs-paper" data-parallax-paper>
                   <div class="v-archival-card-head">
@@ -448,6 +516,8 @@ const worldDataPayload = {
           ))}
         </div>
 
+        <div class="v-card-orbit-space" aria-hidden="true"></div>
+
         <div class="v-chamber-foot" data-parallax-slow>
           <a href={url('/lab-notes/')} class="v-chamber-portal">
             Open Lab Notes archive →
@@ -474,7 +544,7 @@ const worldDataPayload = {
         </header>
 
         {primaryTheory && (
-          <div class="v-theory-anomaly" data-parallax-mid>
+          <div class="v-theory-anomaly v-card-dom" data-parallax-mid>
             <div class="v-theory-anomaly-head">
               <span class="v-theory-code">{primaryTheory.code}</span>
               <span class="v-oxblood-badge">STATUS: UNRESOLVED</span>
@@ -504,16 +574,19 @@ const worldDataPayload = {
               ]}
             />
 
-            <div class="v-chamber-foot">
-              <a href={url(`/venom-theory/${primaryTheory.id}/`)} class="v-chamber-portal v-chamber-portal--oxblood">
-                Open {primaryTheory.code} →
-              </a>
-              <a href={url('/venom-theory/')} class="v-chamber-portal">
-                All Venom Theories →
-              </a>
-            </div>
+            <a href={url(`/venom-theory/${primaryTheory.id}/`)} class="v-chamber-portal v-chamber-portal--oxblood v-theory-open" data-card-id={primaryTheory.id}>
+              Open {primaryTheory.code} →
+            </a>
           </div>
         )}
+
+        <div class="v-card-orbit-space" aria-hidden="true"></div>
+
+        <div class="v-chamber-foot" data-parallax-slow>
+          <a href={url('/venom-theory/')} class="v-chamber-portal">
+            All Venom Theories →
+          </a>
+        </div>
       </div>
     </section>
 
@@ -536,11 +609,11 @@ const worldDataPayload = {
         </header>
       </div>
 
-      <div class="v-specimens-viewport" data-specimens-viewport>
+      <div class="v-specimens-viewport v-card-dom" data-specimens-viewport>
         <div class="v-specimens-track" data-specimens-track>
           {specimenPlates.map((spec) => (
             <article class="v-spec-drift-item" data-spec-drift>
-              <a href={spec.href} class="v-spec-plate" data-venom-card>
+              <a href={spec.href} class="v-spec-plate" data-venom-card data-card-id={spec.id}>
                 <div class="v-plate-frame v-plate-frame--portrait">
                   <img
                     src={spec.img.src}
@@ -566,6 +639,8 @@ const worldDataPayload = {
           ))}
         </div>
       </div>
+
+      <div class="v-card-orbit-space" aria-hidden="true"></div>
 
       <div class="v-container v-chamber-inner">
         <div class="v-chamber-foot" data-parallax-slow>
@@ -2190,5 +2265,125 @@ const worldDataPayload = {
     .v-entry-stage-spacer { min-height: 4rem; }
     .v-entry-motto { margin: 0; }
     .v-entry-lockup { gap: .15rem; }
+  }
+
+  /* ── Doc 2 §5: cards live in the 3D scene. While the world is running the
+     flat tiles collapse into accessible proxies (keyboard focus drives the
+     3D focus) and the chamber leaves room for the orbiting glass. ─────── */
+  .v-card-orbit-space { display: none; }
+  :global(html.v-world-3d) .v-card-dom {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+  }
+  :global(html.v-world-3d) .v-card-orbit-space {
+    display: block;
+    height: clamp(16rem, 52svh, 34rem);
+    pointer-events: none;
+  }
+  @media (max-width: 767px) {
+    :global(html.v-world-3d) .v-card-orbit-space { height: clamp(20rem, 62svh, 32rem); }
+  }
+
+  /* While a glass card is focused it owns the frame: the chamber copy recedes. */
+  :global(.v-chamber-inner) { transition: opacity 420ms ease; }
+  :global(html.v-card-focused .v-chamber-inner) { opacity: 0.32; }
+  @media (max-width: 767px) {
+    :global(html.v-card-focused .v-chamber-inner) { opacity: 0.06; }
+  }
+  .v-card-focus {
+    position: fixed;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 4.6rem);
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.55rem 0.6rem 0.55rem 1.1rem;
+    max-width: min(34rem, calc(100vw - 1.5rem));
+    border-radius: 999px;
+    border: 1px solid rgba(69, 214, 160, 0.42);
+    background: rgba(7, 28, 21, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--venom-ivory, #E5E1D6);
+    font-family: var(--venom-font-mono);
+    transform: translate(-50%, 0.8rem);
+    opacity: 0;
+    transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .v-card-focus:global(.is-open) {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .v-card-focus-meta {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .v-card-focus-code {
+    font-size: 0.62rem;
+    letter-spacing: 0.16em;
+    color: var(--venom-biolum, #45D6A0);
+  }
+  .v-card-focus-title {
+    font-family: var(--venom-font-serif);
+    font-size: 1.02rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .v-card-focus-actions {
+    display: flex;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+  .v-card-focus-back,
+  .v-card-focus-enter {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    font-family: var(--venom-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .v-card-focus-back {
+    background: transparent;
+    color: var(--venom-archival-paper, #CDC8B8);
+    border: 1px solid rgba(205, 200, 184, 0.32);
+  }
+  .v-card-focus-back kbd {
+    font: inherit;
+    font-size: 0.56rem;
+    opacity: 0.7;
+  }
+  .v-card-focus-enter {
+    background: var(--venom-imperial-emerald, #075C42);
+    color: var(--venom-ivory, #E5E1D6);
+    border: 1px solid var(--venom-biolum, #45D6A0);
+  }
+  .v-card-focus-enter:hover,
+  .v-card-focus-enter:focus-visible { background: var(--venom-emerald, #008F65); }
+  @media (max-width: 520px) {
+    .v-card-focus { left: 0.75rem; right: 0.75rem; transform: translateY(0.8rem); max-width: none; flex-wrap: wrap; border-radius: 1.2rem; }
+    .v-card-focus:global(.is-open) { transform: none; }
+    .v-card-focus-actions { width: 100%; }
+    .v-card-focus-actions > * { flex: 1; justify-content: center; }
+    .v-card-focus-back kbd { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .v-card-focus { transition: none; }
   }
 </style>
