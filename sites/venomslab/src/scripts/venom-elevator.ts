@@ -978,9 +978,9 @@ function initVenomElevator(): void {
             visibleFrom: -18, visibleTo: -50,
           });
           glassCards.addRing(c.notes, {
-            axis: { x: 0, mobileX: 0, z: -1.65 },
-            radius: 3.0, mobileRadius: 1.9,
-            yTop: -45.0, yStep: 2.9, angle0: -0.45, angleStep: 2.2,
+            axis: { x: -1.45, mobileX: 0, z: -1.55 },
+            radius: 3.45, mobileRadius: 1.55,
+            yTop: -44.4, yStep: 2.8, angle0: -0.35, angleStep: 2.2,
             width: 1.66, height: 2.26, morphAnchor: 2.0,
             visibleFrom: -32, visibleTo: -63,
           });
@@ -993,9 +993,9 @@ function initVenomElevator(): void {
           });
           glassCards.addRing(c.specimens, {
             axis: { x: HERO.organism.x, mobileX: 0, z: -2.0 },
-            radius: 3.05, mobileRadius: 2.0,
-            yTop: -81.6, yStep: 1.25, angle0: 0.0, angleStep: (Math.PI * 2) / Math.max(1, c.specimens.length),
-            width: 1.46, height: 1.9, morphAnchor: 4.0,
+            radius: 4.35, mobileRadius: 2.35,
+            yTop: -83.2, yStep: 1.35, angle0: 0.0, angleStep: (Math.PI * 2) / Math.max(1, c.specimens.length),
+            width: 1.32, height: 1.72, morphAnchor: 4.0,
             visibleFrom: -70, visibleTo: -99,
           });
         }
