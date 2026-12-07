@@ -11,6 +11,7 @@
 // The husky is a TEMP procedural stand-in until a real model is supplied.
 // ─────────────────────────────────────────────────────────────────────────────
 import { C, CreatureBuilder, creatureMaterial, type V3 } from './creature-kit.ts';
+import { createLazyCreature } from './creature-loader.ts';
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -433,13 +434,32 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
   root.add(husky);
   disposables.push(hGeo, hMat);
 
+  const lazyHusky = createLazyCreature({
+    url: '/models/husky.glb',
+    name: 'husky-vinci-glb',
+    targetSize: 1.65,
+    alignYaw: Math.PI / 2,
+    preferredClips: ['Idle_2', 'Idle'],
+    styleMaterial: (mat) => {
+      mat.roughness = 0.28;
+      mat.metalness = 0.18;
+      mat.emissive.setHex(0x004438);
+      mat.emissiveIntensity = 0.45;
+    },
+    disposables,
+  });
+  lazyHusky.state.group.position.copy(HUSKY_WORLD).add(new Vector3(0, 0.35, 0));
+  lazyHusky.state.group.rotation.y = Math.PI / 2 - 0.85;
+  root.add(lazyHusky.state.group);
+
   const light = mMat.uniforms.uLightDir.value as Vector3;
   const auroraA = new Vector3(0, 1.0, 0.8118);
   const auroraB = new Vector3(0.5922, 0.2784, 1.0);
 
   return {
     root,
-    update(_dt, time, morph, camY, pixels) {
+    update(_dt, time, morph, camY, _pixels) {
+      if (morph >= 2.4) lazyHusky.ensureLoaded();
       root.visible = morph > 2.55 && morph < 4.3 && camY < -44 && camY > -98;
       if (!root.visible) return;
       const rimPulse = 0.4 + 0.3 * Math.sin(time * 0.6);
@@ -466,7 +486,24 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
       snow.visible = sMat.uniforms.uFade.value > 0.001;
       hMat.uniforms.uTime.value = time;
       hMat.uniforms.uFade.value = huskyOn;
-      husky.visible = huskyOn > 0.001;
+      if (lazyHusky.state.ready) {
+        husky.visible = false;
+        lazyHusky.state.group.visible = huskyOn > 0.001;
+        lazyHusky.state.group.position.y = HUSKY_WORLD.y + 0.35 + Math.sin(time * 1.4) * 0.018;
+        if (lazyHusky.state.mixer) lazyHusky.state.mixer.setTime(time);
+        const emMix = 0.5 + 0.5 * Math.sin(time * 0.2);
+        for (const m of lazyHusky.state.materials) {
+          m.opacity = huskyOn;
+          m.emissive.setRGB(
+            auroraA.x * (1 - emMix) + auroraB.x * emMix,
+            auroraA.y * (1 - emMix) + auroraB.y * emMix,
+            auroraA.z * (1 - emMix) + auroraB.z * emMix,
+          );
+          m.emissiveIntensity = 0.18 + 0.14 * Math.sin(time * 0.6);
+        }
+      } else {
+        husky.visible = huskyOn > 0.001;
+      }
     },
   };
 }

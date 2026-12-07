@@ -23,6 +23,7 @@ import {
   Vector3,
 } from 'three';
 import { C, CREATURE_FRAG, CreatureBuilder, creatureMaterial, type V3 } from './creature-kit.ts';
+import { createLazyCreature, extractMeshGeometry } from './creature-loader.ts';
 
 type Disposables = { dispose: () => void }[];
 
@@ -170,14 +171,46 @@ function coralGeo(d: boolean) {
 }
 
 // ── Fish school (instanced) and the points of light it becomes ───────────────
+// Combines whale-avoiding organic flocking with smooth mathematical formations
+// (spiral, torus, helix, Fibonacci ring) before dissolving into starlight.
 const SCHOOL_GLSL = /* glsl */ `
   uniform vec3 uCentre;
-  uniform float uTime, uLightify;
+  uniform float uTime, uLightify, uFormMix;
   vec3 schoolPos(vec4 orb, out vec3 fwd) {
+    float idx = orb.z * 3.183;
     float a = orb.z + uTime * orb.w;
-    vec3 c = uCentre + vec3(cos(a) * orb.x, orb.y + sin(uTime * 0.8 + orb.z * 3.0) * 0.25, sin(a) * orb.x * 0.75);
-    fwd = normalize(vec3(-sin(a), 0.0, cos(a) * 0.75) * sign(orb.w));
-    return c;
+    // Orbiting boid motion with flow turbulence around the whale.
+    vec3 boid = uCentre + vec3(
+      cos(a) * orb.x + sin(uTime * 0.7 + idx) * 0.32,
+      orb.y + sin(uTime * 0.8 + orb.z * 3.0) * 0.25,
+      sin(a) * orb.x * 0.78
+    );
+    vec3 boidFwd = normalize(vec3(-sin(a), cos(uTime * 0.8 + orb.z * 3.0) * 0.08, cos(a) * 0.78) * sign(orb.w));
+
+    // Periodic mathematical formation: cycles smoothly between spiral, torus, helix, Fibonacci ring.
+    float mode = mod(floor(uTime * 0.14), 3.0);
+    float u = fract(orb.z * 0.15915 + orb.x * 0.27);
+    float ph = u * 6.28318 * 3.0 + uTime * 0.38 * sign(orb.w);
+    vec3 mathOff;
+    if (mode < 0.5) {
+      // Logarithmic spiral
+      float sr = 1.1 + u * 2.8;
+      mathOff = vec3(cos(ph) * sr, (u - 0.5) * 1.4, sin(ph) * sr);
+    } else if (mode < 1.5) {
+      // Torus knot flow
+      float tr = 2.2 + 0.75 * cos(ph * 2.0);
+      mathOff = vec3(cos(ph * 0.333) * tr, 0.75 * sin(ph * 2.0), sin(ph * 0.333) * tr);
+    } else {
+      // Double-helix / Fibonacci ring
+      float fibR = 0.85 + sqrt(u) * 2.55;
+      float fibA = orb.z * 13.7508 + uTime * 0.35;
+      mathOff = vec3(cos(fibA) * fibR, sin(u * 6.28318 + uTime * 0.6) * 0.85, sin(fibA) * fibR);
+    }
+    vec3 mathPos = uCentre + mathOff;
+    vec3 mathFwd = normalize(vec3(-mathOff.z, 0.08 * cos(ph), mathOff.x + 0.001));
+
+    fwd = normalize(mix(boidFwd, mathFwd, uFormMix));
+    return mix(boid, mathPos, uFormMix);
   }
 `;
 const FISH_VERT = /* glsl */ `
@@ -287,6 +320,42 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
   whale.frustumCulled = false;
   root.add(whale);
 
+  // Lazy-loaded meshopt GLBs (IMG_0712 crystal shark & IMG_0714 starry whale)
+  const lazyShark = createLazyCreature({
+    url: '/models/shark.glb',
+    name: 'shark-crystal-glb',
+    targetSize: 2.65,
+    alignYaw: Math.PI / 2,
+    preferredClips: ['Swim'],
+    styleMaterial: (mat) => {
+      mat.color.setHex(0xc8f6ff);
+      mat.roughness = 0.08;
+      mat.metalness = 0.45;
+      mat.emissive.setHex(0x0088aa);
+      mat.emissiveIntensity = 0.42;
+      mat.opacity = 0.88;
+    },
+    disposables,
+  });
+  root.add(lazyShark.state.group);
+
+  const lazyWhale = createLazyCreature({
+    url: '/models/whale.glb',
+    name: 'whale-starry-glb',
+    targetSize: 7.4,
+    alignYaw: Math.PI / 2,
+    preferredClips: ['Swim'],
+    styleMaterial: (mat) => {
+      mat.color.setHex(0x1b3a78);
+      mat.roughness = 0.24;
+      mat.metalness = 0.35;
+      mat.emissive.setHex(0x00a896);
+      mat.emissiveIntensity = 0.32;
+    },
+    disposables,
+  });
+  root.add(lazyWhale.state.group);
+
   // Fish school around the whale.
   const FN = isMobile ? 110 : 280;
   const fBase = fishGeo();
@@ -312,6 +381,7 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
     uniforms: {
       uTime: { value: 0 },
       uLightify: { value: 0 },
+      uFormMix: { value: 0 },
       uCentre: { value: schoolCentre },
       uFade: { value: 1 },
       uWire: { value: 0.3 },
@@ -339,6 +409,7 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
     uniforms: {
       uTime: { value: 0 },
       uLightify: { value: 0 },
+      uFormMix: { value: 0 },
       uCentre: { value: schoolCentre },
       uPixels: { value: 800 },
       uFade: { value: 1 },
@@ -369,10 +440,26 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
 
   const mats = [sMat, aMat, wMat, cMat];
   const tmp = new Vector3();
+  let fishGlbRequested = false;
 
   return {
     root,
-    update(_dt, time, morph, camY, pixels) {
+    update(dt, time, morph, camY, pixels) {
+      if (morph >= 2.95) {
+        lazyShark.ensureLoaded();
+        lazyWhale.ensureLoaded();
+        if (!fishGlbRequested) {
+          fishGlbRequested = true;
+          void extractMeshGeometry('/models/fish.glb', 0.16, Math.PI / 2).then((geo) => {
+            if (!geo) return;
+            for (const name of ['position', 'aBary', 'aMark']) {
+              fGeo.setAttribute(name, geo.getAttribute(name));
+            }
+            disposables.push(geo);
+          });
+        }
+      }
+
       root.visible = morph > 3.45 && morph < 4.95 && camY < -78.5 && camY > -104;
       if (!root.visible) return;
       const fade = MathUtils.smoothstep(morph, 3.45, 3.62) * (1 - MathUtils.smoothstep(morph, 4.55, 4.85));
@@ -381,26 +468,52 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
         m.uniforms.uFade.value = fade;
       }
       // The pair circles a common centre, offset by half a turn, rising and
-      // falling in opposition: two strands of one helix.
+      // falling in opposition: two strands of one helix; axolotl turns curiously toward shark.
       const w = 0.32;
       for (const [obj, ph, r, bob] of [[shark, 0, 1.75, 0.45], [axolotl, Math.PI, 1.15, -0.45]] as const) {
         const a = time * w + ph;
         obj.position.set(PAIR_CENTRE.x + Math.cos(a) * r, PAIR_CENTRE.y + Math.sin(time * 0.5 + ph) * bob, PAIR_CENTRE.z + Math.sin(a) * r);
-        obj.rotation.set(0, -a - Math.PI / 2, Math.cos(time * 0.5 + ph) * bob * 0.25);
+        const curiosity = obj === axolotl ? Math.sin(time * 0.9) * 0.28 : 0;
+        obj.rotation.set(0, -a - Math.PI / 2 + curiosity, Math.cos(time * 0.5 + ph) * bob * 0.25);
       }
+      if (lazyShark.state.ready) {
+        shark.visible = false;
+        lazyShark.state.group.visible = fade > 0.001;
+        lazyShark.state.group.position.copy(shark.position);
+        lazyShark.state.group.rotation.copy(shark.rotation);
+        if (lazyShark.state.mixer) lazyShark.state.mixer.setTime(time);
+        for (const m of lazyShark.state.materials) m.opacity = fade * 0.9;
+      } else {
+        shark.visible = fade > 0.001;
+      }
+
       // Whale: a long slow arc behind the pair.
       const wa = time * 0.045 + 1.2;
       whale.position.set(WHALE_ORBIT.x + Math.cos(wa) * WHALE_ORBIT.r, WHALE_ORBIT.y + Math.sin(time * 0.2) * 0.4, WHALE_ORBIT.z + Math.sin(wa) * WHALE_ORBIT.r * 0.45);
-      whale.rotation.set(0, Math.atan2(-Math.cos(wa) * 0.45, -Math.sin(wa)) , Math.sin(time * 0.2) * 0.05);
+      whale.rotation.set(0, Math.atan2(-Math.cos(wa) * 0.45, -Math.sin(wa)), Math.sin(time * 0.2) * 0.05);
+      if (lazyWhale.state.ready) {
+        whale.visible = false;
+        lazyWhale.state.group.visible = fade > 0.001;
+        lazyWhale.state.group.position.copy(whale.position);
+        lazyWhale.state.group.rotation.copy(whale.rotation);
+        if (lazyWhale.state.mixer) lazyWhale.state.mixer.setTime(time * 0.55);
+        for (const m of lazyWhale.state.materials) m.opacity = fade;
+      } else {
+        whale.visible = fade > 0.001;
+      }
+
       tmp.set(2.2, 0.3, 0).applyEuler(whale.rotation);
       schoolCentre.copy(whale.position).add(tmp);
       const lightify = MathUtils.smoothstep(morph, 4.2, 4.6);
+      const formMix = 0.5 + 0.5 * Math.sin(time * 0.28 + morph * 2.1);
       fMat.uniforms.uTime.value = time;
       fMat.uniforms.uLightify.value = lightify;
+      fMat.uniforms.uFormMix.value = formMix;
       fMat.uniforms.uFade.value = fade * (1 - lightify);
       school.visible = lightify < 0.99;
       lMat.uniforms.uTime.value = time;
       lMat.uniforms.uLightify.value = lightify;
+      lMat.uniforms.uFormMix.value = formMix;
       lMat.uniforms.uPixels.value = pixels;
       lMat.uniforms.uFade.value = MathUtils.smoothstep(morph, 3.45, 3.62) * (1 - MathUtils.smoothstep(morph, 4.85, 4.95));
       lights.visible = lightify > 0.001;
