@@ -16,11 +16,13 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
   Raycaster,
   ShaderMaterial,
+  SphereGeometry,
   SRGBColorSpace,
   Texture,
   TextureLoader,
@@ -89,19 +91,27 @@ void main() {
   float front = uReveal * 1.3;
   float shown = 1.0 - smoothstep(front - 0.18, front, vUv.x);
   if (shown < 0.01) discard;
-  vec3 emerald = uHueA * 0.42;
-  vec3 biolum = uHueA;
-  vec3 electric = uHueB;
+  vec3 N = normalize(vNormalDir);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(vViewVec);
+  float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+  float fres = pow(1.0 - ndv, 2.0);
+  vec3 R = reflect(-V, N);
+  vec3 L = normalize(vec3(0.45, 0.72, 0.52));
+  float spec = pow(max(dot(R, L), 0.0), 34.0);
+  float strip = exp(-pow((dot(R, L) - 0.42) / 0.14, 2.0));
 
-  float ambientWave = exp(-pow(fract(vUv.x * 2.4 - uTime * 0.32) - 0.5, 2.0) * 52.0);
+  float ambientWave = exp(-pow(fract(vUv.x * 2.4 - uTime * 0.32) - 0.5, 2.0) * 42.0);
   float targeted = exp(-pow(vUv.x - uPulseUv, 2.0) * 140.0) * uPulseAmp;
-  float fres = pow(1.0 - clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0), 2.1);
 
-  vec3 col = mix(emerald, biolum, 0.45 + 0.55 * ambientWave);
-  col += electric * (targeted * 1.45 + fres * 0.42);
-  // A hot seam right at the writing front.
+  // Solid translucent crystal tube: dark refractive interior, vivid neon core filament, glossy Fresnel rim.
+  vec3 interior = mix(vec3(0.025, 0.055, 0.06), uHueA * 0.22, ndv * 0.65);
+  vec3 coreGlow = mix(uHueA, uHueB, 0.4 + 0.6 * ambientWave) * (0.36 + 0.65 * ambientWave);
+  vec3 col = interior + coreGlow * (0.32 + 0.52 * (1.0 - fres)) + uHueB * (targeted * 1.45 + fres * 0.92);
+  col += vec3(0.898, 0.882, 0.839) * (spec * 0.65 + strip * 0.32);
   col += vec3(0.898, 0.882, 0.839) * exp(-pow((vUv.x - front + 0.09) * 18.0, 2.0)) * (1.0 - step(1.0, uReveal)) * 0.9;
-  gl_FragColor = vec4(col, 0.95 * shown);
+  float alpha = clamp((0.68 + 0.30 * fres) * shown, 0.0, 1.0);
+  gl_FragColor = vec4(col, alpha);
 }
 `;
 
@@ -455,13 +465,15 @@ export function createDnaNavigationRig(
     }
   }
 
-  const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), strandSteps, 0.032, 8, false);
-  const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), strandSteps, 0.032, 8, false);
-  // Two-tone backbone: Cyan and Ultraviolet strands, Orchid/Cyan pulses.
+  const strandGeoA = new TubeGeometry(new CatmullRomCurve3(strandAPts), strandSteps, 0.062, 16, false);
+  const strandGeoB = new TubeGeometry(new CatmullRomCurve3(strandBPts), strandSteps, 0.062, 16, false);
+  // Two-tone solid translucent glass backbones: Cyan and Ultraviolet strands, Orchid/Cyan pulses.
   const strandMat = new ShaderMaterial({
     vertexShader: NEURAL_STRAND_VERT,
     fragmentShader: NEURAL_STRAND_FRAG,
     transparent: true,
+    depthWrite: true,
+    blending: NormalBlending,
     uniforms: {
       uTime: { value: 0 },
       uPulseUv: { value: 0.5 },
@@ -491,12 +503,14 @@ export function createDnaNavigationRig(
   disposables.push(coreGeo, coreMat);
 
   // Base pairs: each rung is two bases in palette colours (A–T Cyan/Orchid,
-  // G–C Coral/Ultraviolet), like a real double helix.
-  const rungGeo = new CylinderGeometry(0.017, 0.017, 0.5, 6, 1);
+  // G–C Coral/Ultraviolet) plus luminous molecular joint nodes.
+  const rungGeo = new CylinderGeometry(0.022, 0.022, 0.5, 8, 1);
   rungGeo.translate(0, 0.25, 0);
-  const rungMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
+  const rungMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
   const rungInst = new InstancedMesh(rungGeo, rungMat, rungMatrices.length * 2);
-  const BASES = [[0x00f5ff, 0xf34dff], [0xf34dff, 0x9747ff], [0xf34dff, 0x00f5ff], [0x9747ff, 0xf34dff]].map(([x, y]) => [new Color(x), new Color(y)]);
+  const nodeGeo = new SphereGeometry(0.044, 10, 8);
+  const nodeInst = new InstancedMesh(nodeGeo, rungMat, rungMatrices.length);
+  const BASES = [[0x00f5ff, 0xf34dff], [0xf34dff, 0x9747ff], [0x00ffcf, 0x4169ff], [0x9747ff, 0xc4ff36]].map(([x, y]) => [new Color(x), new Color(y)]);
   const flip = new Matrix4().makeRotationZ(Math.PI);
   for (let i = 0; i < rungMatrices.length; i += 1) {
     const pair = BASES[(i * 7 + (i >> 2)) % 4];
@@ -504,13 +518,17 @@ export function createDnaNavigationRig(
     rungInst.setMatrixAt(i * 2 + 1, rungMatrices[i].clone().multiply(flip));
     rungInst.setColorAt(i * 2, pair[0]);
     rungInst.setColorAt(i * 2 + 1, pair[1]);
+    nodeInst.setMatrixAt(i, rungMatrices[i]);
+    nodeInst.setColorAt(i, pair[0].clone().lerp(pair[1], 0.5));
   }
   rungInst.instanceMatrix.needsUpdate = true;
   if (rungInst.instanceColor) rungInst.instanceColor.needsUpdate = true;
-  axisGroup.add(rungInst);
-  disposables.push(rungGeo, rungMat);
+  nodeInst.instanceMatrix.needsUpdate = true;
+  if (nodeInst.instanceColor) nodeInst.instanceColor.needsUpdate = true;
+  axisGroup.add(rungInst, nodeInst);
+  disposables.push(rungGeo, nodeGeo, rungMat);
 
-  // ── 1b. Particle assembly: the helix condenses out of a swarm ───────────
+  // ── 1b. Particle assembly: flows between the solid translucent strands ───
   const swarmCount = isMobile ? 1400 : 3200;
   const sTarget = new Float32Array(swarmCount * 3);
   const sOffset = new Float32Array(swarmCount * 3);
@@ -525,13 +543,13 @@ export function createDnaNavigationRig(
       const kind = Math.random();
       let col: Color;
       let u: number;
-      if (kind < 0.36) { u = Math.random(); curveA.getPoint(u, tmp); col = cA; }
-      else if (kind < 0.72) { u = Math.random(); curveB.getPoint(u, tmp); col = cB; }
+      if (kind < 0.14) { u = Math.random(); curveA.getPoint(u, tmp); col = cA; }
+      else if (kind < 0.28) { u = Math.random(); curveB.getPoint(u, tmp); col = cB; }
       else {
-        // On a base pair.
+        // Particles flowing in the lumen and molecular channels between the strands.
         u = Math.random();
         const pa = curveA.getPoint(u), pb = curveB.getPoint(u);
-        const f = Math.random();
+        const f = 0.15 + Math.random() * 0.70;
         tmp.copy(pa).lerp(pb, f);
         col = BASES[Math.floor(Math.random() * 4)][f < 0.5 ? 0 : 1];
       }
@@ -896,15 +914,15 @@ export function createDnaNavigationRig(
     }
     // Scroll-driven assembly: the swarm arrives over States 03→04 and writes
     // the helix; leaving State 04 it rains down into the spine.
-    const assemble = MathUtils.smoothstep(scrollMorph, 0.4, 0.97);
+    const assemble = MathUtils.smoothstep(scrollMorph, 0.35, 0.88);
     const disperse = MathUtils.smoothstep(scrollMorph, 1.22, 1.75);
     swarmMat.uniforms.uTime.value = elapsed;
     swarmMat.uniforms.uAssemble.value = assemble;
     swarmMat.uniforms.uDisperse.value = disperse;
     swarmMat.uniforms.uPixels.value =
       typeof window !== 'undefined' ? window.innerHeight * Math.min(window.devicePixelRatio || 1, 2) : 900;
-    const reveal = MathUtils.smoothstep(assemble, 0.25, 1);
-    rungMat.opacity = MathUtils.smoothstep(assemble, 0.55, 1);
+    const reveal = MathUtils.smoothstep(assemble, 0.12, 0.85);
+    rungMat.opacity = MathUtils.smoothstep(assemble, 0.38, 0.88) * 0.92;
     rungMat.visible = rungMat.opacity > 0.01;
     for (const m of [strandMat, strandMatB]) {
       m.uniforms.uTime.value = elapsed;
