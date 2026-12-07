@@ -2294,7 +2294,7 @@ function initVenomElevator(): void {
       }
 
       if (botanicalOceanic) {
-        botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY);
+        botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY, smoothMorph);
       }
 
       if (post) {

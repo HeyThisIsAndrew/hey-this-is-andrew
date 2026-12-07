@@ -69,7 +69,7 @@ const NEB_VERT = /* glsl */ `
   }
 `;
 const NEB_FRAG = /* glsl */ `
-  uniform float uTime, uFade, uSeed;
+  uniform float uTime, uFade, uSeed, uBloom;
   uniform vec3 uCol1, uCol2;
   varying vec2 vUv;
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -83,12 +83,13 @@ const NEB_FRAG = /* glsl */ `
     return s;
   }
   void main() {
-    vec2 p = vUv * 3.0 + uSeed;
+    vec2 uvCentered = (vUv - 0.5) / max(0.35, 0.35 + 0.65 * uBloom) + 0.5;
+    vec2 p = uvCentered * 3.0 + uSeed;
     float f = fbm(p + vec2(uTime * 0.01, 0.0) + fbm(p * 1.7 - uTime * 0.008));
-    float m = smoothstep(0.42, 0.85, f);
-    float edge = smoothstep(0.5, 0.15, length(vUv - 0.5));
+    float m = smoothstep(mix(0.68, 0.42, uBloom), 0.85, f);
+    float edge = smoothstep(0.5, mix(0.35, 0.14, uBloom), length(vUv - 0.5));
     vec3 c = mix(uCol1, uCol2, smoothstep(0.4, 0.8, fbm(p * 2.3 + 3.0)));
-    gl_FragColor = vec4(c * m * edge * 0.42 * uFade, 1.0);
+    gl_FragColor = vec4(c * m * edge * 0.45 * uFade, 1.0);
   }
 `;
 
@@ -287,6 +288,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
       uniforms: {
         uTime: { value: 0 },
         uFade: { value: 0 },
+        uBloom: { value: 0 },
         uSeed: { value: n.s },
         uCol1: { value: new Vector3(...n.c1) },
         uCol2: { value: new Vector3(...n.c2) },
@@ -515,9 +517,11 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
       stMat.uniforms.uTime.value = time;
       stMat.uniforms.uPixels.value = pixels;
       stMat.uniforms.uFade.value = space;
+      const nebBloom = MathUtils.smoothstep(morph, 4.18, 4.65);
       for (const n of nebulae) {
         n.uniforms.uTime.value = time;
         n.uniforms.uFade.value = space;
+        n.uniforms.uBloom.value = nebBloom;
       }
       for (const m of creatureMats) {
         m.uniforms.uTime.value = time;
