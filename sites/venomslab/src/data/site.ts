@@ -116,9 +116,10 @@ export const COPY = {
     enterButton: '[ ENTER THE LAB ]',
   },
   hero: {
-    line1: 'Experiment in Progress',
-    line2: 'Subject: Perception',
-    line3: 'Not everything observed can be explained.',
+    // v4: the old "Experiment in Progress / Subject: Perception" copy is
+    // retired from the opening (flagged in V4-COVERAGE-VERIFICATION, (j)).
+    title: 'THE VENOM LAB',
+    tagline: 'Where worlds are created.',
     cta: 'Enter the Lab',
   },
   experiments: {
