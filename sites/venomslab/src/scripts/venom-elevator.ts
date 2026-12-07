@@ -1861,7 +1861,7 @@ function initVenomElevator(): void {
   scope.on(window, 'pointerdown', (e) => {
     onPointerMove(e);
     const targetEl = e.target as HTMLElement | null;
-    const overDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal, #v-dna-a11y-nav'));
+    const overDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav'));
     if (!overDom && camera && dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
       dnaDragActive = true;
       dnaDragStartX = e.clientX;
@@ -1896,7 +1896,7 @@ function initVenomElevator(): void {
   scope.on(window, 'click', (e) => {
     if (!camera || e.defaultPrevented || dnaDragDistance > 12) return;
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal, #v-dna-a11y-nav')) return;
+    if (targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav')) return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     pointerNdc.set((e.clientX / w) * 2 - 1, -((e.clientY / h) * 2 - 1));
