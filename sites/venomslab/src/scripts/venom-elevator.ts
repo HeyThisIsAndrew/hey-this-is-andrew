@@ -1611,6 +1611,9 @@ function initVenomElevator(): void {
       const total = dnaNavRig.getModuleCount();
       for (let i = 0; i < total; i += 1) {
         dnaNavRig.setDecryptionProgress(i, 0);
+        dnaNavRig.setModuleExtend(i, 0);
+        dnaNavRig.setDissolveProgress(i, 0);
+        dnaNavRig.setAccessLogLines(i, []);
       }
     }
     if (dnaCamFly.mix > 0.001) {
@@ -1647,6 +1650,7 @@ function initVenomElevator(): void {
       if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = stageLabel;
       lines.push(...nextLines);
       if (dnaDecryptLogEl) dnaDecryptLogEl.textContent = lines.join('\n');
+      dnaNavRig?.setAccessLogLines(modIdx, lines);
       syncDnaTelemetryUi(true);
     };
 
@@ -1656,14 +1660,16 @@ function initVenomElevator(): void {
     dnaNavRig?.setModuleStatusOverride('ALIGNING');
     dnaNavRig?.setDimOthers(modIdx, 1.0);
     dnaNavRig?.triggerModuleHover(modIdx);
+    dnaNavRig?.setModuleExtend(modIdx, 0.35);
     pushStage('STAGE_01 // REQUEST RECEIVED', [`> module.request(${cfg.label})`]);
 
     const tl = gsap.timeline();
     dnaTransitionTl = tl;
 
-    // STAGE 02: AXIS ALIGNMENT
+    // STAGE 02: AXIS ALIGNMENT + OUTWARD RADIAL ARM EXTENSION
     tl.call(() => {
       dnaNavRig?.alignModuleForEntry(modIdx);
+      dnaNavRig?.setModuleExtend(modIdx, 1.0);
       pushStage('STAGE_02 // AXIS ALIGNMENT', [
         '> neural.connection.establish()',
         `> motor.${cfg.motorId.toLowerCase()}.align()`,
@@ -1688,9 +1694,10 @@ function initVenomElevator(): void {
       pushStage('STAGE_04 // MATERIAL TRANSFORMATION', [...(frag?.[2] ?? []), `> ${cfg.envName.toLowerCase().replace(/[^a-z]+/g, '_')}.access = GRANTED`]);
     }, [], 0.78);
 
-    // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the unlocked glass panel)
+    // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the dissolving glass shards)
     tl.call(() => {
       if (!dnaTransitionActive || !dnaNavRig) return;
+      dnaNavRig.setDissolveProgress(modIdx, 1.0);
       dnaNavRig.getWorldTargetForModule(modIdx, dnaTargetVec);
       dnaCamFly.x = dnaTargetVec.x;
       dnaCamFly.y = dnaTargetVec.y;

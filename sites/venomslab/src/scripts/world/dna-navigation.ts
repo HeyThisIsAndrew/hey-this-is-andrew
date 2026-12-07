@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   BufferGeometry,
+  CanvasTexture,
   CatmullRomCurve3,
   Color,
   MeshBasicMaterial,
@@ -10,6 +11,7 @@ import {
   Float32BufferAttribute,
   Group,
   InstancedMesh,
+  LinearFilter,
   MathUtils,
   Matrix4,
   Mesh,
@@ -172,11 +174,14 @@ varying vec3 vNormalDir;
 varying vec3 vViewVec;
 
 uniform sampler2D uMap;
+uniform sampler2D uHudTex;
 uniform float uHasMap;
+uniform float uHasHud;
 uniform float uTime;
 uniform float uHover;
 uniform float uGlitch;
 uniform float uDecrypt;
+uniform float uDissolve;
 uniform float uDim;
 
 float hash(float n) {
@@ -235,13 +240,83 @@ void main() {
     col.b += 0.18 * uGlitch;
   }
 
+  // Embedded in-glass typography, technical markers & live access log lines
+  if (uHasHud > 0.5) {
+    vec4 hud = texture2D(uHudTex, clamp(vUv + vec2(sliceShift * 0.45, 0.0), 0.01, 0.99));
+    col = mix(col, hud.rgb, hud.a * (1.0 - uDissolve * 0.85));
+  }
+
+  // Geometric hexagonal shard dissolve as the camera passes through the glass
+  float shardMask = 1.0;
+  if (uDissolve > 0.01) {
+    vec2 gUv = vUv * vec2(8.0, 11.0);
+    vec2 cell = floor(gUv);
+    vec2 local = fract(gUv) - 0.5;
+    float h = hash(cell.x * 37.0 + cell.y * 91.0);
+    float vanish = smoothstep(h * 0.65, h * 0.65 + 0.35, uDissolve);
+    float shardEdge = smoothstep(0.32, 0.48, max(abs(local.x), abs(local.y))) * (1.0 - vanish);
+    col += mix(brightRim, ultraviolet, h) * shardEdge * uDissolve * 2.2;
+    shardMask = 1.0 - vanish;
+  }
+
   col *= mix(1.0, 0.42, uDim);
-  float centerAlpha = mix(0.95, 0.38, uDecrypt);
-  float alpha = mix(centerAlpha, 0.96, band) * mix(1.0, 0.42, uDim);
+  float centerAlpha = mix(0.95, 0.24, uDecrypt);
+  float alpha = mix(centerAlpha, 0.96, band) * mix(1.0, 0.42, uDim) * shardMask;
+  if (alpha < 0.01) discard;
 
   gl_FragColor = vec4(col, alpha);
 }
 `;
+
+function drawModuleGlassHud(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  cfg: DnaModuleConfig,
+  accessLines: string[],
+) {
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle corner technical hairline frame embedded inside the glass
+  ctx.strokeStyle = 'rgba(0, 217, 144, 0.38)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 18, w - 36, h - 36);
+
+  // Header embedded telemetry
+  ctx.font = '600 17px monospace';
+  ctx.fillStyle = '#00D990';
+  ctx.fillText(`${cfg.code || '00'} // ${cfg.motorId || 'AXIS_001'}`, 34, 54);
+  ctx.fillStyle = 'rgba(229, 225, 214, 0.72)';
+  ctx.textAlign = 'right';
+  ctx.fillText(`BP_${cfg.basePair || '006'} · A/B`, w - 34, 54);
+  ctx.textAlign = 'left';
+
+  // Category title & environment name embedded into the lower glass
+  const baseY = accessLines.length > 0 ? 118 : h - 98;
+  ctx.font = '700 32px sans-serif';
+  ctx.fillStyle = '#E5E1D6';
+  ctx.fillText(cfg.label, 34, baseY);
+
+  ctx.font = '500 18px monospace';
+  ctx.fillStyle = '#00F5FF';
+  ctx.fillText(cfg.envName || 'CHAMBER', 34, baseY + 32);
+
+  // In-glass procedural system access sequence lines
+  if (accessLines.length > 0) {
+    ctx.fillStyle = 'rgba(8, 11, 9, 0.72)';
+    ctx.fillRect(28, 174, w - 56, h - 220);
+    ctx.strokeStyle = 'rgba(0, 245, 255, 0.55)';
+    ctx.strokeRect(28, 174, w - 56, h - 220);
+
+    ctx.font = '500 18px monospace';
+    let y = 212;
+    for (const line of accessLines.slice(-8)) {
+      ctx.fillStyle = line.includes('GRANTED') ? '#C4FF36' : line.includes('align') ? '#00F5FF' : '#00D990';
+      ctx.fillText(line.slice(0, 38), 42, y);
+      y += 38;
+    }
+  }
+}
 
 function createCurvedGlassGeometry(width: number, height: number, arcRadius: number): PlaneGeometry {
   const geo = new PlaneGeometry(width, height, 18, 12);
@@ -269,6 +344,9 @@ export interface DnaNavigationController {
   clearModuleHover: () => void;
   setDimOthers: (selectedIndex: number | null, amount: number) => void;
   setDecryptionProgress: (index: number, amount: number) => void;
+  setModuleExtend: (index: number, amount: number) => void;
+  setDissolveProgress: (index: number, amount: number) => void;
+  setAccessLogLines: (index: number, lines: string[]) => void;
   setModuleStatusOverride: (status: DnaTelemetrySnapshot['status'] | null) => void;
   getWorldTargetForModule: (index: number, outPos: Vector3) => void;
   onDragDelta: (deltaPxX: number) => void;
@@ -490,14 +568,21 @@ export function createDnaNavigationRig(
     phi: number;
     baseY: number;
     holder: Group;
+    arm: Mesh;
+    armJoint: Mesh;
     mechPivot: Group;
     ringOuter: Mesh;
     ringInner: Mesh;
     glassMesh: Mesh;
     glassMat: ShaderMaterial;
+    hudCanvas?: HTMLCanvasElement;
+    hudCtx?: CanvasRenderingContext2D | null;
+    hudTex?: CanvasTexture;
     hoverTarget: number;
     hoverCurrent: number;
     radialBoost: number;
+    extendTarget: number;
+    extendCurrent: number;
     ringVelocity: number;
     glitchTimeLeft: number;
     glitchDuration: number;
@@ -505,10 +590,15 @@ export function createDnaNavigationRig(
     dimCurrent: number;
     decryptTarget: number;
     decryptCurrent: number;
+    dissolveTarget: number;
+    dissolveCurrent: number;
   }
 
   const internals: InternalModule[] = [];
   const interactiveMeshes: Mesh[] = [];
+  const jointGeo = new TorusGeometry(0.055, 0.012, 8, 20);
+  const suspensionRingGeo = new TorusGeometry(0.74, 0.011, 8, isMobile ? 24 : 36);
+  disposables.push(jointGeo, suspensionRingGeo);
 
   for (let i = 0; i < count; i += 1) {
     const cfg = modules[i];
@@ -522,6 +612,11 @@ export function createDnaNavigationRig(
     collar.rotation.x = Math.PI / 2;
     holder.add(collar);
 
+    // Magnetic suspension halo ring separated cleanly from the central bearing collar
+    const suspensionRing = new Mesh(suspensionRingGeo, encoderIvoryMat);
+    suspensionRing.rotation.x = Math.PI / 2;
+    holder.add(suspensionRing);
+
     const arm = new Mesh(armGeo, encoderIvoryMat);
     arm.scale.set(1, orbitRadius, 1);
     arm.position.set(Math.sin(phi) * (orbitRadius * 0.5), 0, Math.cos(phi) * (orbitRadius * 0.5));
@@ -530,6 +625,11 @@ export function createDnaNavigationRig(
       new Vector3(Math.sin(phi), 0, Math.cos(phi)).normalize(),
     );
     holder.add(arm);
+
+    const armJoint = new Mesh(jointGeo, chromeMat);
+    armJoint.position.set(Math.sin(phi) * (orbitRadius * 0.72), 0, Math.cos(phi) * (orbitRadius * 0.72));
+    armJoint.rotation.y = phi;
+    holder.add(armJoint);
 
     const mechPivot = new Group();
     mechPivot.position.set(Math.sin(phi) * orbitRadius, 0, Math.cos(phi) * orbitRadius);
@@ -542,6 +642,24 @@ export function createDnaNavigationRig(
     ringInner.position.z = -0.04;
     mechPivot.add(ringOuter, ringInner);
 
+    let hudCanvas: HTMLCanvasElement | undefined;
+    let hudCtx: CanvasRenderingContext2D | null | undefined;
+    let hudTex: CanvasTexture | undefined;
+    if (typeof document !== 'undefined') {
+      hudCanvas = document.createElement('canvas');
+      hudCanvas.width = 512;
+      hudCanvas.height = 640;
+      hudCtx = hudCanvas.getContext('2d');
+      if (hudCtx) {
+        drawModuleGlassHud(hudCtx, 512, 640, cfg, []);
+        hudTex = new CanvasTexture(hudCanvas);
+        hudTex.colorSpace = SRGBColorSpace;
+        hudTex.minFilter = LinearFilter;
+        hudTex.magFilter = LinearFilter;
+        disposables.push(hudTex);
+      }
+    }
+
     const glassMat = new ShaderMaterial({
       vertexShader: SMOKED_GLASS_VERT,
       fragmentShader: SMOKED_GLASS_FRAG,
@@ -550,10 +668,13 @@ export function createDnaNavigationRig(
       uniforms: {
         uMap: { value: null },
         uHasMap: { value: 0 },
+        uHudTex: { value: hudTex ?? null },
+        uHasHud: { value: hudTex ? 1 : 0 },
         uTime: { value: 0 },
         uHover: { value: 0 },
         uGlitch: { value: 0 },
         uDecrypt: { value: 0 },
+        uDissolve: { value: 0 },
         uDim: { value: 0 },
       },
     });
@@ -587,14 +708,21 @@ export function createDnaNavigationRig(
       phi,
       baseY,
       holder,
+      arm,
+      armJoint,
       mechPivot,
       ringOuter,
       ringInner,
       glassMesh,
       glassMat,
+      hudCanvas,
+      hudCtx,
+      hudTex,
       hoverTarget: 0,
       hoverCurrent: 0,
       radialBoost: 0,
+      extendTarget: 0,
+      extendCurrent: 0,
       ringVelocity: 0,
       glitchTimeLeft: 0,
       glitchDuration: 0.28,
@@ -602,6 +730,8 @@ export function createDnaNavigationRig(
       dimCurrent: 0,
       decryptTarget: 0,
       decryptCurrent: 0,
+      dissolveTarget: 0,
+      dissolveCurrent: 0,
     });
   }
 
@@ -727,7 +857,8 @@ export function createDnaNavigationRig(
     swarmMat.uniforms.uTime.value = elapsed;
     swarmMat.uniforms.uAssemble.value = assemble;
     swarmMat.uniforms.uDisperse.value = disperse;
-    swarmMat.uniforms.uPixels.value = window.innerHeight * Math.min(window.devicePixelRatio || 1, 2);
+    swarmMat.uniforms.uPixels.value =
+      typeof window !== 'undefined' ? window.innerHeight * Math.min(window.devicePixelRatio || 1, 2) : 900;
     const reveal = MathUtils.smoothstep(assemble, 0.25, 1);
     rungMat.opacity = MathUtils.smoothstep(assemble, 0.55, 1);
     rungMat.visible = rungMat.opacity > 0.01;
@@ -744,6 +875,8 @@ export function createDnaNavigationRig(
       m.hoverCurrent += (m.hoverTarget - m.hoverCurrent) * damp;
       m.dimCurrent += (m.dimTarget - m.dimCurrent) * damp;
       m.decryptCurrent += (m.decryptTarget - m.decryptCurrent) * damp;
+      m.extendCurrent += (m.extendTarget - m.extendCurrent) * damp;
+      m.dissolveCurrent += (m.dissolveTarget - m.dissolveCurrent) * damp;
 
       if (m.glitchTimeLeft > 0) {
         m.glitchTimeLeft = Math.max(0, m.glitchTimeLeft - dt);
@@ -758,8 +891,11 @@ export function createDnaNavigationRig(
       const worldTheta = m.phi + currentAngle;
       const frontWeight = MathUtils.smoothstep(Math.cos(worldTheta), 0.35, 0.98);
       m.radialBoost += ((m.hoverTarget * 0.28 + frontWeight * 0.12) - m.radialBoost) * damp;
-      const rad = orbitRadius + m.radialBoost;
+      const rad = orbitRadius + m.radialBoost + m.extendCurrent * 0.85;
       m.mechPivot.position.set(Math.sin(m.phi) * rad, Math.sin(elapsed * 1.1 + m.phi) * 0.04, Math.cos(m.phi) * rad);
+      m.arm.scale.set(1, rad, 1);
+      m.arm.position.set(Math.sin(m.phi) * (rad * 0.5), 0, Math.cos(m.phi) * (rad * 0.5));
+      m.armJoint.position.set(Math.sin(m.phi) * (rad * 0.72), 0, Math.cos(m.phi) * (rad * 0.72));
 
       // Gently turn front-facing module toward camera view
       const lookYaw = Math.atan2(cameraPos.x - rootGroup.position.x, cameraPos.z - rootGroup.position.z);
@@ -771,6 +907,7 @@ export function createDnaNavigationRig(
       m.glassMat.uniforms.uHover.value = Math.max(m.hoverCurrent, frontWeight * 0.72);
       m.glassMat.uniforms.uGlitch.value = glitchVal;
       m.glassMat.uniforms.uDecrypt.value = m.decryptCurrent;
+      m.glassMat.uniforms.uDissolve.value = m.dissolveCurrent;
       m.glassMat.uniforms.uDim.value = m.dimCurrent;
     }
   };
@@ -847,6 +984,21 @@ export function createDnaNavigationRig(
     setDecryptionProgress: (index: number, amount: number) => {
       const mod = internals[((index % count) + count) % count];
       if (mod) mod.decryptTarget = amount;
+    },
+    setModuleExtend: (index: number, amount: number) => {
+      const mod = internals[((index % count) + count) % count];
+      if (mod) mod.extendTarget = amount;
+    },
+    setDissolveProgress: (index: number, amount: number) => {
+      const mod = internals[((index % count) + count) % count];
+      if (mod) mod.dissolveTarget = amount;
+    },
+    setAccessLogLines: (index: number, lines: string[]) => {
+      const mod = internals[((index % count) + count) % count];
+      if (mod?.hudCtx && mod.hudCanvas && mod.hudTex) {
+        drawModuleGlassHud(mod.hudCtx, mod.hudCanvas.width, mod.hudCanvas.height, mod.cfg, lines);
+        mod.hudTex.needsUpdate = true;
+      }
     },
     setModuleStatusOverride: (status) => {
       statusOverride = status;
