@@ -88,8 +88,8 @@ const HELIX_FRAG = /* glsl */ `
     if (d > 0.25) discard;
     float core = exp(-d * 60.0);
     float glow = exp(-d * 12.0) * 0.5;
-    vec3 emerald = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 emerald = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
     vec3 ivory = vec3(0.898, 0.882, 0.839);
     vec3 col = vKind > 1.5 ? mix(emerald, cyan, vSeed) : mix(emerald, ivory, 0.25 + 0.3 * vSeed);
     gl_FragColor = vec4((col * glow * 1.4 + mix(col, vec3(1.0), 0.55) * core * 1.3) * vAlpha, 1.0);
@@ -116,7 +116,7 @@ const LATTICE_FRAG = /* glsl */ `
   varying float vAlpha;
   varying float vMain;
   void main() {
-    vec3 emerald = vec3(0.2706, 0.8392, 0.6275);
+    vec3 emerald = vec3(0.0, 0.851, 0.5647);
     vec3 ivory = vec3(0.898, 0.882, 0.839);
     vec3 gold = vec3(0.702, 0.6039, 0.4392);
     vec3 col = mix(mix(emerald, gold, 0.18), ivory, vMain * 0.22);

@@ -39,13 +39,13 @@ function polishedMetal() {
         float sweep = .35*sin(time*.62 + local.y*.65);
         float a = dot(R,normalize(vec3(.68,.72,.15))) + sweep + local.x*.48;
         float b = dot(R,normalize(vec3(-.4,.85,-.24))) - sweep + local.y*.32;
-        vec3 jade = vec3(0.,.561,.396), pearl = vec3(.898,.882,.839), gold = vec3(.545,.361,.965); // Venom Emerald, Ivory, Ultraviolet edge
+        vec3 jade = vec3(0.,.561,.396), pearl = vec3(.898,.882,.839), gold = vec3(0.5922,0.2784,1.0); // Venom Emerald, Ivory, Ultraviolet edge
         vec3 c = vec3(.019,.052,.045) + jade*(.19*strip(a,.32) + .29*edge);
         c += pearl*(.78*strip(a-.12,.048) + .48*strip(b+.42,.085));
         c += gold*(.58*strip(b-.24,.14) + .18*edge);
         c += jade*.62*strip(a+.29,.13) + pearl*.58*edge*edge;
         c += .012*sin(local.y*730. + local.x*85.);
-        c += vec3(.2706,.8392,.6275)*seam*1.6*step(.001,dissolve);
+        c += vec3(0.0,0.851,0.5647)*seam*1.6*step(.001,dissolve);
         gl_FragColor = vec4(c,1.);
       }`,
   });

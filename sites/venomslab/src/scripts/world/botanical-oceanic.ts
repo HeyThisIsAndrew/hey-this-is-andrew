@@ -18,9 +18,9 @@ import {
 } from 'three';
 
 // Venom's fluorescent deep-sea accents (shader-only; Doc 2 palette).
-const ORCHID: [number, number, number] = [0.8353, 0.2941, 0.9216]; // #D54BEB Electric Orchid
-const CORAL: [number, number, number] = [1.0, 0.3294, 0.4392]; // #FF5470 Cellular Coral
-const CYAN: [number, number, number] = [0.2078, 0.851, 0.9098]; // #35D9E8 Fluorescent Cyan
+const ORCHID: [number, number, number] = [0.9529, 0.302, 1.0]; // #F34DFF Electric Orchid
+const CORAL: [number, number, number] = [0.9529, 0.302, 1.0]; // #F34DFF Cellular Coral
+const CYAN: [number, number, number] = [0.0, 0.9608, 1.0]; // #00F5FF Fluorescent Cyan
 
 /** A bubble as the eye sees it: clear centre, refracted rim, specular glints. */
 export const GLSL_BUBBLE_SPRITE = /* glsl */ `
@@ -30,11 +30,11 @@ export const GLSL_BUBBLE_SPRITE = /* glsl */ `
   // and fill, the focused caustic on the far side and a gentle wobble.
   // Returns premultiplied colour; a is coverage for normal blending.
   vec3 bubbleSprite(vec2 pc, float seed, float t, out float a) {
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
     vec3 ivory = vec3(0.898, 0.882, 0.839);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
-    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
+    vec3 orchid = vec3(0.9529, 0.302, 1.0);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
     vec3 abyss = vec3(0.0275, 0.1098, 0.0824);
     vec2 p = (pc - 0.5) * 2.0;
     p.y = -p.y;
@@ -143,11 +143,11 @@ const WATER_SURFACE_FRAG = /* glsl */ `
     vec2 centered = (vUv - 0.5) * 2.0;
     float radial = 1.0 - smoothstep(0.55, 1.0, length(centered));
     if (radial < 0.005) discard;
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
     vec3 ivory = vec3(0.898, 0.882, 0.839);
     vec3 deep = vec3(0.0275, 0.1098, 0.0824);
-    vec3 carbon = vec3(0.0353, 0.0549, 0.0471);
+    vec3 carbon = vec3(0.0314, 0.0431, 0.0353);
     vec2 wp = vUv * 48.0;
     vec2 g = ripple(wp, uTime);
     // Fine ripples fade with distance so they never alias into blocks.
@@ -220,7 +220,7 @@ const LIGHT_SHAFT_FRAG = /* glsl */ `
     float s2 = sin(x * 13.0 - uTime * 0.8 + uSeed * 9.0);
     float striation = 0.45 + 0.35 * s * s + 0.2 * s2;
     float flicker = 0.75 + 0.25 * sin(uTime * 0.9 + uSeed * 12.0);
-    vec3 col = mix(vec3(0.271, 0.839, 0.627), vec3(0.208, 0.851, 0.910), vUv.y);
+    vec3 col = mix(vec3(0.0, 0.851, 0.5647), vec3(0.0, 0.9608, 1.0), vUv.y);
     float a = horiz * vert * striation * flicker * uGain * (1.0 - fogFactor());
     gl_FragColor = vec4(col * a, 1.0);
   }
@@ -260,7 +260,7 @@ const JELLY_FRAG = /* glsl */ `
   void main() {
     float nv = clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0);
     float fres = pow(1.0 - nv, 3.0);
-    vec3 biolum = vec3(0.271, 0.839, 0.627);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
     float ribs = pow(abs(sin(atan(vObj.z, vObj.x) * 8.0)), 24.0);
     float gonad = smoothstep(0.1, 0.0, abs(length(vObj.xz) - 0.16)) * smoothstep(0.05, 0.3, vObj.y);
     float throb = 0.82 + 0.18 * sin(uTime * 1.7 + uPhase);

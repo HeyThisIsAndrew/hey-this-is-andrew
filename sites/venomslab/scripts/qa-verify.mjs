@@ -49,19 +49,21 @@ const LEGACY_REDIRECTS = {
 };
 
 const EXPECTED_PALETTE_HEXES = [
-  '#090E0C',
-  '#071C15',
-  '#075C42',
-  '#008F65',
-  '#45D6A0',
+  // Venom's Dec 4 "Updated fluorescent palette" (IMG_1349)
+  '#080B09',
+  '#00D990',
+  '#C4FF36',
+  '#83FF00',
+  '#00F5FF',
+  '#00FFCF',
+  '#4169FF',
+  '#9747FF',
+  '#F34DFF',
+  // Retained in narrow roles
+  '#652B35',
+  '#B39A70',
   '#E5E1D6',
   '#CDC8B8',
-  '#652B35',
-  '#35D9E8',
-  '#8B5CF6',
-  '#D54BEB',
-  '#FF5470',
-  '#B39A70',
 ];
 
 const GLOBAL_FORBIDDEN_PATTERNS = [
@@ -81,7 +83,7 @@ const GLOBAL_FORBIDDEN_PATTERNS = [
 
 const PALETTE_FORBIDDEN_PATTERNS = [
   /\baqua\b/i,
-  /\bteal\b/i,
+  // v4: teal #00FFCF is in Venom's Dec 4 palette, so the word is allowed.
 ];
 
 const LEGACY_CRIMSON_PATTERNS = [
@@ -439,7 +441,7 @@ try {
         sixFloors: [0, 1, 2, 3, 4, 5].every((i) => Boolean(document.getElementById(`floor-0${i}`))),
         l00CtaCount: l00Buttons,
         reticleBefore: reticle ? getComputedStyle(reticle).transform : '',
-        coordXBefore: document.querySelector('[data-coord-x]')?.textContent?.trim(),
+        heroCopy: document.getElementById('hero-title')?.textContent?.replace(/\s+/g, ' ').trim(),
         initialReadout: document.querySelector('[data-hud-mobile-readout]')?.textContent?.trim(),
         morph0: Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1),
       };
@@ -447,7 +449,6 @@ try {
 
     await page.touchscreen.tap(110, 290);
     await page.waitForTimeout(120);
-    const coordXAfterTap = await page.locator('[data-coord-x]').textContent();
     results.collisions.push(...(await checkMobileDockAndCollisions(page, 'mobile-390-l00')));
     await page.locator('#venom-elevator-stage[data-seal-ready="1"]').waitFor({ state: 'attached', timeout: 20000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-mobile-390-l00.png') });
@@ -572,7 +573,7 @@ try {
       canvasReady: mobileInit.canvasReady,
       sixFloors: mobileInit.sixFloors,
       l00CtaCount: mobileInit.l00CtaCount,
-      interferenceUpdatedCoords: mobileInit.coordXBefore !== coordXAfterTap?.trim(),
+      heroCopyV4: mobileInit.heroCopy === 'THE VENOM LAB Where worlds are created.',
       reticleRotatesOnScroll: mobileInit.reticleBefore !== reticleDuringL02,
       l02CardVisibleInViewport,
       archivalPaperBg: paperBg,
@@ -890,8 +891,10 @@ try {
       await page.goto(`${BASE_URL}/#lab-notes/lab-note-002`);
       await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(700);
-      return page.evaluate(() => document.getElementById('venom-view')?.hidden === true && location.hash === '#lab-notes');
+      // The panel fades for 420ms; allow for a busy main thread under software WebGL.
+      return page
+        .waitForFunction(() => document.getElementById('venom-view')?.hidden === true && location.hash === '#lab-notes', null, { timeout: 4000 })
+        .then(() => true, () => false);
     })();
     const indexClosed = await page.evaluate(() => !document.getElementById('v-os-nav-panel')?.classList.contains('is-open'));
     results.onePager = { redirects, clicks, documentLoads, subpageLinks, viewPanelClosesOnEsc, indexClosed };
@@ -1067,6 +1070,7 @@ try {
     F.push(`Mobile transfer ${results.transferBytesMobileHome} >= 2MB`);
   }
   if (!results.mobilePass5.headerCompactOnMobile) F.push('Header is not compact on mobile');
+  if (!results.mobilePass5.heroCopyV4) F.push('Hero copy is not THE VENOM LAB / Where worlds are created.');
   if (results.mobilePass5.l00CtaCount !== 2) F.push(`Expected 2 L-00 CTAs, got ${results.mobilePass5.l00CtaCount}`);
   if (!results.mobilePass5.l02CardVisibleInViewport) F.push('L-02 Archival Paper glass card not on screen in 390px viewport');
   // v2 §2: Lab Note cards are projected, never opaque paper.

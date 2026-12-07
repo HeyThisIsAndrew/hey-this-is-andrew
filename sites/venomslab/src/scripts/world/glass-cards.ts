@@ -162,9 +162,9 @@ const CARD_FRAG = /* glsl */ `
     if (cell < uDissolve * 1.05 - 0.02) discard;
     float burn = smoothstep(0.08, 0.0, cell - uDissolve) * step(0.001, uDissolve);
     vec3 blackEm = vec3(0.0275, 0.1098, 0.0824);
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
 
     vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(vEye);
@@ -273,9 +273,9 @@ const SLAB_FRAG = /* glsl */ `
     float cell = hash(dot(floor(vUv * vec2(40.0, 54.0)), vec2(1.0, 57.0)) + uSeed * 7.0 + vPart);
     if (cell < uDissolve * 1.05 - 0.02) discard;
     vec3 blackEm = vec3(0.0275, 0.1098, 0.0824);
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
     vec3 N = normalize(vN);
     vec3 V = normalize(vEye);
     float ndv = abs(dot(N, V));
@@ -412,8 +412,8 @@ const HALO_FRAG = /* glsl */ `
     float r = length(c * vec2(1.0, 1.25));
     float glow = exp(-r * r * 9.0);
     float ray = 0.5 + 0.5 * sin(atan(c.y, c.x) * 7.0 + uTime * 0.4 + uSeed * 6.0);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
     vec3 col = mix(cyan, uvc, smoothstep(0.1, 0.45, r)) * glow * (0.7 + 0.3 * ray);
     float pulse = 0.8 + 0.2 * sin(uTime * 1.1 + uSeed * 4.0);
     gl_FragColor = vec4(col * 0.42 * pulse * uOpacity, 1.0);
@@ -442,8 +442,8 @@ const THREAD_FRAG = /* glsl */ `
   uniform float uTime, uOpacity;
   varying float vT;
   void main() {
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
     vec3 gold = vec3(0.702, 0.6039, 0.4392);
     float pulse = smoothstep(0.06, 0.0, abs(fract(vT * 3.0 - uTime * 0.35) - 0.5) - 0.44);
     float fade = (1.0 - smoothstep(0.35, 1.0, vT)) * smoothstep(0.0, 0.04, vT);
@@ -461,11 +461,11 @@ const CSS = (name: string, fallback: string) => {
 };
 
 const INK = {
-  carbon: '#090E0C',
+  carbon: '#080B09',
   blackEmerald: '#071C15',
   imperial: '#075C42',
   emerald: '#008F65',
-  bio: '#45D6A0',
+  bio: '#00D990',
   ivory: '#E5E1D6',
   paper: '#CDC8B8',
   oxblood: '#652B35',
@@ -536,11 +536,11 @@ function drawCard(canvas: HTMLCanvasElement, spec: CardSpec, img: HTMLImageEleme
   const ink = INK.ivory;
   const accent = INK.bio;
   // Projected text carries a faint emission so it reads as light.
-  ctx.shadowColor = 'rgba(69, 214, 160, 0.45)';
+  ctx.shadowColor = 'rgba(0, 217, 144, 0.45)';
   ctx.shadowBlur = 6;
 
   // Corner registration marks (floating technical annotation).
-  ctx.strokeStyle = 'rgba(69, 214, 160, 0.65)';
+  ctx.strokeStyle = 'rgba(0, 217, 144, 0.65)';
   ctx.lineWidth = 2;
   const m = pad * 0.75;
   for (const [x, y, sx, sy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) {
@@ -573,7 +573,7 @@ function drawCard(canvas: HTMLCanvasElement, spec: CardSpec, img: HTMLImageEleme
       }
       ctx.restore();
       // Thin projected frame around the artwork window.
-      ctx.strokeStyle = 'rgba(53, 217, 232, 0.4)';
+      ctx.strokeStyle = 'rgba(0, 245, 255, 0.4)';
       ctx.lineWidth = 1.5;
       roundRect(ctx, pad, y, iw, ih, 10);
       ctx.stroke();
@@ -678,7 +678,7 @@ function drawDesc(canvas: HTMLCanvasElement, spec: CardSpec, rect: [number, numb
   const x1 = rect[2] * W - W * 0.05;
   let y = (1 - rect[3]) * H + W * 0.09;
   const yMax = (1 - rect[1]) * H - W * 0.05;
-  ctx.shadowColor = 'rgba(139, 92, 246, 0.6)';
+  ctx.shadowColor = 'rgba(151, 71, 255, 0.6)';
   ctx.shadowBlur = 8;
   ctx.font = `500 ${Math.round(W * 0.032)}px ${mono}`;
   ctx.fillStyle = INK.bio;
@@ -722,7 +722,7 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
   let mobile = isMobile;
   let frozenMorph: number | null = null;
 
-  const leaderMat = new LineBasicMaterial({ color: 0x45d6a0, transparent: true, opacity: 0.22, depthWrite: false });
+  const leaderMat = new LineBasicMaterial({ color: 0x00d990, transparent: true, opacity: 0.22, depthWrite: false });
   disposables.push(leaderMat);
   const haloGeo = new PlaneGeometry(1, 1);
   disposables.push(haloGeo);

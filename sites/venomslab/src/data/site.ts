@@ -24,6 +24,8 @@ export const rawUrl = (path: string) => `${base}${path.startsWith('/') ? path : 
 export const SITE = {
   name: 'The Venom Lab',
   tagline: 'An ongoing study of the impossible.',
+  /** Venom's primary tagline (Dec 4). */
+  primaryTagline: 'Where worlds are created.',
   description: 'The Venom Lab — Independent experimental archive and visual laboratory of VENOM (@venomesssa). Showcase preview.',
 };
 
@@ -109,14 +111,15 @@ export const COPY = {
       'LOADING EXPERIMENTAL ARCHIVE…',
       'ACCESS GRANTED.',
     ],
-    labTitle: "VENOM'S LAB",
+    labTitle: 'THE VENOM LAB',
     subtitle: 'INDEPENDENT EXPERIMENTAL ARCHIVE',
     enterButton: '[ ENTER THE LAB ]',
   },
   hero: {
-    line1: 'Experiment in Progress',
-    line2: 'Subject: Perception',
-    line3: 'Not everything observed can be explained.',
+    // v4: the old "Experiment in Progress / Subject: Perception" copy is
+    // retired from the opening (flagged in V4-COVERAGE-VERIFICATION, (j)).
+    title: 'THE VENOM LAB',
+    tagline: 'Where worlds are created.',
     cta: 'Enter the Lab',
   },
   experiments: {

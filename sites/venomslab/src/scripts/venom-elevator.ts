@@ -43,8 +43,7 @@ import {
   type DnaModuleConfig,
   type DnaNavigationController,
 } from './world/dna-navigation';
-import { createEntrance } from './world/entrance';
-import { createHeroField } from './world/hero-field';
+import { createOpeningOrganism, type OpeningOrganism } from './world/opening-organism';
 import { createParticleFx, type ParticleFx } from './world/particle-fx';
 import { SPINE_BOTTOM_Y } from './world/spine-tree';
 import {
@@ -53,16 +52,17 @@ import {
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
 import { createSpineTree, type SpineTree } from './world/spine-tree.ts';
+import { createOceanLife, type OceanLife } from './world/ocean-life.ts';
+import { createSpace, type SpaceChapter } from './world/space.ts';
+import { createMountain, HUSKY_WORLD as HK, mountainSurfaceY, SUMMIT_WORLD as SM, type MountainChapter } from './world/mountain.ts';
 import { createWaterCrossing, type WaterCrossing, type WaterPostState } from './world/water-crossing.ts';
 import { createGlassCards, type CardSpec, type GlassCard, type GlassCardSystem } from './world/glass-cards.ts';
 import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
 import { TextScrambleDecoder } from './world/text-scramble';
 import {
-  createArtificialCell,
   createLiquidOrganism,
   createMobius,
   createSingularity,
-  createTrefoil,
   PALETTE,
   setPointPixels,
   studioChrome,
@@ -140,12 +140,12 @@ void main() {
   float causticHi = smoothstep(0.64, 0.93, fbm((p + vec2(velFringe, 0.0)) * 1.65 + 1.3 * r) + 0.16 * (1.0 - abs(q.x - q.y)));
   float causticLo = smoothstep(0.64, 0.93, fbm((p - vec2(velFringe, 0.0)) * 1.65 + 1.3 * r) + 0.16 * (1.0 - abs(q.x - q.y)));
 
-  vec3 carbon = vec3(0.0353, 0.0549, 0.0471);       // #090E0C
+  vec3 carbon = vec3(0.0314, 0.0431, 0.0353);       // #080B09
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
   vec3 impEmerald = vec3(0.0275, 0.3608, 0.2588);   // #075C42
   vec3 venomEmerald = vec3(0.0, 0.5608, 0.3961);    // #008F65
-  vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
-  vec3 cyan = vec3(0.2078, 0.851, 0.9098);          // #35D9E8 (shader-only)
+  vec3 biolum = vec3(0.0, 0.851, 0.5647);       // #00D990
+  vec3 cyan = vec3(0.0, 0.9608, 1.0);          // #00F5FF (shader-only)
   vec3 oxblood = vec3(0.3961, 0.1686, 0.2078);      // #652B35
   vec3 ivory = vec3(0.898, 0.8824, 0.8392);         // #E5E1D6
 
@@ -245,10 +245,10 @@ void main() {
   float cross = sin(vWorldPos.x * 2.3 + uTime * 0.9) * cos(vWorldPos.z * 1.9 - uTime * 0.7);
   float ripple = ring * 0.7 + cross * 0.3;
 
-  vec3 carbon = vec3(0.0353, 0.0549, 0.0471);       // #090E0C
+  vec3 carbon = vec3(0.0314, 0.0431, 0.0353);       // #080B09
   vec3 obsidian = vec3(0.012, 0.02, 0.017);
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
-  vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
+  vec3 biolum = vec3(0.0, 0.851, 0.5647);       // #00D990
   vec3 pearl = vec3(0.898, 0.8824, 0.8392); // Laboratory Ivory
 
   // Mirror of the vortex: a vertical smear of light toward the viewer,
@@ -298,13 +298,13 @@ function createStudioEnvTexture(): CanvasTexture | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.fillStyle = '#090E0C';
+  ctx.fillStyle = '#080B09';
   ctx.fillRect(0, 0, 256, 128);
 
   const horizon = ctx.createLinearGradient(0, 42, 0, 96);
   horizon.addColorStop(0, 'rgba(7, 28, 21, 0)');
   horizon.addColorStop(0.5, 'rgba(7, 28, 21, 0.92)');
-  horizon.addColorStop(1, 'rgba(9, 14, 12, 0)');
+  horizon.addColorStop(1, 'rgba(8, 11, 9, 0)');
   ctx.fillStyle = horizon;
   ctx.fillRect(0, 42, 256, 54);
 
@@ -324,7 +324,7 @@ function createStudioEnvTexture(): CanvasTexture | null {
     const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
     g.addColorStop(0, inner);
     g.addColorStop(0.42, mid);
-    g.addColorStop(1, 'rgba(9, 14, 12, 0)');
+    g.addColorStop(1, 'rgba(8, 11, 9, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -333,7 +333,7 @@ function createStudioEnvTexture(): CanvasTexture | null {
   };
 
   paintSoftbox(128, 18, 86, 14, 0, 'rgba(229, 225, 214, 0.95)', 'rgba(229, 225, 214, 0.28)');
-  paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(69, 214, 160, 0.92)', 'rgba(69, 214, 160, 0.24)');
+  paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(0, 217, 144, 0.92)', 'rgba(0, 217, 144, 0.24)');
   paintSoftbox(204, 78, 60, 16, 0.24, 'rgba(0, 143, 101, 0.88)', 'rgba(7, 92, 66, 0.28)');
   paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(229, 225, 214, 0.72)', 'rgba(229, 225, 214, 0.16)');
 
@@ -378,12 +378,15 @@ interface WorldKeyframe {
 // → spine (-37..-57, L-02) → tree (-57..-76, L-03) → water surface (-79.6)
 // → ocean (L-04) → Möbius (-95) → singularity (L-05).
 const WORLD_KEYFRAMES: WorldKeyframe[] = [
-  { pos: 0.0, camX: 0.0, camY: 0.0, camZ: 6.2, lookX: 0.0, lookY: 0.0, lookZ: 0.0 },
-  { pos: 0.16, camX: 0.15, camY: -0.4, camZ: 5.8, lookX: 0.1, lookY: -0.8, lookZ: 0 },
-  // State 02: the V gives way to the trefoil knot.
-  { pos: 0.32, camX: 0.1, camY: -7.2, camZ: 5.6, lookX: 0.7, lookY: -8.0, lookZ: -1.6 },
-  // State 03: through the horizon membrane into the artificial cell.
-  { pos: 0.52, camX: 0.2, camY: -16.4, camZ: 5.2, lookX: 0.8, lookY: -17.2, lookZ: -1.5 },
+  // v4 State 01: the opening organism, a living planet. The camera circles
+  // in close, passes through its outer shells, then follows the unravelling
+  // helix down into the DNA.
+  { pos: 0.0, camX: 0.0, camY: 0.15, camZ: 5.6, lookX: 0.0, lookY: 0.0, lookZ: 0.0 },
+  { pos: 0.12, camX: 1.9, camY: 0.55, camZ: 3.7, lookX: 0.0, lookY: 0.0, lookZ: 0.0 },
+  { pos: 0.24, camX: 1.0, camY: -0.7, camZ: 2.3, lookX: 0.0, lookY: -0.8, lookZ: 0.0 },
+  { pos: 0.36, camX: 0.7, camY: -2.6, camZ: 3.6, lookX: 0.0, lookY: -4.6, lookZ: -0.5 },
+  // State 02: travelling down the helix into the DNA.
+  { pos: 0.52, camX: 0.4, camY: -14.6, camZ: 3.9, lookX: 0.0, lookY: -16.8, lookZ: -1.2 },
   // State 04: the helix is released; pass the first glass plate, then reveal the axis.
   { pos: 0.76, camX: -0.42, camY: -25.6, camZ: 4.8, lookX: 0, lookY: -26.4, lookZ: 1.1 },
   { pos: 1.0, camX: 0.0, camY: -29.0, camZ: 6.4, lookX: 0.0, lookY: -29.0, lookZ: -1.5 },
@@ -393,26 +396,38 @@ const WORLD_KEYFRAMES: WorldKeyframe[] = [
   // State 06: through the canopy, then the whole trunk.
   { pos: 2.5, camX: -0.4, camY: -57.8, camZ: 8.2, lookX: 0.0, lookY: -59.2, lookZ: -1.8 },
   { pos: 3.0, camX: 0.6, camY: -65.2, camZ: 10.6, lookX: 0.0, lookY: -63.6, lookZ: -1.8 },
-  // State 07: down the roots and through the water surface.
-  { pos: 3.5, camX: 0.4, camY: -77.0, camZ: 7.6, lookX: 0.4, lookY: -79.0, lookZ: -1.6 },
+  // v4 mountain (storyboard 01-04): up through the branches, the summit with
+  // the husky beneath the aurora, then down the meltwater into the water.
+  { pos: 3.12, camX: 1.6, camY: -60.2, camZ: 2.2, lookX: 0.6, lookY: SM.y - 2.5, lookZ: -14.0 },
+  { pos: 3.22, camX: HK.x + 1.5, camY: HK.y + 0.75, camZ: HK.z + 2.9, lookX: HK.x - 0.2, lookY: HK.y + 0.9, lookZ: HK.z - 3.0 },
+  { pos: 3.32, camX: HK.x + 2.6, camY: HK.y + 1.2, camZ: HK.z + 6.0, lookX: SM.x - 0.5, lookY: SM.y + 3.5, lookZ: SM.z - 6.0 },
+  { pos: 3.42, camX: 13.0, camY: -64.0, camZ: -13.0, lookX: 7.0, lookY: -80.0, lookZ: -7.0 },
+  // State 06: the meltwater reaches the sea; through the surface.
+  { pos: 3.5, camX: 9.5, camY: -77.2, camZ: -6.5, lookX: 4.0, lookY: -80.5, lookZ: -4.0 },
+  { pos: 3.6, camX: 5.2, camY: -82.6, camZ: -3.0, lookX: 1.0, lookY: -84.4, lookZ: 0.0 },
   { pos: 4.0, camX: -0.4, camY: -85.0, camZ: 6.9, lookX: 0.0, lookY: -85.5, lookZ: -1.0 },
-  // State 08: the Möbius structure.
+  // The deep sea thins out past the Möbius band and opens into space.
   { pos: 4.5, camX: 0.2, camY: -94.6, camZ: 6.6, lookX: 0.8, lookY: -95.0, lookZ: -1.8 },
-  { pos: 5.0, camX: 0.0, camY: -105.2, camZ: 7.6, lookX: 0.0, lookY: -106.4, lookZ: -1.5 },
+  // State 07: deep space; the astronaut, the UFO and the cow.
+  { pos: 4.7, camX: 0.0, camY: -98.0, camZ: 6.8, lookX: 0.2, lookY: -98.7, lookZ: -1.2 },
+  // State 08: the galaxy aligns into DNA as the visitor reaches the bottom.
+  { pos: 4.86, camX: 0.0, camY: -101.8, camZ: 9.0, lookX: 0.0, lookY: -104.6, lookZ: -2.4 },
+  { pos: 5.0, camX: 0.0, camY: -104.6, camZ: 9.4, lookX: 0.0, lookY: -104.6, lookZ: -2.4 },
 ];
 
 // Doc 2 §4 states, keyed by scroll morph (floors 0..5). States 02, 03 and 08
 // live in the transit between floors; the HUD reports whichever one is in view.
 const MORPH_STATES: { until: number; label: string }[] = [
-  { until: 0.24, label: 'STATE 01 · THE SYMBOL' },
-  { until: 0.42, label: 'STATE 02 · MATHEMATICAL STRUCTURE' },
-  { until: 0.66, label: 'STATE 03 · ARTIFICIAL CELL' },
-  { until: 1.3, label: 'STATE 04 · THE DNA' },
-  { until: 2.3, label: 'STATE 05 · ANATOMICAL STRUCTURE' },
-  { until: 3.38, label: 'STATE 06 · BOTANICAL STRUCTURE' },
-  { until: 4.3, label: 'STATE 07 · OCEANIC ENVIRONMENT' },
-  { until: 4.78, label: 'STATE 08 · MÖBIUS STRUCTURE' },
-  { until: Infinity, label: 'STATE 09 · THE SINGULARITY' },
+  // v4: one organism opens, unravels and becomes the DNA. Mountain, space and
+  // galaxy states arrive in later phases and will be numbered in then.
+  { until: 0.42, label: 'STATE 01 · THE ORGANISM' },
+  { until: 1.3, label: 'STATE 02 · THE DNA' },
+  { until: 2.3, label: 'STATE 03 · ANATOMICAL STRUCTURE' },
+  { until: 3.08, label: 'STATE 04 · BOTANICAL STRUCTURE' },
+  { until: 3.47, label: 'STATE 05 · THE MOUNTAIN' },
+  { until: 4.55, label: 'STATE 06 · OCEANIC ENVIRONMENT' },
+  { until: 4.8, label: 'STATE 07 · DEEP SPACE' },
+  { until: Infinity, label: 'STATE 08 · THE GALAXY' },
 ];
 const stateForMorph = (m: number) => MORPH_STATES.find((s) => m < s.until)!.label;
 
@@ -748,10 +763,7 @@ function initVenomElevator(): void {
   let rimLight: PointLight | null = null;
   let dynamicAccentLight: PointLight | null = null;
 
-  let entrance: ReturnType<typeof createEntrance> | null = null;
-  let heroField: ReturnType<typeof createHeroField> | null = null;
-  let cellSculpture: Sculpture | null = null;
-  let trefoil: Sculpture | null = null;
+  let openingOrganism: OpeningOrganism | null = null;
   let organism: ReturnType<typeof createLiquidOrganism> | null = null;
   let singularity: ReturnType<typeof createSingularity> | null = null;
   let evolution: EvolutionStream | null = null;
@@ -763,19 +775,21 @@ function initVenomElevator(): void {
   let perfStep = 0;
   const transitionTint = new Color();
   // Palette grade keys per state (V, DNA, spine, tree, ocean, singularity).
-  const SHADOW_KEYS = [0x8b5cf6, 0x35d9e8, 0x652b35, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((c) => new Color(c));
-  const HI_KEYS = [0xe5e1d6, 0x35d9e8, 0xe5e1d6, 0xff5470, 0x35d9e8, 0xd54beb].map((c) => new Color(c));
+  const SHADOW_KEYS = [0x9747ff, 0x00f5ff, 0x652b35, 0xf34dff, 0x00f5ff, 0x9747ff].map((c) => new Color(c));
+  const HI_KEYS = [0xe5e1d6, 0x00f5ff, 0xe5e1d6, 0xf34dff, 0x00f5ff, 0xf34dff].map((c) => new Color(c));
   const gradeShadow = new Color();
   const gradeHi = new Color();
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
-  const FLOOR_TINTS = [0x008f65, 0x35d9e8, 0x45d6a0, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
+  const FLOOR_TINTS = [0x008f65, 0x00f5ff, 0x00d990, 0xf34dff, 0x00f5ff, 0x9747ff].map((hex) => new Color(hex));
   let spineTree: SpineTree | null = null;
+  let lastHoverSerial = 0;
+  let mountainChapter: MountainChapter | null = null;
+  let oceanLife: OceanLife | null = null;
+  let spaceChapter: SpaceChapter | null = null;
   let waterCrossing: WaterCrossing | null = null;
   let waterState: WaterPostState | undefined;
   let mobius: Sculpture | null = null;
   let zoneMobius: Group | null = null;
-  let zoneCell: Group | null = null;
-  let zoneKnot: Group | null = null;
   let zoneOrganism: Group | null = null;
   let zoneSublevel: Group | null = null;
   const sublevelMats: ShaderMaterial[] = [];
@@ -818,10 +832,10 @@ function initVenomElevator(): void {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.24;
-      renderer.setClearColor(0x090e0c, 1);
+      renderer.setClearColor(0x080b09, 1);
 
       scene = new Scene();
-      scene.fog = new FogExp2(0x090e0c, 0.028);
+      scene.fog = new FogExp2(0x080b09, 0.028);
       post = createCinematicPost(renderer, { mobile: isMobile });
       disposables.push({ dispose: () => post?.dispose() });
 
@@ -854,15 +868,15 @@ function initVenomElevator(): void {
       disposables.push(bgGeo, liquidBgMat);
 
       // Camera-tracking 5-light studio softbox rig
-      const hemi = new HemisphereLight(0x45d6a0, 0x071c15, 1.35);
+      const hemi = new HemisphereLight(0x00d990, 0x071c15, 1.35);
       const amb = new AmbientLight(0x071c15, 0.72);
       keyLight = new DirectionalLight(0xe5e1d6, 2.2);
       keyLight.position.set(3.4, 4.4, 4.2);
       emeraldBack = new DirectionalLight(0x008f65, 2.3);
       emeraldBack.position.set(-3.6, -2.5, 3.0);
-      rimLight = new PointLight(0x45d6a0, 6.4, 24);
+      rimLight = new PointLight(0x00d990, 6.4, 24);
       rimLight.position.set(-3.2, 2.2, 2.8);
-      dynamicAccentLight = new PointLight(0x45d6a0, 4.8, 22);
+      dynamicAccentLight = new PointLight(0x00d990, 4.8, 22);
       dynamicAccentLight.position.set(0.8, -2.2, 3.8);
       scene.add(hemi, amb, keyLight, emeraldBack, rimLight, dynamicAccentLight);
 
@@ -879,7 +893,7 @@ function initVenomElevator(): void {
           sparkLife[i] = 0;
         }
         const sparkMat = new PointsMaterial({
-          color: 0x45d6a0,
+          color: 0x00d990,
           size: 0.19,
           map: bokehTex ?? undefined,
           transparent: true,
@@ -897,12 +911,10 @@ function initVenomElevator(): void {
       // ZONE 0: Reflective seal, folded ribbon and suspended particles
       // ════════════════════════════════════════════════════════════════════
       {
-        entrance = createEntrance(isMobile, disposables);
-        scene.add(entrance.root);
-        // v2 §4: dense multicolour hero field + V halo (rides the seal's rotation).
-        heroField = createHeroField(isMobile, disposables);
-        scene.add(heroField.root);
-        entrance.seal.add(heroField.halo);
+        // v4 §2: the opening is one organism. The V seal, hero field, trefoil
+        // and cell no longer appear here (kept in the codebase for reuse).
+        openingOrganism = createOpeningOrganism(isMobile, disposables);
+        scene.add(openingOrganism.root);
 
         // (The old y = -14 horizon plane is gone: the cell membrane is the threshold now.)
       }
@@ -913,6 +925,12 @@ function initVenomElevator(): void {
       // ════════════════════════════════════════════════════════════════════
       spineTree = createSpineTree(isMobile, disposables);
       scene.add(spineTree.root);
+      mountainChapter = createMountain(isMobile, disposables);
+      scene.add(mountainChapter.root);
+      oceanLife = createOceanLife(isMobile, disposables);
+      scene.add(oceanLife.root);
+      spaceChapter = createSpace(isMobile, disposables);
+      scene.add(spaceChapter.root);
       waterCrossing = createWaterCrossing(isMobile, disposables);
       scene.add(waterCrossing.root);
 
@@ -921,15 +939,7 @@ function initVenomElevator(): void {
       // State 07 (y = -85): Liquid Organism · State 08 (y = -95): Möbius.
       // ════════════════════════════════════════════════════════════════════
       {
-        cellSculpture = createArtificialCell(isMobile, disposables);
-        zoneCell = cellSculpture.root;
-        FOCUS_RADIUS.set(cellSculpture.root, 1.25);
-        scene.add(zoneCell);
 
-        trefoil = createTrefoil(isMobile, disposables);
-        zoneKnot = trefoil.root;
-        FOCUS_RADIUS.set(trefoil.root, 1.6);
-        scene.add(zoneKnot);
 
         // Experiment 000: the DNA stream, Growth tree and depth field that tie every floor together.
         evolution = createEvolutionStream(isMobile, disposables);
@@ -1101,6 +1111,7 @@ function initVenomElevator(): void {
           disposables,
         });
         dnaNavRig.rootGroup.visible = false;
+        dnaNavRig.setAutoIndex(!motionQuery.matches);
         scene.add(dnaNavRig.rootGroup);
       }
 
@@ -1135,8 +1146,6 @@ function initVenomElevator(): void {
           obj.position.set(MathUtils.lerp(h.mobileX, h.x, frame), h.y, h.z);
           obj.scale.setScalar(mobileViewport ? mobileScale : 1);
         };
-        place(zoneCell, HERO.cell, 0.82);
-        place(zoneKnot, HERO.knot, 0.8);
         place(zoneOrganism, HERO.organism, 0.82);
         place(zoneMobius, HERO.mobius, 0.72);
         spineTree?.layout({ mobile: mobileViewport });
@@ -1610,6 +1619,16 @@ function initVenomElevator(): void {
     if (wasActive) syncDnaTelemetryUi(true);
   };
 
+  // Procedural system-access fragments, one voice per category (examples).
+  const ACCESS_FRAGMENTS: Record<string, [string[], string[], string[]]> = {
+    experiments: [['> chamber.pressure = nominal'], ['> specimen.trace(EXP_*)', '> mutation.log.unseal()'], ['> containment.release()']],
+    'venom-theory': [['> synapse.handshake()'], ['> hypothesis.graph.load()', '> theory.weights.decrypt()'], ['> neural.route.open()']],
+    'lab-notes': [['> notebook.spine.scan()'], ['> ink.layer.restore()', '> margin.notes.decode()'], ['> archive.page.turn()']],
+    archive: [['> index.cold_storage.wake()'], ['> record.hash.verify()', '> catalogue.reassemble()'], ['> vault.door.cycle()']],
+    'the-subject': [['> biometric.sample.read()'], ['> identity.helix.match()', '> subject.file.unseal()'], ['> observation.window.clear()']],
+    acquisitions: [['> preservation.temp = -80C'], ['> specimen.jar.label()', '> provenance.chain.verify()'], ['> chamber.seal.release()']],
+  };
+
   const launchDnaFlythrough = (modIdx: number) => {
     const cfg = dnaNavRig?.getModuleByIndex(modIdx);
     if (!dnaNavRig || !cfg?.href) return;
@@ -1620,6 +1639,8 @@ function initVenomElevator(): void {
 
     abortDnaTransition();
     dnaTransitionActive = true;
+    const frag = ACCESS_FRAGMENTS[cfg.id];
+    spineTree?.kick(elapsed);
     const lines: string[] = [];
     const pushStage = (stageLabel: string, nextLines: string[]) => {
       if (!dnaTransitionActive) return;
@@ -1645,7 +1666,8 @@ function initVenomElevator(): void {
       dnaNavRig?.alignModuleForEntry(modIdx);
       pushStage('STAGE_02 // AXIS ALIGNMENT', [
         '> neural.connection.establish()',
-        '> motor.axis.align()',
+        `> motor.${cfg.motorId.toLowerCase()}.align()`,
+        ...(frag?.[0] ?? []),
       ]);
     }, [], 0.18);
 
@@ -1655,7 +1677,7 @@ function initVenomElevator(): void {
       dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: false });
       pushStage('STAGE_03 // DECRYPTION', [
         '> rotation.lock()',
-        '> archive.decrypt()',
+        ...(frag?.[1] ?? ['> archive.decrypt()']),
       ]);
     }, [], 0.42);
 
@@ -1663,7 +1685,7 @@ function initVenomElevator(): void {
     tl.call(() => {
       dnaNavRig?.setDecryptionProgress(modIdx, 1.0);
       dnaNavRig?.setModuleStatusOverride('GRANTED');
-      pushStage('STAGE_04 // MATERIAL TRANSFORMATION', ['> access.granted = true']);
+      pushStage('STAGE_04 // MATERIAL TRANSFORMATION', [...(frag?.[2] ?? []), `> ${cfg.envName.toLowerCase().replace(/[^a-z]+/g, '_')}.access = GRANTED`]);
     }, [], 0.78);
 
     // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the unlocked glass panel)
@@ -2086,7 +2108,11 @@ function initVenomElevator(): void {
     if (renderer && scene && camera && !doorPlaying) {
       const kf = sampleWorldCamera(smoothMorph);
       const isPortrait = camera.aspect < 0.85;
-      const portraitPullback = isPortrait ? (0.85 - camera.aspect) * 3.8 : 0;
+      // v4: the whole organism has to fit a phone's width at rest; the extra
+      // pullback eases out as the camera dives into it.
+      const portraitPullback = isPortrait
+        ? (0.85 - camera.aspect) * (3.8 + 9.0 * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.3)))
+        : 0;
       const xScale = isPortrait ? 0.42 : 1.0;
       const l00PortraitOffset = isPortrait ? -0.78 * (1 - MathUtils.smoothstep(smoothMorph, 0, 0.7)) : 0;
 
@@ -2101,7 +2127,8 @@ function initVenomElevator(): void {
       const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph, focusCam.mix);
       const flyMix = dnaCamFly.mix;
       let px = camPosX;
-      let py = camPosY;
+      // v4: never let the camera dip into the mountain's slopes.
+      let py = smoothMorph > 3.0 && smoothMorph < 3.47 ? Math.max(camPosY, mountainSurfaceY(camPosX, camPosZ) + 1.4) : camPosY;
       let pz = camPosZ;
       let lx = kf.lookX * xScale;
       let ly = kf.lookY + l00PortraitOffset;
@@ -2149,7 +2176,7 @@ function initVenomElevator(): void {
 
         const sOxblood = MathUtils.smoothstep(smoothMorph, 2.35, 3.0) * (1 - MathUtils.smoothstep(smoothMorph, 3.2, 3.85));
         const sDeep = MathUtils.smoothstep(smoothMorph, 3.4, 4.1);
-        dynamicAccentLight.color.setHex(0x45d6a0);
+        dynamicAccentLight.color.setHex(0x00d990);
         if (sOxblood > 0.05) dynamicAccentLight.color.lerp({ r: 0.3961, g: 0.1686, b: 0.2078 } as never, sOxblood);
         if (sDeep > 0.05) dynamicAccentLight.color.lerp({ r: 0.2078, g: 0.851, b: 0.9098 } as never, sDeep);
       }
@@ -2167,30 +2194,27 @@ function initVenomElevator(): void {
         poolMat.uniforms.uInteract.value = smoothInteract;
       }
 
-      const settled = entrance?.update(dt, elapsed, smoothMorph, (smoothPtrX-.5)*smoothInteract,
-        (smoothPtrY-.5)*smoothInteract, renderer.domElement.height);
-      if (settled && stage && !stage.dataset.sealReady) stage.dataset.sealReady = '1';
-      if (heroField && camera) heroField.update(dt, elapsed, smoothMorph, camera, smoothPtrX, smoothPtrY, smoothInteract, renderer.domElement.height);
+      openingOrganism?.update(Math.min(dt, 0.1), elapsed, smoothMorph, camera.position.y, renderer.domElement.height, dnaNavRig?.getAxisSpin() ?? 0);
+      if (openingOrganism && stage && !stage.dataset.sealReady && elapsed > 1.65) stage.dataset.sealReady = '1';
 
       // Zone culling: each floor's sculpture only exists inside its camera envelope.
       const camY = camera.position.y;
       const ptrX = 0.5 + (smoothPtrX - 0.5) * smoothInteract;
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
-      spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
-      if (waterCrossing && camera) waterState = waterCrossing.update(Math.min(dt, 0.1), elapsed, camera, pixels);
-      evolution?.update(elapsed, camY, pixels, ptrX);
-      if (zoneCell && cellSculpture) {
-        zoneCell.visible = camY < -3 && camY > -34;
-        if (zoneCell.visible) {
-          setPointPixels(zoneCell, pixels);
-          cellSculpture.update(elapsed, ptrX, ptrY);
+      if (dnaNavRig && spineTree) {
+        const serial = dnaNavRig.getHoverSerial();
+        if (serial !== lastHoverSerial) {
+          lastHoverSerial = serial;
+          if (!motionQuery.matches) spineTree.kick(elapsed);
         }
       }
-      if (zoneKnot && trefoil) {
-        zoneKnot.visible = camY < -0.6 && camY > -26;
-        if (zoneKnot.visible) trefoil.update(elapsed, ptrX, ptrY);
-      }
+      spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
+      mountainChapter?.update(dt, elapsed, smoothMorph, camY, pixels);
+      oceanLife?.update(dt, elapsed, smoothMorph, camY, pixels);
+      spaceChapter?.update(dt, elapsed, smoothMorph, camY, pixels);
+      if (waterCrossing && camera) waterState = waterCrossing.update(Math.min(dt, 0.1), elapsed, camera, pixels);
+      evolution?.update(elapsed, camY, pixels, ptrX);
       if (zoneMobius && mobius) {
         zoneMobius.visible = camY < -84 && camY > -108;
         if (zoneMobius.visible) mobius.update(elapsed, ptrX, ptrY);
@@ -2200,7 +2224,8 @@ function initVenomElevator(): void {
         if (zoneOrganism.visible) organism.update(elapsed, ptrX, ptrY);
       }
       if (zoneSublevel && singularity) {
-        zoneSublevel.visible = camY < -90;
+        // v4: the galaxy that aligns into DNA replaces the singularity.
+        zoneSublevel.visible = false;
         if (zoneSublevel.visible) {
           setPointPixels(singularity.root, pixels);
           singularity.update(elapsed, ptrX, ptrY);
