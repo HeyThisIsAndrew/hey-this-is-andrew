@@ -441,7 +441,7 @@ try {
         sixFloors: [0, 1, 2, 3, 4, 5].every((i) => Boolean(document.getElementById(`floor-0${i}`))),
         l00CtaCount: l00Buttons,
         reticleBefore: reticle ? getComputedStyle(reticle).transform : '',
-        coordXBefore: document.querySelector('[data-coord-x]')?.textContent?.trim(),
+        heroCopy: document.getElementById('hero-title')?.textContent?.replace(/\s+/g, ' ').trim(),
         initialReadout: document.querySelector('[data-hud-mobile-readout]')?.textContent?.trim(),
         morph0: Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1),
       };
@@ -449,7 +449,6 @@ try {
 
     await page.touchscreen.tap(110, 290);
     await page.waitForTimeout(120);
-    const coordXAfterTap = await page.locator('[data-coord-x]').textContent();
     results.collisions.push(...(await checkMobileDockAndCollisions(page, 'mobile-390-l00')));
     await page.locator('#venom-elevator-stage[data-seal-ready="1"]').waitFor({ state: 'attached', timeout: 20000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-mobile-390-l00.png') });
@@ -574,7 +573,7 @@ try {
       canvasReady: mobileInit.canvasReady,
       sixFloors: mobileInit.sixFloors,
       l00CtaCount: mobileInit.l00CtaCount,
-      interferenceUpdatedCoords: mobileInit.coordXBefore !== coordXAfterTap?.trim(),
+      heroCopyV4: mobileInit.heroCopy === 'THE VENOM LAB Where worlds are created.',
       reticleRotatesOnScroll: mobileInit.reticleBefore !== reticleDuringL02,
       l02CardVisibleInViewport,
       archivalPaperBg: paperBg,
@@ -1069,6 +1068,7 @@ try {
     F.push(`Mobile transfer ${results.transferBytesMobileHome} >= 2MB`);
   }
   if (!results.mobilePass5.headerCompactOnMobile) F.push('Header is not compact on mobile');
+  if (!results.mobilePass5.heroCopyV4) F.push('Hero copy is not THE VENOM LAB / Where worlds are created.');
   if (results.mobilePass5.l00CtaCount !== 2) F.push(`Expected 2 L-00 CTAs, got ${results.mobilePass5.l00CtaCount}`);
   if (!results.mobilePass5.l02CardVisibleInViewport) F.push('L-02 Archival Paper glass card not on screen in 390px viewport');
   // v2 §2: Lab Note cards are projected, never opaque paper.
