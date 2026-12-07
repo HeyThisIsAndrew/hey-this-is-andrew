@@ -160,11 +160,14 @@ const LEAF_FRAG = /* glsl */ `
     float u = vLeaf.x, v = vLeaf.y;
     float mask, edge;
     if (vRegion > 1.5) {
-      // Mechanical plate: a hexagon with a machined inner ring.
+      // Mechanical plate: a honeycomb hexagon with dual precision encoder grooves + micro-lattice.
       float h = hexMask(vec2(u, (v - 0.5) * 2.0));
       if (h > 0.98) discard;
       mask = 1.0;
-      edge = smoothstep(0.8, 0.98, h) + 0.6 * smoothstep(0.03, 0.0, abs(h - 0.55));
+      float ringA = smoothstep(0.032, 0.0, abs(h - 0.62));
+      float ringB = smoothstep(0.024, 0.0, abs(h - 0.34));
+      float ticks = step(0.65, fract(atan(v - 0.5, u) * 3.8197));
+      edge = smoothstep(0.78, 0.98, h) + 0.72 * ringA + 0.52 * ringB * (0.4 + 0.6 * ticks);
     } else {
       // Leaf membrane: lanceolate outline.
       float w = pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.75) * (vRegion < 0.5 ? 1.0 : 0.8);
@@ -339,7 +342,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   // ── Membranes ───────────────────────────────────────────────────────────
   const shells = isMobile
     ? [{ n: 420, shell: 0, size: 0.12 }, { n: 650, shell: 0.5, size: 0.2 }, { n: 520, shell: 1, size: 0.32 }]
-    : [{ n: 1100, shell: 0, size: 0.1 }, { n: 1900, shell: 0.5, size: 0.17 }, { n: 1600, shell: 1, size: 0.27 }];
+    : [{ n: 1400, shell: 0, size: 0.095 }, { n: 2400, shell: 0.5, size: 0.165 }, { n: 2000, shell: 1, size: 0.26 }];
   const total = shells.reduce((a, s) => a + s.n, 0);
   const dirs = new Float32Array(total * 3);
   const seeds = new Float32Array(total * 4);
@@ -401,8 +404,8 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   disposables.push(leafBase, leafGeo, leafMat);
 
   // ── Fibres ──────────────────────────────────────────────────────────────
-  const FIB = isMobile ? 90 : 180;
-  const FSEG = isMobile ? 14 : 22;
+  const FIB = isMobile ? 96 : 240;
+  const FSEG = isMobile ? 14 : 24;
   const fPos: number[] = [];
   const fEnd: number[] = [];
   const fInfo: number[] = [];
@@ -443,7 +446,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   disposables.push(fGeo, fMat);
 
   // ── Core and dust ───────────────────────────────────────────────────────
-  const DN = isMobile ? 900 : 2400;
+  const DN = isMobile ? 900 : 3200;
   const dPos = new Float32Array(DN * 3);
   const dSeed = new Float32Array(DN * 4);
   for (let k = 0; k < DN; k += 1) {
@@ -487,17 +490,16 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   disposables.push(aGeo, aMat);
 
   const light = [0.6, 0.7, 0.4];
-  let turn = 0;
 
   return {
     root,
-    update(dt, time, morph, camY, pixels, spin) {
+    update(_dt, time, morph, camY, pixels, spin) {
       root.visible = camY > -30 && morph < 1.05;
       if (!root.visible) return;
       const open = MathUtils.smoothstep(morph, 0.0, 0.2);
       const unravel = MathUtils.smoothstep(morph, 0.14, 0.58);
-      // Colour evolves across the opening: emerald → lime → cyan → teal → blue.
-      const evo = 0.15 + MathUtils.smoothstep(morph, 0.0, 0.7) * 3.6 + 0.25 * Math.sin(time * 0.12);
+      // Colour evolves across the opening: emerald → lime → cyan → teal → blue → UV → orchid.
+      const evo = 0.15 + MathUtils.smoothstep(morph, 0.0, 0.92) * 5.45 + 0.22 * Math.sin(time * 0.12);
       const fade = 1 - MathUtils.smoothstep(morph, 0.9, 1.04);
       // A slow orbiting key light: surfaces wake as it passes.
       const la = time * 0.16;
@@ -519,9 +521,8 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       dMat.uniforms.uPixels.value = pixels;
       aMat.uniforms.uEvo.value = evo;
       aMat.uniforms.uFade.value = fade * (1 - unravel);
-      // The organism turns slowly; it stops turning as it unravels so the
-      // helix stays aligned with the DNA below.
-      turn = (turn + dt * 0.05) % (Math.PI * 2);
+      // Deterministic slow turn that stops as it unravels so helix aligns cleanly on forward & reverse scroll.
+      const turn = (time * 0.05) % (Math.PI * 2);
       const wrapped = turn > Math.PI ? turn - Math.PI * 2 : turn;
       root.rotation.y = wrapped * (1 - unravel);
     },
