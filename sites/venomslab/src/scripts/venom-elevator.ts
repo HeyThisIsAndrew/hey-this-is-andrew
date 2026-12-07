@@ -978,9 +978,9 @@ function initVenomElevator(): void {
             visibleFrom: -18, visibleTo: -50,
           });
           glassCards.addRing(c.notes, {
-            axis: { x: 0, mobileX: 0, z: -1.65 },
-            radius: 3.0, mobileRadius: 1.9,
-            yTop: -45.0, yStep: 2.9, angle0: -0.45, angleStep: 2.2,
+            axis: { x: -1.45, mobileX: 0, z: -1.55 },
+            radius: 3.45, mobileRadius: 1.55,
+            yTop: -44.4, yStep: 2.8, angle0: -0.35, angleStep: 2.2,
             width: 1.66, height: 2.26, morphAnchor: 2.0,
             visibleFrom: -32, visibleTo: -63,
           });
@@ -993,9 +993,9 @@ function initVenomElevator(): void {
           });
           glassCards.addRing(c.specimens, {
             axis: { x: HERO.organism.x, mobileX: 0, z: -2.0 },
-            radius: 3.05, mobileRadius: 2.0,
-            yTop: -81.6, yStep: 1.25, angle0: 0.0, angleStep: (Math.PI * 2) / Math.max(1, c.specimens.length),
-            width: 1.46, height: 1.9, morphAnchor: 4.0,
+            radius: 4.35, mobileRadius: 2.35,
+            yTop: -83.2, yStep: 1.35, angle0: 0.0, angleStep: (Math.PI * 2) / Math.max(1, c.specimens.length),
+            width: 1.32, height: 1.72, morphAnchor: 4.0,
             visibleFrom: -70, visibleTo: -99,
           });
         }
@@ -1188,7 +1188,7 @@ function initVenomElevator(): void {
             if (dnaNavRig && camera) {
               dnaNavRig.rootGroup.visible = true;
               renderer.compile(scene, camera);
-              dnaNavRig.rootGroup.visible = camera.position.y < -6 && camera.position.y > -56;
+              dnaNavRig.rootGroup.visible = camera.position.y < -6 && camera.position.y > -66;
             }
           } catch {}
           envTex.dispose();
@@ -1278,7 +1278,7 @@ function initVenomElevator(): void {
   };
 
   const dnaScramble = new TextScrambleDecoder();
-  const dnaPanel = document.getElementById('v-dna-telemetry');
+  const dnaPanel = document.getElementById('v-dna-a11y-nav');
   const dnaMotorEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-motor]') ?? null;
   const dnaStatusEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-status]') ?? null;
   const dnaRotEl = dnaPanel?.querySelector<HTMLElement>('[data-dna-rot]') ?? null;
@@ -1515,13 +1515,35 @@ function initVenomElevator(): void {
   scope.on(window, 'popstate', () => {
     if (glassCards?.focused) releaseFocus(true);
   });
-  // Automated QA only: report where a card sits on screen so tests can click it.
+  // Automated QA only: report where a card or spine-nav panel sits on screen so tests can hover/click it.
   if (navigator.webdriver) {
-    (window as unknown as { __venomCardScreen?: (id: string) => { x: number; y: number; visible: boolean } | null }).__venomCardScreen = (id: string) => {
+    (window as unknown as {
+      __venomCardScreen?: (id: string) => { x: number; y: number; visible: boolean } | null;
+      __venomNavModuleScreen?: (idx: number) => { x: number; y: number; worldZ: number; inFrontOfSpine: boolean; visible: boolean; displayedLabel: string; scrambling: boolean } | null;
+    }).__venomCardScreen = (id: string) => {
       const card = glassCards?.cardById(id);
       if (!card || !camera) return null;
       const v = card.mesh.getWorldPosition(new Vector3()).project(camera);
       return { x: (v.x + 1) * 0.5 * window.innerWidth, y: (1 - v.y) * 0.5 * window.innerHeight, visible: card.ring.group.visible && v.z < 1 };
+    };
+    (window as unknown as {
+      __venomNavModuleScreen?: (idx: number) => { x: number; y: number; worldZ: number; inFrontOfSpine: boolean; visible: boolean; displayedLabel: string; scrambling: boolean } | null;
+    }).__venomNavModuleScreen = (idx: number) => {
+      if (!dnaNavRig || !camera) return null;
+      const wp = new Vector3();
+      dnaNavRig.getWorldTargetForModule(idx, wp);
+      const worldZ = wp.z;
+      const v = wp.clone().project(camera);
+      const hs = dnaNavRig.getModuleHoverState(idx);
+      return {
+        x: (v.x + 1) * 0.5 * window.innerWidth,
+        y: (1 - v.y) * 0.5 * window.innerHeight,
+        worldZ,
+        inFrontOfSpine: worldZ > -1.65,
+        visible: dnaNavRig.rootGroup.visible && v.z < 1,
+        displayedLabel: hs.displayedLabel,
+        scrambling: hs.scrambling,
+      };
     };
   }
   if (cardFocusBack) scope.on(cardFocusBack, 'click', () => releaseFocus());
@@ -1611,6 +1633,9 @@ function initVenomElevator(): void {
       const total = dnaNavRig.getModuleCount();
       for (let i = 0; i < total; i += 1) {
         dnaNavRig.setDecryptionProgress(i, 0);
+        dnaNavRig.setModuleExtend(i, 0);
+        dnaNavRig.setDissolveProgress(i, 0);
+        dnaNavRig.setAccessLogLines(i, []);
       }
     }
     if (dnaCamFly.mix > 0.001) {
@@ -1647,6 +1672,7 @@ function initVenomElevator(): void {
       if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = stageLabel;
       lines.push(...nextLines);
       if (dnaDecryptLogEl) dnaDecryptLogEl.textContent = lines.join('\n');
+      dnaNavRig?.setAccessLogLines(modIdx, lines);
       syncDnaTelemetryUi(true);
     };
 
@@ -1656,14 +1682,16 @@ function initVenomElevator(): void {
     dnaNavRig?.setModuleStatusOverride('ALIGNING');
     dnaNavRig?.setDimOthers(modIdx, 1.0);
     dnaNavRig?.triggerModuleHover(modIdx);
+    dnaNavRig?.setModuleExtend(modIdx, 0.35);
     pushStage('STAGE_01 // REQUEST RECEIVED', [`> module.request(${cfg.label})`]);
 
     const tl = gsap.timeline();
     dnaTransitionTl = tl;
 
-    // STAGE 02: AXIS ALIGNMENT
+    // STAGE 02: AXIS ALIGNMENT + OUTWARD RADIAL ARM EXTENSION
     tl.call(() => {
       dnaNavRig?.alignModuleForEntry(modIdx);
+      dnaNavRig?.setModuleExtend(modIdx, 1.0);
       pushStage('STAGE_02 // AXIS ALIGNMENT', [
         '> neural.connection.establish()',
         `> motor.${cfg.motorId.toLowerCase()}.align()`,
@@ -1688,9 +1716,10 @@ function initVenomElevator(): void {
       pushStage('STAGE_04 // MATERIAL TRANSFORMATION', [...(frag?.[2] ?? []), `> ${cfg.envName.toLowerCase().replace(/[^a-z]+/g, '_')}.access = GRANTED`]);
     }, [], 0.78);
 
-    // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the unlocked glass panel)
+    // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the dissolving glass shards)
     tl.call(() => {
       if (!dnaTransitionActive || !dnaNavRig) return;
+      dnaNavRig.setDissolveProgress(modIdx, 1.0);
       dnaNavRig.getWorldTargetForModule(modIdx, dnaTargetVec);
       dnaCamFly.x = dnaTargetVec.x;
       dnaCamFly.y = dnaTargetVec.y;
@@ -1801,10 +1830,10 @@ function initVenomElevator(): void {
     if (moveDist > 0.025) spawnSpark(targetPtrX, targetPtrY);
 
     const targetEl = e.target as HTMLElement | null;
-    const overInteractiveDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-telemetry'));
+    const overInteractiveDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav'));
 
     let hitModIdx = -1;
-    if (camera && dnaNavRig && camera.position.y < -14 && camera.position.y > -46) {
+    if (camera && dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
       hitModIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
       if (hitModIdx >= 0 && !overInteractiveDom) {
         dnaNavRig.triggerModuleHover(hitModIdx);
@@ -1832,8 +1861,8 @@ function initVenomElevator(): void {
   scope.on(window, 'pointerdown', (e) => {
     onPointerMove(e);
     const targetEl = e.target as HTMLElement | null;
-    const overDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal, #v-dna-telemetry'));
-    if (!overDom && camera && dnaNavRig && camera.position.y < -15 && camera.position.y > -44) {
+    const overDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav'));
+    if (!overDom && camera && dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
       dnaDragActive = true;
       dnaDragStartX = e.clientX;
       dnaLastDragX = e.clientX;
@@ -1867,11 +1896,11 @@ function initVenomElevator(): void {
   scope.on(window, 'click', (e) => {
     if (!camera || e.defaultPrevented || dnaDragDistance > 12) return;
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #venom-home-terminal, #v-dna-telemetry')) return;
+    if (targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav')) return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     pointerNdc.set((e.clientX / w) * 2 - 1, -((e.clientY / h) * 2 - 1));
-    if (dnaNavRig && camera.position.y < -14 && camera.position.y > -46) {
+    if (dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
       const modIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
       const modCfg = modIdx >= 0 ? dnaNavRig.getModuleByIndex(modIdx) : undefined;
       if (modCfg?.href) {
@@ -2285,7 +2314,7 @@ function initVenomElevator(): void {
       }
 
       if (dnaNavRig) {
-        const dnaInView = camera.position.y < -6 && camera.position.y > -56;
+        const dnaInView = camera.position.y < -6 && camera.position.y > -66;
         dnaNavRig.rootGroup.visible = dnaInView;
         if (dnaInView) {
           dnaNavRig.update(dt, elapsed, smoothMorph, camera.position);
@@ -2294,7 +2323,7 @@ function initVenomElevator(): void {
       }
 
       if (botanicalOceanic) {
-        botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY);
+        botanicalOceanic.update(elapsed, camera.position.y, smoothPtrX, smoothPtrY, smoothMorph);
       }
 
       if (post) {

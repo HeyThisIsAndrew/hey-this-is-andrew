@@ -11,6 +11,7 @@
 // The husky is a TEMP procedural stand-in until a real model is supplied.
 // ─────────────────────────────────────────────────────────────────────────────
 import { C, CreatureBuilder, creatureMaterial, type V3 } from './creature-kit.ts';
+import { applyCreatureLook, createLazyCreature } from './creature-loader.ts';
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -136,16 +137,21 @@ const MTN_FRAG = /* glsl */ `
     vec3 snowCol = vec3(0.898, 0.8824, 0.8392) * (0.12 + 0.55 * diff) + vec3(0.0, 0.9608, 1.0) * fres * 0.25;
     snowCol += vec3(1.0) * step(0.985, fract(sin(dot(floor(vWorld * 40.0), vec3(7.1, 3.7, 5.3))) * 9183.1)) * 0.8 * diff;
     col = mix(col, snowCol, snow);
-    // Meltwater channels run straight down the flanks and glow as it melts.
+    // Meltwater channels run straight down the flanks and widen into shimmering liquid sheets as it melts.
     float r = length(vLocal.xz);
     float a = atan(vLocal.z, vLocal.x);
-    float u = a * 11.0 / 6.2832 + 0.16 * sin(r * 0.9 + a * 3.0);
+    float u = a * 12.0 / 6.2832 + 0.18 * sin(r * 0.9 + a * 3.0);
     float d = abs(fract(u) - 0.5);
-    float chan = smoothstep(0.05, 0.0, d) * smoothstep(0.98, 0.55, vH) * (1.0 - snow);
-    float flow = 0.3 + 0.7 * pow(fract(r * 0.55 - uTime * 0.7 + floor(u) * 0.37), 3.0);
+    float chanW = mix(0.055, 0.22, uMelt);
+    float chan = smoothstep(chanW, 0.0, d) * smoothstep(0.99, 0.28, vH) * (1.0 - snow * 0.85);
+    float flow = 0.35 + 0.65 * pow(fract(r * 0.62 - uTime * 0.85 + floor(u) * 0.37), 2.4);
     vec3 water = mix(vec3(0.0, 1.0, 0.8118), vec3(0.0, 0.9608, 1.0), flow);
-    col += water * chan * flow * (0.12 + 1.5 * uMelt);
-    col += water * (1.0 - snow) * uMelt * 0.05 * (0.5 + 0.5 * sin(vWorld.y * 5.0 + uTime * 2.0));
+    water = mix(water, vec3(0.2549, 0.4118, 1.0), smoothstep(0.45, 0.0, vH) * 0.45);
+    col += water * chan * flow * (0.18 + 2.1 * uMelt);
+    // Wet rock / sheet melt glistening near the ocean waterline
+    float sheetMelt = smoothstep(0.55, 0.05, vH) * uMelt;
+    col = mix(col, col * 0.65 + water * (0.28 + 0.55 * fres + 0.45 * pow(max(dot(R, L), 0.0), 18.0)), sheetMelt * (1.0 - snow));
+    col += water * (1.0 - snow) * uMelt * 0.09 * (0.5 + 0.5 * sin(vWorld.y * 5.0 + uTime * 2.2));
     // Glowing survey wireframe over the crystal.
     vec2 g = vGrid * vec2(0.5, 0.5);
     vec2 gw = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), 1e-4);
@@ -172,18 +178,33 @@ const AURORA_VERT = /* glsl */ `
   }
 `;
 const AURORA_FRAG = /* glsl */ `
-  uniform float uTime, uFade, uPhase;
+  uniform float uTime, uFade, uPhase, uScroll;
   uniform vec3 uCol1, uCol2;
   varying vec2 vUv;
+  vec3 auroraPalette(float t) {
+    vec3 em = vec3(0.0, 0.851, 0.5647);
+    vec3 cy = vec3(0.0, 0.9608, 1.0);
+    vec3 bl = vec3(0.2549, 0.4118, 1.0);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0);
+    vec3 mg = vec3(0.9529, 0.302, 1.0);
+    t = clamp(t, 0.0, 1.0) * 4.0;
+    vec3 c = mix(em, cy, smoothstep(0.0, 1.0, t));
+    c = mix(c, bl, smoothstep(1.0, 2.0, t));
+    c = mix(c, uv, smoothstep(2.0, 3.0, t));
+    c = mix(c, mg, smoothstep(3.0, 4.0, t));
+    return c;
+  }
   void main() {
     float x = vUv.x;
-    float rays = 0.5 + 0.5 * sin(x * 160.0 + sin(x * 13.0 + uTime * 0.35 + uPhase) * 7.0);
-    rays = pow(rays, 3.0);
-    float band = smoothstep(0.0, 0.14, vUv.y) * pow(1.0 - vUv.y, 1.7);
-    float wave = 0.55 + 0.45 * sin(x * 9.0 - uTime * 0.45 + uPhase);
-    vec3 c = mix(uCol1, uCol2, clamp(vUv.y * 1.3 + 0.2 * sin(x * 5.0 + uTime * 0.2), 0.0, 1.0));
-    float a = band * (0.3 + 0.7 * rays) * wave * smoothstep(0.0, 0.12, x) * smoothstep(1.0, 0.88, x);
-    gl_FragColor = vec4(c * a * 1.35 * uFade, 1.0);
+    float rays = 0.5 + 0.5 * sin(x * 130.0 + sin(x * 11.0 + uTime * 0.38 + uPhase) * 6.0);
+    rays = pow(rays, 2.0);
+    float band = smoothstep(0.0, 0.16, vUv.y) * pow(1.0 - vUv.y, 1.35);
+    float wave = 0.55 + 0.45 * sin(x * 8.0 - uTime * 0.42 + uPhase);
+    vec3 evo1 = auroraPalette(uScroll * 0.72 + 0.12 * sin(x * 4.0 + uPhase));
+    vec3 evo2 = auroraPalette(uScroll * 0.72 + 0.35 + 0.15 * cos(x * 3.0 + uTime * 0.15));
+    vec3 c = mix(mix(uCol1, evo1, 0.68), mix(uCol2, evo2, 0.68), clamp(vUv.y * 1.25 + 0.2 * sin(x * 5.0 + uTime * 0.2), 0.0, 1.0));
+    float a = band * (0.42 + 0.58 * rays) * wave * smoothstep(0.0, 0.1, x) * smoothstep(1.0, 0.9, x);
+    gl_FragColor = vec4(c * a * 2.1 * uFade, 1.0);
   }
 `;
 
@@ -347,14 +368,14 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
   root.add(mountain);
   disposables.push(mGeo, mMat);
 
-  // Aurora: three curtains behind and above the summit.
+  // Aurora: three sweeping curtains visible right behind the summit and husky frame, evolving with scroll.
   const curtains: ShaderMaterial[] = [];
-  const cGeo = new PlaneGeometry(34, 9, isMobile ? 64 : 128, 1);
+  const cGeo = new PlaneGeometry(42, 16, isMobile ? 64 : 128, 1);
   disposables.push(cGeo);
   const cSpecs = [
-    { y: SUMMIT_WORLD.y + 9.5, z: MTN.z - 10, c1: [0.0, 1.0, 0.8118], c2: [0.5922, 0.2784, 1.0], ph: 0 },
-    { y: SUMMIT_WORLD.y + 12.5, z: MTN.z - 15, c1: [0.0, 0.851, 0.5647], c2: [0.2549, 0.4118, 1.0], ph: 2.1 },
-    { y: SUMMIT_WORLD.y + 7.5, z: MTN.z - 6, c1: [0.0, 0.9608, 1.0], c2: [0.9529, 0.302, 1.0], ph: 4.2 },
+    { x: MTN.x - 1.5, y: SUMMIT_WORLD.y + 1.8, z: MTN.z - 9, ry: -0.18, c1: [0.0, 0.851, 0.5647], c2: [0.5922, 0.2784, 1.0], ph: 0 },
+    { x: MTN.x + 1.2, y: SUMMIT_WORLD.y + 4.5, z: MTN.z - 14, ry: -0.22, c1: [0.0, 0.9608, 1.0], c2: [0.2549, 0.4118, 1.0], ph: 2.1 },
+    { x: MTN.x - 3.2, y: SUMMIT_WORLD.y + 0.4, z: MTN.z - 6, ry: -0.12, c1: [0.0, 0.9608, 1.0], c2: [0.9529, 0.302, 1.0], ph: 4.2 },
   ];
   for (const s of cSpecs) {
     const mat = new ShaderMaterial({
@@ -364,6 +385,7 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
         uTime: { value: 0 },
         uFade: { value: 0 },
         uPhase: { value: s.ph },
+        uScroll: { value: 0 },
         uCol1: { value: new Vector3(s.c1[0], s.c1[1], s.c1[2]) },
         uCol2: { value: new Vector3(s.c2[0], s.c2[1], s.c2[2]) },
       },
@@ -373,8 +395,8 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
       side: DoubleSide,
     });
     const m = new Mesh(cGeo, mat);
-    m.position.set(MTN.x, s.y, s.z);
-    m.rotation.x = -0.25;
+    m.position.set(s.x, s.y, s.z);
+    m.rotation.set(-0.22, s.ry, 0);
     m.frustumCulled = false;
     root.add(m);
     curtains.push(mat);
@@ -433,32 +455,54 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
   root.add(husky);
   disposables.push(hGeo, hMat);
 
+  const lazyHusky = createLazyCreature({
+    url: '/models/husky.glb',
+    name: 'husky-vinci-glb',
+    targetSize: 1.65,
+    alignYaw: Math.PI / 2,
+    preferredClips: ['Idle_2', 'Idle'],
+    styleMaterial: (mat) => {
+      mat.roughness = 0.42;
+      mat.metalness = 0.12;
+      mat.emissive.setHex(0x004438);
+      mat.emissiveIntensity = 0.04;
+      applyCreatureLook(mat, 'aurora', 0x00ffcf);
+    },
+    disposables,
+  });
+  lazyHusky.state.group.position.copy(HUSKY_WORLD).add(new Vector3(0, 0.35, 0));
+  lazyHusky.state.group.rotation.y = Math.PI / 2 - 0.85;
+  root.add(lazyHusky.state.group);
+
   const light = mMat.uniforms.uLightDir.value as Vector3;
   const auroraA = new Vector3(0, 1.0, 0.8118);
   const auroraB = new Vector3(0.5922, 0.2784, 1.0);
 
   return {
     root,
-    update(_dt, time, morph, camY, pixels) {
+    update(_dt, time, morph, camY, _pixels) {
+      if (morph >= 2.4) lazyHusky.ensureLoaded();
       root.visible = morph > 2.55 && morph < 4.3 && camY < -44 && camY > -98;
       if (!root.visible) return;
       const rimPulse = 0.4 + 0.3 * Math.sin(time * 0.6);
       (hMat.uniforms.uRim.value as Vector3).copy(auroraA).lerp(auroraB, 0.5 + 0.5 * Math.sin(time * 0.2)).multiplyScalar(rimPulse);
       const crystal = MathUtils.smoothstep(morph, 2.7, 3.15);
-      const melt = MathUtils.smoothstep(morph, 3.3, 3.5);
-      const aurora = MathUtils.smoothstep(morph, 3.05, 3.22) * (1 - MathUtils.smoothstep(morph, 3.42, 3.56));
-      const huskyOn = MathUtils.smoothstep(morph, 3.08, 3.2) * (1 - MathUtils.smoothstep(morph, 3.38, 3.5));
+      const melt = MathUtils.smoothstep(morph, 3.18, 3.55);
+      const aurora = MathUtils.smoothstep(morph, 2.88, 3.16) * (1 - MathUtils.smoothstep(morph, 3.45, 3.60));
+      const huskyOn = MathUtils.smoothstep(morph, 3.06, 3.18) * (1 - MathUtils.smoothstep(morph, 3.38, 3.52));
       const under = 1 - MathUtils.smoothstep(camY, -90, -78);
       mMat.uniforms.uTime.value = time;
       mMat.uniforms.uMelt.value = melt;
       mMat.uniforms.uFade.value = (0.25 + 0.75 * crystal) * (1 - 0.6 * under);
-      mMat.uniforms.uSnowLine.value = 0.52 + 0.7 * melt;
+      mMat.uniforms.uSnowLine.value = 0.42 + 0.85 * melt;
       mMat.uniforms.uWire.value = crystal;
       light.set(-0.4 + 0.25 * Math.sin(time * 0.07), 0.75, 0.5).normalize();
-      auroraTint.copy(auroraA).lerp(auroraB, 0.5 + 0.5 * Math.sin(time * 0.2)).multiplyScalar(aurora);
+      const scrollHue = MathUtils.clamp((morph - 2.9) / 0.65, 0, 1);
+      auroraTint.copy(auroraA).lerp(auroraB, Math.min(1, 0.35 + scrollHue * 0.65)).multiplyScalar(aurora);
       for (const c of curtains) {
         c.uniforms.uTime.value = time;
         c.uniforms.uFade.value = aurora;
+        c.uniforms.uScroll.value = scrollHue;
       }
       sMat.uniforms.uTime.value = time;
       sMat.uniforms.uMelt.value = melt;
@@ -466,7 +510,24 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
       snow.visible = sMat.uniforms.uFade.value > 0.001;
       hMat.uniforms.uTime.value = time;
       hMat.uniforms.uFade.value = huskyOn;
-      husky.visible = huskyOn > 0.001;
+      if (lazyHusky.state.ready) {
+        husky.visible = false;
+        lazyHusky.state.group.visible = huskyOn > 0.001;
+        lazyHusky.state.group.position.y = HUSKY_WORLD.y + 0.35 + Math.sin(time * 1.4) * 0.018;
+        if (lazyHusky.state.mixer) lazyHusky.state.mixer.setTime(time);
+        const emMix = 0.5 + 0.5 * Math.sin(time * 0.2);
+        for (const m of lazyHusky.state.materials) {
+          m.opacity = huskyOn;
+          m.emissive.setRGB(
+            auroraA.x * (1 - emMix) + auroraB.x * emMix,
+            auroraA.y * (1 - emMix) + auroraB.y * emMix,
+            auroraA.z * (1 - emMix) + auroraB.z * emMix,
+          );
+          m.emissiveIntensity = 0.05;
+        }
+      } else {
+        husky.visible = huskyOn > 0.001;
+      }
     },
   };
 }

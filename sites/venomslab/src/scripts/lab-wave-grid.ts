@@ -33,26 +33,66 @@ import {
 } from 'three';
 
 const DROPS = 6;
+const ATLAS_COLS = 4;
+
+export const WAVE_DEFAULTS = {
+  progression: 1.0,
+  displacement: 1.0,
+};
+
+interface WaveFragment {
+  code: string;
+  title?: string;
+  href: string;
+  src?: string;
+}
+
+function readWaveParams(): { progression: number; displacement: number } {
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  if (typeof window === 'undefined') return { ...WAVE_DEFAULTS };
+  const qs = new URLSearchParams(window.location.search);
+  const p = Number(qs.get('waveProg'));
+  const d = Number(qs.get('waveDisp'));
+  return {
+    progression: Number.isFinite(p) && p > 0 ? clamp(p, 0.2, 3.0) : WAVE_DEFAULTS.progression,
+    displacement: Number.isFinite(d) && d > 0 ? clamp(d, 0.2, 3.0) : WAVE_DEFAULTS.displacement,
+  };
+}
+
+function parseFragments(host: HTMLElement): WaveFragment[] {
+  const raw = host.dataset.waveFragments;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is WaveFragment => Boolean(x && typeof x.href === 'string' && typeof x.code === 'string'))
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 const VERT = /* glsl */ `
   attribute vec2 aCell;
-  uniform float uTime, uSpan, uTile;
+  attribute vec2 aFragSlot;
+  uniform float uTime, uSpan, uTile, uWaveProg, uDispAmp;
   uniform vec4 uDrops[${DROPS}];
   varying vec3 vN, vWorld;
-  varying vec2 vUv, vCell, vLp;
+  varying vec2 vUv, vCell, vLp, vFragSlot;
   varying float vH, vTop;
   float waveAt(vec2 p) {
+    float t = uTime * uWaveProg;
     float d = length(p);
-    float h = sin(d * 1.9 - uTime * 1.5) * 0.2 * exp(-d * 0.1);
+    float h = sin(d * 1.9 - t * 1.5) * 0.2 * exp(-d * 0.1);
     for (int i = 0; i < ${DROPS}; i++) {
       vec4 dr = uDrops[i];
       float age = uTime - dr.z;
       if (age < 0.0 || age > 7.0) continue;
       float dd = length(p - dr.xy);
-      float front = age * 3.4;
+      float front = age * 3.4 * uWaveProg;
       h += sin((dd - front) * 2.6) * exp(-abs(dd - front) * 1.1) * exp(-age * 0.55) * 0.55 * dr.w;
     }
-    return h;
+    return h * uDispAmp;
   }
   void main() {
     vec2 c = aCell * uSpan;
@@ -77,6 +117,7 @@ const VERT = /* glsl */ `
     vH = h;
     vCell = aCell;
     vLp = lp.xz / uTile;
+    vFragSlot = aFragSlot;
     // Text reads level across the diamond: map from the rotated position.
     vec2 q = r45 * (c + lp.xz);
     vUv = vec2(q.x, -q.y) / (uSpan * 2.0 * 1.41421356) + 0.5;
@@ -85,10 +126,10 @@ const VERT = /* glsl */ `
 `;
 
 const FRAG = /* glsl */ `
-  uniform sampler2D uTex;
-  uniform float uTime, uMode;
+  uniform sampler2D uTex, uFragTex;
+  uniform float uTime, uMode, uHasFragAtlas;
   varying vec3 vN, vWorld;
-  varying vec2 vUv, vCell, vLp;
+  varying vec2 vUv, vCell, vLp, vFragSlot;
   varying float vH, vTop;
   void main() {
     vec3 obsidian = vec3(0.0314, 0.0431, 0.0353);
@@ -110,6 +151,15 @@ const FRAG = /* glsl */ `
     float letters = tex.r;
     float frag = tex.g * uMode;
     float crest = smoothstep(0.05, 0.45, vH);
+    // Real archive-fragment plate details clipped cleanly inside each top tile face.
+    vec2 tileUv = clamp(vLp / 0.9 + 0.5, 0.02, 0.98);
+    vec2 atlasUv = vec2(
+      (vFragSlot.x + tileUv.x) / ${ATLAS_COLS}.0,
+      1.0 - (vFragSlot.y + tileUv.y) / ${ATLAS_COLS}.0
+    );
+    vec3 plate = texture2D(uFragTex, atlasUv).rgb;
+    float plateMask = (1.0 - smoothstep(0.04, 0.38, letters)) * vTop * uMode * uHasFragAtlas;
+    col = mix(col, plate * (0.62 + 0.55 * crest) + env * fres * 0.35, plateMask * 0.68);
     col += mix(emerald, cyan, crest) * letters * (0.5 + 1.6 * max(vH, 0.0) + 0.2) * vTop;
     col += ivory * frag * (0.32 + 0.5 * crest) * vTop;
     // Each tile's edge glows faintly: the grid lines.
@@ -167,9 +217,83 @@ function makeTexture(): CanvasTexture {
   return tex;
 }
 
+function makeAtlasTexture(fragments: WaveFragment[], onUpdate: () => void): CanvasTexture {
+  const size = 1024;
+  const cell = size / ATLAS_COLS;
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d')!;
+  const drawSlotFrame = (slotIdx: number, code: string) => {
+    const c4 = slotIdx % ATLAS_COLS;
+    const r4 = Math.floor(slotIdx / ATLAS_COLS) % ATLAS_COLS;
+    const x = c4 * cell;
+    const y = r4 * cell;
+    g.fillStyle = '#080B09';
+    g.fillRect(x, y, cell, cell);
+    g.strokeStyle = 'rgba(0, 217, 144, 0.35)';
+    g.lineWidth = 2;
+    g.strokeRect(x + 4, y + 4, cell - 8, cell - 8);
+    g.fillStyle = 'rgba(229, 225, 214, 0.72)';
+    g.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
+    g.fillText(code, x + 14, y + cell - 16);
+  };
+  const count = Math.min(fragments.length, ATLAS_COLS * ATLAS_COLS);
+  for (let i = 0; i < ATLAS_COLS * ATLAS_COLS; i += 1) {
+    const f = fragments[i % Math.max(count, 1)];
+    drawSlotFrame(i, f?.code ?? FRAGMENTS[i % FRAGMENTS.length]);
+  }
+  const tex = new CanvasTexture(cv);
+  tex.colorSpace = SRGBColorSpace;
+  tex.minFilter = LinearFilter;
+  tex.magFilter = LinearFilter;
+  let disposed = false;
+  (tex as CanvasTexture & { _cancelAtlas?: () => void })._cancelAtlas = () => {
+    disposed = true;
+  };
+  for (let i = 0; i < count; i += 1) {
+    const frag = fragments[i];
+    if (!frag?.src) continue;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (disposed || !img.naturalWidth || !img.naturalHeight) return;
+      const c4 = i % ATLAS_COLS;
+      const r4 = Math.floor(i / ATLAS_COLS);
+      const x = c4 * cell;
+      const y = r4 * cell;
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const sx = (img.naturalWidth - side) * 0.5;
+      const sy = (img.naturalHeight - side) * 0.5;
+      g.save();
+      g.fillStyle = '#080B09';
+      g.fillRect(x, y, cell, cell);
+      g.drawImage(img, sx, sy, side, side, x + 6, y + 6, cell - 12, cell - 12);
+      const shade = g.createLinearGradient(0, y + cell * 0.45, 0, y + cell);
+      shade.addColorStop(0, 'rgba(8, 11, 9, 0.15)');
+      shade.addColorStop(1, 'rgba(8, 11, 9, 0.88)');
+      g.fillStyle = shade;
+      g.fillRect(x + 6, y + 6, cell - 12, cell - 12);
+      g.strokeStyle = 'rgba(0, 245, 255, 0.42)';
+      g.lineWidth = 2;
+      g.strokeRect(x + 6, y + 6, cell - 12, cell - 12);
+      g.fillStyle = '#00D990';
+      g.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
+      g.fillText(frag.code, x + 16, y + cell - 18);
+      g.restore();
+      tex.needsUpdate = true;
+      onUpdate();
+    };
+    img.src = frag.src;
+  }
+  return tex;
+}
+
 export function mountLabWaveGrid(host: HTMLElement): () => void {
   const canvas = host.querySelector<HTMLCanvasElement>('canvas[data-wave-canvas]');
   if (!canvas) return () => {};
+  const fragments = parseFragments(host);
+  const waveParams = readWaveParams();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const mobile = window.matchMedia('(max-width: 767px)').matches;
   let renderer: WebGLRenderer;
@@ -194,16 +318,28 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
   geo.setAttribute('position', box.getAttribute('position'));
   geo.setAttribute('normal', box.getAttribute('normal'));
   const cells = new Float32Array(N * N * 2);
+  const fragSlots = new Float32Array(N * N * 2);
+  const slotCount = Math.max(1, Math.min(fragments.length, ATLAS_COLS * ATLAS_COLS));
   for (let i = 0; i < N; i += 1) {
     for (let j = 0; j < N; j += 1) {
       const k = (i * N + j) * 2;
       cells[k] = ((i + 0.5) / N) * 2 - 1;
       cells[k + 1] = ((j + 0.5) / N) * 2 - 1;
+      const slot = (i * 7 + j * 13) % slotCount;
+      fragSlots[k] = slot % ATLAS_COLS;
+      fragSlots[k + 1] = Math.floor(slot / ATLAS_COLS);
     }
   }
   geo.setAttribute('aCell', new InstancedBufferAttribute(cells, 2));
+  geo.setAttribute('aFragSlot', new InstancedBufferAttribute(fragSlots, 2));
   geo.instanceCount = N * N;
   const tex = makeTexture();
+  let raf = 0;
+  let visible = false;
+  const scheduleRedraw = () => {
+    if (reduced && !raf) raf = requestAnimationFrame(frame);
+  };
+  const fragTex = makeAtlasTexture(fragments, scheduleRedraw);
   const drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, -100, 0));
   const mat = new ShaderMaterial({
     vertexShader: VERT,
@@ -212,8 +348,12 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
       uTime: { value: 0 },
       uSpan: { value: span },
       uTile: { value: tile },
+      uWaveProg: { value: waveParams.progression },
+      uDispAmp: { value: waveParams.displacement },
       uDrops: { value: drops },
       uTex: { value: tex },
+      uFragTex: { value: fragTex },
+      uHasFragAtlas: { value: fragments.length > 0 ? 1 : 0 },
       uMode: { value: 0 },
     },
   });
@@ -240,7 +380,7 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
   const ro = new ResizeObserver(resize);
   ro.observe(host);
 
-  // Pointer ripples: the cursor drops new rings where it meets the field.
+  // Pointer ripples & archive-fragment tile picking.
   const ray = new Raycaster();
   const ndc = new Vector2();
   const plane = new Plane();
@@ -248,31 +388,66 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
   let nextDrop = 0;
   let lastDropAt = -10;
   let time = 0;
+  let downX = 0;
+  let downY = 0;
   const local = new Vector3();
-  const dropAt = (clientX: number, clientY: number, strength: number) => {
+  const pickGridPoint = (clientX: number, clientY: number) => {
     const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     grid.updateMatrixWorld();
     plane.setFromNormalAndCoplanarPoint(new Vector3(0, 1, 0).applyQuaternion(grid.quaternion), grid.position);
-    if (!ray.ray.intersectPlane(plane, hit)) return;
+    if (!ray.ray.intersectPlane(plane, hit)) return null;
     local.copy(hit);
     grid.worldToLocal(local);
     // Undo the 45-degree turn to land in grid space.
     const s = Math.SQRT1_2;
     const gx = s * local.x + s * local.z;
     const gz = -s * local.x + s * local.z;
-    if (Math.abs(gx) > span || Math.abs(gz) > span) return;
-    drops[nextDrop].set(gx, gz, time, strength);
+    if (Math.abs(gx) > span || Math.abs(gz) > span) return null;
+    const col = Math.min(N - 1, Math.max(0, Math.floor(((gx / span) * 0.5 + 0.5) * N)));
+    const row = Math.min(N - 1, Math.max(0, Math.floor(((gz / span) * 0.5 + 0.5) * N)));
+    return { gx, gz, col, row };
+  };
+  const dropAt = (clientX: number, clientY: number, strength: number) => {
+    const pt = pickGridPoint(clientX, clientY);
+    if (!pt) return null;
+    drops[nextDrop].set(pt.gx, pt.gz, time, strength);
     nextDrop = (nextDrop + 1) % DROPS;
     lastDropAt = time;
+    return pt;
   };
   const onMove = (e: PointerEvent) => {
-    if (time - lastDropAt > 0.45) dropAt(e.clientX, e.clientY, 0.7);
+    const pt = time - lastDropAt > 0.45 ? dropAt(e.clientX, e.clientY, 0.7) : pickGridPoint(e.clientX, e.clientY);
+    if (pt && host.dataset.waveMode === 'fragments' && fragments.length > 0) {
+      const idx = (pt.col * 7 + pt.row * 13) % fragments.length;
+      canvas.style.cursor = 'pointer';
+      host.dataset.waveFragment = fragments[idx].code;
+    } else {
+      canvas.style.cursor = '';
+      delete host.dataset.waveFragment;
+    }
   };
-  const onDown = (e: PointerEvent) => dropAt(e.clientX, e.clientY, 1.1);
+  const onDown = (e: PointerEvent) => {
+    downX = e.clientX;
+    downY = e.clientY;
+    dropAt(e.clientX, e.clientY, 1.1);
+  };
+  const onUp = (e: PointerEvent) => {
+    if (host.dataset.waveMode !== 'fragments' || fragments.length === 0) return;
+    if (e.target instanceof Element && e.target.closest('button')) return;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 8) return;
+    const pt = pickGridPoint(e.clientX, e.clientY);
+    if (!pt) return;
+    const frag = fragments[(pt.col * 7 + pt.row * 13) % fragments.length];
+    if (frag?.href) {
+      window.dispatchEvent(new CustomEvent('venom:open-view', { detail: { href: frag.href } }));
+    }
+  };
   host.addEventListener('pointermove', onMove);
   host.addEventListener('pointerdown', onDown);
+  host.addEventListener('pointerup', onUp);
 
   // Version toggle: visual vs archive fragments.
   const toggles = host.querySelectorAll<HTMLButtonElement>('[data-wave-mode]');
@@ -280,6 +455,10 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
   const setMode = (m: string) => {
     modeTarget = m === 'fragments' ? 1 : 0;
     host.dataset.waveMode = m;
+    if (m !== 'fragments') {
+      canvas.style.cursor = '';
+      delete host.dataset.waveFragment;
+    }
     toggles.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.waveMode === m)));
   };
   toggles.forEach((b) =>
@@ -290,10 +469,8 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
   );
   setMode(host.dataset.waveMode || 'visual');
 
-  let visible = false;
-  let raf = 0;
   let last = performance.now();
-  const frame = (now: number) => {
+  function frame(now: number) {
     raf = 0;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -303,7 +480,7 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
     mat.uniforms.uMode.value = m + (modeTarget - m) * Math.min(1, dt * 4 + (reduced ? 1 : 0));
     renderer.render(scene, camera);
     if (visible && !reduced) raf = requestAnimationFrame(frame);
-  };
+  }
   const io = new IntersectionObserver((entries) => {
     visible = entries.some((e) => e.isIntersecting);
     if (visible && !raf) {
@@ -325,10 +502,13 @@ export function mountLabWaveGrid(host: HTMLElement): () => void {
     ro.disconnect();
     host.removeEventListener('pointermove', onMove);
     host.removeEventListener('pointerdown', onDown);
+    host.removeEventListener('pointerup', onUp);
+    (fragTex as CanvasTexture & { _cancelAtlas?: () => void })._cancelAtlas?.();
     box.dispose();
     geo.dispose();
     mat.dispose();
     tex.dispose();
+    fragTex.dispose();
     renderer.dispose();
   };
 }

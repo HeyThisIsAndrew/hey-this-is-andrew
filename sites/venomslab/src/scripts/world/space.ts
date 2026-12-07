@@ -24,6 +24,7 @@ import {
   Vector3,
 } from 'three';
 import { C, CreatureBuilder, creatureMaterial } from './creature-kit.ts';
+import { applyCreatureLook, createLazyCreature } from './creature-loader.ts';
 
 type Disposables = { dispose: () => void }[];
 
@@ -68,7 +69,7 @@ const NEB_VERT = /* glsl */ `
   }
 `;
 const NEB_FRAG = /* glsl */ `
-  uniform float uTime, uFade, uSeed;
+  uniform float uTime, uFade, uSeed, uBloom;
   uniform vec3 uCol1, uCol2;
   varying vec2 vUv;
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -82,12 +83,13 @@ const NEB_FRAG = /* glsl */ `
     return s;
   }
   void main() {
-    vec2 p = vUv * 3.0 + uSeed;
+    vec2 uvCentered = (vUv - 0.5) / max(0.35, 0.35 + 0.65 * uBloom) + 0.5;
+    vec2 p = uvCentered * 3.0 + uSeed;
     float f = fbm(p + vec2(uTime * 0.01, 0.0) + fbm(p * 1.7 - uTime * 0.008));
-    float m = smoothstep(0.42, 0.85, f);
-    float edge = smoothstep(0.5, 0.15, length(vUv - 0.5));
+    float m = smoothstep(mix(0.68, 0.42, uBloom), 0.85, f);
+    float edge = smoothstep(0.5, mix(0.35, 0.14, uBloom), length(vUv - 0.5));
     vec3 c = mix(uCol1, uCol2, smoothstep(0.4, 0.8, fbm(p * 2.3 + 3.0)));
-    gl_FragColor = vec4(c * m * edge * 0.42 * uFade, 1.0);
+    gl_FragColor = vec4(c * m * edge * 0.45 * uFade, 1.0);
   }
 `;
 
@@ -286,6 +288,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
       uniforms: {
         uTime: { value: 0 },
         uFade: { value: 0 },
+        uBloom: { value: 0 },
         uSeed: { value: n.s },
         uCol1: { value: new Vector3(...n.c1) },
         uCol2: { value: new Vector3(...n.c2) },
@@ -309,7 +312,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     light: C.scale(C.ivory, 0.88),
     rim: C.scale(C.blue, 0.5),
     glow: C.mix(C.gold, C.cyan, 0.35),
-    wire: 0.16,
+    wire: 0.0,
   });
   asMat.uniforms.uGlowAmt.value = 0.75;
   asMat.uniforms.uLightDir.value.set(0.7, 0.5, 0.6);
@@ -326,7 +329,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     light: C.scale(C.ivory, 0.55),
     rim: C.scale(C.cyan, 0.55),
     glow: C.teal,
-    wire: 0.2,
+    wire: 0.0,
   });
   uMat.uniforms.uLightDir.value.set(-0.4, 0.8, 0.5);
   const ufo = new Mesh(uGeo, uMat);
@@ -355,7 +358,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     light: C.scale(C.ivory, 0.85),
     rim: C.scale(C.teal, 0.6),
     glow: C.teal,
-    wire: 0.16,
+    wire: 0.0,
   });
   cMat.uniforms.uLightDir.value.set(0.2, 1.0, 0.3);
   const cow = new Mesh(cGeo, cMat);
@@ -363,6 +366,73 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
   cow.scale.setScalar(0.95);
   cow.frustumCulled = false;
   root.add(cow);
+
+  // Lazy-loaded meshopt GLBs (Astronaut with reflective visor, metallic UFO, peaceful cow)
+  const lazyAstro = createLazyCreature({
+    url: '/models/astronaut.glb',
+    name: 'astronaut-glb',
+    targetSize: 2.15,
+    alignYaw: 0,
+    styleMaterial: (mat, meshName) => {
+      const n = (meshName + mat.name).toLowerCase();
+      if (n.includes('visor') || n.includes('helmet') || n.includes('glass')) {
+        mat.metalness = 1.0;
+        mat.roughness = 0.02;
+        mat.color.setHex(0x9747ff);
+        mat.emissive.setHex(0x181028);
+        mat.emissiveIntensity = 0.12;
+        applyCreatureLook(mat, 'visor', 0x00f5ff);
+      } else {
+        mat.roughness = 0.42;
+        mat.metalness = 0.22;
+        mat.emissive.setHex(0x141022);
+        mat.emissiveIntensity = 0.05;
+        applyCreatureLook(mat, 'moon', 0x4169ff);
+      }
+    },
+    disposables,
+  });
+  root.add(lazyAstro.state.group);
+
+  const lazyUfo = createLazyCreature({
+    url: '/models/ufo.glb',
+    name: 'ufo-glb',
+    targetSize: 2.6,
+    alignYaw: 0,
+    styleMaterial: (mat, meshName) => {
+      mat.metalness = 0.92;
+      mat.roughness = 0.1;
+      const n = (meshName + mat.name).toLowerCase();
+      if (n.includes('glow') || n.includes('ring') || n.includes('dome') || n.includes('light')) {
+        mat.emissive.setHex(0x00f5ff);
+        mat.emissiveIntensity = 0.85;
+        applyCreatureLook(mat, 'crystal', 0xf34dff);
+      } else {
+        mat.emissive.setHex(0x0e1824);
+        mat.emissiveIntensity = 0.06;
+        applyCreatureLook(mat, 'ufo', 0x00f5ff);
+      }
+    },
+    disposables,
+  });
+  root.add(lazyUfo.state.group);
+
+  const lazyCow = createLazyCreature({
+    url: '/models/cow.glb',
+    name: 'cow-glb',
+    targetSize: 1.55,
+    alignYaw: Math.PI / 2,
+    preferredClips: ['Idle'],
+    styleMaterial: (mat) => {
+      mat.roughness = 0.48;
+      mat.metalness = 0.08;
+      mat.emissive.setHex(0x06201c);
+      mat.emissiveIntensity = 0.05;
+      applyCreatureLook(mat, 'moon', 0x00ffcf);
+    },
+    disposables,
+  });
+  root.add(lazyCow.state.group);
 
   // Galaxy → DNA.
   const GN = isMobile ? 6000 : 15000;
@@ -437,32 +507,86 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
   return {
     root,
     update(_dt, time, morph, camY, pixels) {
+      if (morph >= 3.85) {
+        lazyAstro.ensureLoaded();
+        lazyUfo.ensureLoaded();
+        lazyCow.ensureLoaded();
+      }
       root.visible = morph > 4.3 && camY < -88;
       if (!root.visible) return;
       const space = MathUtils.smoothstep(morph, 4.4, 4.62);
       const actors = MathUtils.smoothstep(morph, 4.5, 4.64) * (1 - MathUtils.smoothstep(morph, 4.86, 4.96));
+      // Reversible scroll-driven interaction: beam sweeps over cow, cow drifts up, astronaut turns to watch.
+      const trioEvent = MathUtils.smoothstep(morph, 4.52, 4.74) * (1 - MathUtils.smoothstep(morph, 4.8, 4.92));
+
       stMat.uniforms.uTime.value = time;
       stMat.uniforms.uPixels.value = pixels;
       stMat.uniforms.uFade.value = space;
+      const nebBloom = MathUtils.smoothstep(morph, 4.18, 4.65);
       for (const n of nebulae) {
         n.uniforms.uTime.value = time;
         n.uniforms.uFade.value = space;
+        n.uniforms.uBloom.value = nebBloom;
       }
       for (const m of creatureMats) {
         m.uniforms.uTime.value = time;
         m.uniforms.uFade.value = actors;
       }
-      astronaut.visible = ufo.visible = cow.visible = beam.visible = actors > 0.001;
-      // The astronaut drifts and tumbles slowly.
-      astronaut.position.set(ASTRONAUT_AT.x + Math.sin(time * 0.13) * 0.4, ASTRONAUT_AT.y + Math.sin(time * 0.21) * 0.25, ASTRONAUT_AT.z);
-      astronaut.rotation.set(0.35 + Math.sin(time * 0.11) * 0.3, 0.6 + time * 0.07, -0.25 + Math.sin(time * 0.09) * 0.25);
-      // The UFO hovers and turns; the cow rises and settles within its beam.
-      ufo.position.set(UFO_AT.x, UFO_AT.y + Math.sin(time * 0.5) * 0.08, UFO_AT.z);
+      beam.visible = actors > 0.001;
+
+      const xScale = isMobile ? 0.48 : 1.0;
+      const ufoX = (UFO_AT.x - 0.55 * (1 - trioEvent)) * xScale;
+      const ufoY = UFO_AT.y + Math.sin(time * 0.5) * 0.08;
+      ufo.position.set(ufoX, ufoY, UFO_AT.z);
       ufo.rotation.set(0.12, time * 0.35, 0.05);
-      cow.position.set(UFO_AT.x + Math.sin(time * 0.3) * 0.08, UFO_AT.y - 2.1 + Math.sin(time * 0.24) * 0.45, UFO_AT.z);
+      beam.position.set(ufoX, ufoY - 1.65, UFO_AT.z);
+
+      cow.position.set(
+        (UFO_AT.x + Math.sin(time * 0.3) * 0.08 * (1 - trioEvent * 0.6)) * xScale,
+        UFO_AT.y - 2.35 + trioEvent * 0.85 + Math.sin(time * 0.24) * 0.35,
+        UFO_AT.z,
+      );
       cow.rotation.set(Math.sin(time * 0.2) * 0.25, time * 0.18, 0.15 + Math.sin(time * 0.17) * 0.2);
+
+      // Astronaut turns toward the UFO/cow beam as trioEvent rises.
+      astronaut.position.set((ASTRONAUT_AT.x + Math.sin(time * 0.13) * 0.4) * xScale, ASTRONAUT_AT.y + Math.sin(time * 0.21) * 0.25, ASTRONAUT_AT.z);
+      astronaut.rotation.set(
+        0.35 * (1 - trioEvent * 0.65) + Math.sin(time * 0.11) * 0.2,
+        0.6 + trioEvent * 0.72 + time * 0.05 * (1 - trioEvent),
+        -0.25 * (1 - trioEvent * 0.5) + Math.sin(time * 0.09) * 0.2,
+      );
+
+      if (lazyAstro.state.ready) {
+        astronaut.visible = false;
+        lazyAstro.state.group.visible = actors > 0.001;
+        lazyAstro.state.group.position.copy(astronaut.position);
+        lazyAstro.state.group.rotation.copy(astronaut.rotation);
+        for (const m of lazyAstro.state.materials) m.opacity = actors;
+      } else {
+        astronaut.visible = actors > 0.001;
+      }
+      if (lazyUfo.state.ready) {
+        ufo.visible = false;
+        lazyUfo.state.group.visible = actors > 0.001;
+        lazyUfo.state.group.position.copy(ufo.position);
+        lazyUfo.state.group.rotation.copy(ufo.rotation);
+        for (const m of lazyUfo.state.materials) m.opacity = actors;
+      } else {
+        ufo.visible = actors > 0.001;
+      }
+      if (lazyCow.state.ready) {
+        cow.visible = false;
+        lazyCow.state.group.visible = actors > 0.001;
+        lazyCow.state.group.position.copy(cow.position);
+        lazyCow.state.group.rotation.copy(cow.rotation);
+        if (lazyCow.state.mixer) lazyCow.state.mixer.setTime(time);
+        for (const m of lazyCow.state.materials) m.opacity = actors;
+      } else {
+        cow.visible = actors > 0.001;
+      }
+
       bMat.uniforms.uTime.value = time;
-      bMat.uniforms.uFade.value = actors;
+      bMat.uniforms.uFade.value = actors * (0.45 + 0.55 * trioEvent);
       // Galaxy aligning into DNA as the visitor reaches the bottom.
       gMat.uniforms.uTime.value = time;
       gMat.uniforms.uPixels.value = pixels;

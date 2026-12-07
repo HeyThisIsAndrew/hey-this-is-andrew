@@ -70,14 +70,6 @@ const observationPlates = await Promise.all(
   })),
 );
 
-const homeTerminalCommands = [
-  'HELP',
-  'LIST EXPERIMENTS',
-  'IDENTIFY SUBJECT',
-  'VIEW LAB_NOTES',
-  'REPLAY INTRO',
-];
-
 const worldDataPayload = {
   experiments: featuredExperiments.map((exp) => ({
     id: exp.id,
@@ -234,6 +226,12 @@ const worldDataPayload = {
     },
   ],
 };
+
+const waveFragments = [
+  ...worldDataPayload.experiments.map((e) => ({ code: e.code, title: e.title, href: e.href, src: e.src })),
+  ...worldDataPayload.observations.map((o) => ({ code: o.code, title: o.title, href: o.href, src: o.src })),
+  ...worldDataPayload.specimens.map((s) => ({ code: s.code, title: s.title, href: s.href, src: s.src })),
+].slice(0, 16);
 ---
 
 <BaseLayout title="The Venom Lab — V_SYSTEM // 001" description={SITE.description}>
@@ -473,69 +471,32 @@ const worldDataPayload = {
         <nav class="v-dna-static" aria-label="Lab sections">
           {worldDataPayload.dnaNav.map(({ href, label }) => <a href={href}>{label}</a>)}
         </nav>
-        <section
-          id="v-dna-telemetry"
-          class="v-dna-telemetry"
-          aria-label="DNA Double Helix Navigation Telemetry"
-          tabindex="0"
-        >
-          <div class="v-dna-top">
-            <span class="v-dna-kicker">DNA_AXIS // <strong data-dna-motor>AXIS_001</strong></span>
-            <span class="v-dna-status" data-dna-status>IDLE</span>
+        {/* Accessible spine helical navigation (keyboard & screen-reader, no visible DNA rotary dial) */}
+        <nav id="v-dna-a11y-nav" class="v-dna-a11y-nav" aria-label="Spine Navigation Modules" tabindex="0">
+          <span class="v-sr-only" data-dna-sr-label aria-live="polite">EXPERIMENTS — SPECIMEN CHAMBER</span>
+          <a href={url('/experiments/')} class="v-dna-a11y-link" data-dna-enter>
+            Enter <span data-dna-visual-label>EXPERIMENTS</span> (<span data-dna-env>SPECIMEN CHAMBER →</span>)
+          </a>
+          <div class="v-dna-a11y-list" role="group" aria-label="Align spine navigation module">
+            {worldDataPayload.dnaNav.map((item, idx) => (
+              <button
+                type="button"
+                class:list={['v-dna-a11y-btn', { 'is-active': idx === 0 }]}
+                data-dna-pill={idx}
+                aria-label={item.label}
+              >
+                {item.code} {item.label}
+              </button>
+            ))}
           </div>
-
-          <div class="v-dna-focus-row">
-            <button
-              type="button"
-              class="v-dna-step"
-              data-dna-prev
-              aria-label="Rotate DNA helix to previous category"
-            >
-              ←
-            </button>
-            <a
-              href={url('/experiments/')}
-              class="v-dna-active-link"
-              data-dna-enter
-              aria-label="EXPERIMENTS — SPECIMEN CHAMBER"
-            >
-              <span class="v-sr-only" data-dna-sr-label>EXPERIMENTS — SPECIMEN CHAMBER</span>
-              <span class="v-dna-active-visual" aria-hidden="true" data-dna-visual-label>EXPERIMENTS</span>
-              <span class="v-dna-active-env" aria-hidden="true" data-dna-env>SPECIMEN CHAMBER →</span>
-            </a>
-            <button
-              type="button"
-              class="v-dna-step"
-              data-dna-next
-              aria-label="Rotate DNA helix to next category"
-            >
-              →
-            </button>
-          </div>
-
-          <div class="v-dna-metrics" aria-label="Simulated DNA rotary telemetry">
-            <span>TWIST: <strong data-dna-rot>0.00°</strong></span>
-            <span>TARGET: <strong data-dna-target>0.00°</strong></span>
-            <span>BASE_PAIR: <strong data-dna-bp>006</strong></span>
-            <span>RECORD: <strong data-dna-record>EXP_001</strong></span>
-          </div>
-
-          <div class="v-dna-pills" role="group" aria-label="Spin DNA navigation to category">
-            <button type="button" class="v-dna-pill is-active" data-dna-pill="0" aria-label="EXPERIMENTS">01</button>
-            <button type="button" class="v-dna-pill" data-dna-pill="1" aria-label="VENOM THEORIES">02</button>
-            <button type="button" class="v-dna-pill" data-dna-pill="2" aria-label="LAB NOTES">03</button>
-            <button type="button" class="v-dna-pill" data-dna-pill="3" aria-label="THE ARCHIVE">04</button>
-            <button type="button" class="v-dna-pill" data-dna-pill="4" aria-label="THE SUBJECT">05</button>
-            <button type="button" class="v-dna-pill" data-dna-pill="5" aria-label="ACQUISITIONS">06</button>
-          </div>
-        </section>
+        </nav>
 
         <div id="v-dna-decrypt-overlay" class="v-dna-decrypt-overlay" hidden aria-live="polite">
           <div class="v-dna-decrypt-head">
             <span data-dna-decrypt-stage>STAGE_03 // DECRYPTION</span>
             <button type="button" class="v-dna-cancel" data-dna-cancel>ABORT [ESC]</button>
           </div>
-          <pre class="v-dna-decrypt-log" data-dna-decrypt-log></pre>
+          <pre class="v-sr-only" data-dna-decrypt-log></pre>
         </div>
 
         <div class="v-exp-stage v-card-dom">
@@ -819,65 +780,20 @@ const worldDataPayload = {
               </a>
             </div>
           </div>
-
-          <div
-            class="v-home-terminal"
-            id="venom-home-terminal"
-            data-venom-terminal
-            data-parallax-mid
-            aria-label="Sublevel Lab Terminal"
-          >
-            <div class="v-term-panel-head">
-              <span class="v-term-panel-title">&gt;_ SUBLEVEL CONSOLE // L-05</span>
-              <a href={url('/terminal/')} class="v-term-panel-link">Open Full /terminal/ →</a>
-            </div>
-
-            <div class="v-term-chips" role="group" aria-label="Quick terminal commands">
-              {homeTerminalCommands.map((cmd) => (
-                <button type="button" class="v-term-chip" data-term-cmd={cmd}>
-                  {cmd}
-                </button>
-              ))}
-            </div>
-
-            <div class="v-term-output v-home-term-output" data-term-output role="log" aria-live="polite">
-              <div class="v-term-block">
-                <p class="v-term-comment">SUBLEVEL_05 // TYPE HELP OR TAP A COMMAND ABOVE</p>
-              </div>
-            </div>
-
-            <div class="v-term-search-chips" data-term-search-chips hidden>
-              <span class="v-term-comment">QUICK SEARCH:</span>
-              {QUICK_SEARCH_TERMS.map((term) => (
-                <button type="button" class="v-term-chip" data-term-search={term}>
-                  {term}
-                </button>
-              ))}
-            </div>
-
-            <form class="v-term-form" data-term-form>
-              <label for="venom-home-term-input" class="v-sr-only">Enter terminal command</label>
-              <span class="v-term-prompt" data-term-prompt>VENOM:\&gt;</span>
-              <input
-                id="venom-home-term-input"
-                type="text"
-                class="v-term-input"
-                data-term-input
-                placeholder="HELP"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-              />
-              <button type="submit" class="v-term-submit">RUN</button>
-            </form>
-          </div>
         </div>
       </div>
     </section>
   </div>
 
   {/* v4 §11: THE LAB wave grid — the final section, in place of a conventional footer. */}
-  <section class="v-lab-grid" id="the-lab" aria-labelledby="lab-grid-title" data-lab-wave-grid data-wave-mode="visual">
+  <section
+    class="v-lab-grid"
+    id="the-lab"
+    aria-labelledby="lab-grid-title"
+    data-lab-wave-grid
+    data-wave-mode="visual"
+    data-wave-fragments={JSON.stringify(waveFragments)}
+  >
     <canvas class="v-lab-grid-canvas" data-wave-canvas aria-hidden="true"></canvas>
     <div class="v-lab-grid-head">
       <h2 id="lab-grid-title" class="v-lab-grid-title">THE LAB</h2>
@@ -1132,6 +1048,11 @@ const worldDataPayload = {
     gap: 0.3rem;
   }
 
+  .v-entry-copy {
+    border-left: 2px solid var(--venom-oxblood, #652B35);
+    padding-left: 0.8rem;
+  }
+
   @media (min-width: 960px) {
     .v-entry-lockup {
       display: grid;
@@ -1291,6 +1212,8 @@ const worldDataPayload = {
   .v-floor-stamp {
     color: var(--venom-biolum, #00D990);
     font-weight: 500;
+    border-left: 2px solid var(--venom-oxblood, #652B35);
+    padding-left: 0.48rem;
   }
 
   .v-floor-stamp--oxblood {
@@ -2124,8 +2047,52 @@ const worldDataPayload = {
   }
 
   :global(html.v-world-3d) .v-dna-static,
-  :global(html:not(.v-world-3d)) .v-dna-telemetry {
+  :global(html:not(.v-world-3d)) .v-dna-a11y-nav {
     display: none;
+  }
+
+  .v-dna-a11y-nav {
+    position: fixed;
+    left: -9999px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .v-dna-a11y-nav:focus-within {
+    left: 1rem;
+    top: 4.5rem;
+    z-index: 80;
+    width: auto;
+    height: auto;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 217, 144, 0.55);
+    background: rgba(8, 11, 9, 0.92);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-family: var(--venom-font-mono);
+  }
+
+  .v-dna-a11y-link,
+  .v-dna-a11y-btn {
+    color: var(--venom-ivory, #E5E1D6);
+    background: rgba(7, 28, 21, 0.72);
+    border: 1px solid rgba(0, 217, 144, 0.35);
+    border-radius: 6px;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.7rem;
+    text-align: left;
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .v-dna-a11y-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.3rem;
   }
 
   /* Keep moving glass legible beside the heading, with a soft backing on phones. */
@@ -2149,6 +2116,31 @@ const worldDataPayload = {
       inset: -1.5rem;
       z-index: -1;
       background: radial-gradient(ellipse at left, rgba(8, 11, 9, 0.94), transparent 95%);
+    }
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-chamber-header,
+  :global(html.v-world-3d) .v-floor--observations .v-chamber-header {
+    position: relative;
+    isolation: isolate;
+    text-wrap: balance;
+    text-shadow: 0 2px 10px rgba(8, 11, 9, 0.92), 0 0 22px rgba(8, 11, 9, 0.85);
+  }
+
+  :global(html.v-world-3d) .v-floor--specimens .v-chamber-header::before,
+  :global(html.v-world-3d) .v-floor--observations .v-chamber-header::before {
+    content: '';
+    position: absolute;
+    inset: -1.75rem -2.5rem;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 30% 50%, rgba(8, 11, 9, 0.72), transparent 72%);
+  }
+
+  @media (min-width: 1024px) {
+    :global(html.v-world-3d) .v-floor--specimens .v-chamber-header,
+    :global(html.v-world-3d) .v-floor--observations .v-chamber-header {
+      max-width: 42%;
     }
   }
 
@@ -2290,14 +2282,14 @@ const worldDataPayload = {
   .v-dna-decrypt-overlay {
     position: fixed;
     left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    bottom: clamp(4.25rem, 8vh, 6rem);
+    transform: translateX(-50%);
     z-index: 95;
-    width: min(92vw, 28rem);
-    padding: 1rem 1.15rem;
+    width: min(92vw, 24rem);
+    padding: 0.65rem 0.9rem;
     border-radius: 10px;
-    border: 1px solid rgba(0, 217, 144, 0.65);
-    background: rgba(7, 28, 21, 0.92);
+    border: 1px solid rgba(0, 217, 144, 0.55);
+    background: rgba(7, 28, 21, 0.88);
     box-shadow: 0 24px 60px rgba(8, 11, 9, 0.78);
     font-family: var(--venom-font-mono);
     pointer-events: auto;
@@ -2312,8 +2304,6 @@ const worldDataPayload = {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding-bottom: 0.6rem;
-    border-bottom: 1px solid rgba(7, 92, 66, 0.55);
     font-size: 0.68rem;
     letter-spacing: 0.14em;
     color: var(--venom-biolum, #00D990);
@@ -2428,13 +2418,6 @@ const worldDataPayload = {
   :global(#venom-elevator-stage .v-stage-glitch) { opacity: 0; }
   :global(#venom-elevator-stage .v-stage-vignette) {
     background: linear-gradient(0deg,rgba(8, 11, 9,.46),transparent 25%);
-  }
-  :global(#venom-terminal-dock) {
-    background: linear-gradient(transparent,rgba(8, 11, 9,.96));
-    box-shadow: none;
-    border: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
   :global(#venom-elevator-hud .v-hud-rail:not(:hover):not(:focus-within)) {
     background: transparent;

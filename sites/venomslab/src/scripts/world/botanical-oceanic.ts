@@ -229,17 +229,20 @@ const LIGHT_SHAFT_FRAG = /* glsl */ `
 const JELLY_VERT = /* glsl */ `
   uniform float uTime;
   uniform float uPhase;
+  uniform float uNebula;
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   varying vec3 vObj;
   varying float vFogDepth;
+  varying float vNebula;
   void main() {
     vec3 pos = position;
     float pulse = sin(uTime * 1.6 + uPhase);
     float skirt = smoothstep(0.3, -0.1, pos.y);
-    pos.xz *= 1.0 + skirt * pulse * 0.16;
-    pos.y *= 1.0 - pulse * 0.06;
+    pos.xz *= 1.0 + skirt * pulse * 0.16 + uNebula * (1.8 + 0.9 * sin(uPhase + pos.x * 4.0));
+    pos.y = pos.y * (1.0 - pulse * 0.06 - uNebula * 0.55) + sin(pos.x * 3.0 + uTime) * 0.45 * uNebula;
     vObj = position;
+    vNebula = uNebula;
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
     vNormalDir = normalize(normalMatrix * normal);
     vViewVec = -mv.xyz;
@@ -252,6 +255,7 @@ const JELLY_FRAG = /* glsl */ `
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   varying vec3 vObj;
+  varying float vNebula;
   uniform vec3 uTint;
   uniform vec3 uRim;
   uniform float uTime;
@@ -259,17 +263,18 @@ const JELLY_FRAG = /* glsl */ `
   ${FOG}
   void main() {
     float nv = clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0);
-    float fres = pow(1.0 - nv, 3.0);
+    float fres = pow(1.0 - nv, mix(3.0, 1.35, vNebula));
     vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 uvViolet = vec3(0.5922, 0.2784, 1.0);
     float ribs = pow(abs(sin(atan(vObj.z, vObj.x) * 8.0)), 24.0);
     float gonad = smoothstep(0.1, 0.0, abs(length(vObj.xz) - 0.16)) * smoothstep(0.05, 0.3, vObj.y);
     float throb = 0.82 + 0.18 * sin(uTime * 1.7 + uPhase);
-    // Fluorescent bell: saturated body glow, hot rim, emerald ribs and a luminous core.
-    vec3 col = uTint * (0.16 + 0.84 * fres) * 1.05 * throb;
-    col += uRim * pow(fres, 2.2) * 0.55;
+    vec3 col = mix(uTint, uvViolet, vNebula * 0.65) * (0.16 + 0.84 * fres) * 1.05 * throb;
+    col += uRim * pow(fres, 2.2) * (0.55 + 0.45 * vNebula);
     col += mix(biolum, uRim, 0.4) * ribs * 0.22 * (0.3 + fres);
     col += uRim * gonad * 0.5 * throb;
-    float a = (1.0 - fogFactor()) * smoothstep(-0.32, 0.05, vObj.y + 0.3);
+    float nebulaFade = 1.0 - smoothstep(0.65, 1.0, vNebula);
+    float a = (1.0 - fogFactor()) * smoothstep(-0.32, 0.05, vObj.y + 0.3) * nebulaFade;
     gl_FragColor = vec4(col * a, 1.0);
   }
 `;
@@ -345,7 +350,7 @@ export interface BotanicalOceanicController {
   oceanicGroup: Group;
   /** Anchor the layers to the hero sculptures for the current viewport. */
   layout: (opts: { knotX: number; organismX: number; mobile: boolean }) => void;
-  update: (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => void;
+  update: (elapsed: number, cameraY: number, ptrX: number, ptrY: number, morph?: number) => void;
 }
 
 export const KNOT_Y = -68;
@@ -493,6 +498,7 @@ export function createBotanicalOceanicLayers(options: {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: js.phase },
+        uNebula: { value: 0 },
         uTint: { value: new Color(...js.tint) },
         uRim: { value: new Color(...js.rim) },
         uFogDensity: { value: FOG_DENSITY },
@@ -507,6 +513,7 @@ export function createBotanicalOceanicLayers(options: {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: js.phase },
+        uNebula: { value: 0 },
         uTint: { value: new Color(...js.tint) },
         uRim: { value: new Color(...js.rim) },
         uFogDensity: { value: FOG_DENSITY },
@@ -537,19 +544,24 @@ export function createBotanicalOceanicLayers(options: {
     oceanicGroup.position.x = organismX;
   };
 
-  const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => {
-    const oceanVisible = cameraY < -64 && cameraY > -98;
+  const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number, morph = 3.5) => {
+    const oceanVisible = cameraY < -64 && cameraY > -106;
     oceanicGroup.visible = oceanVisible;
     if (oceanVisible) {
+      const nebMorph = MathUtils.smoothstep(morph, 4.15, 4.65);
       waterMat.uniforms.uTime.value = elapsed;
       bubbleMat.uniforms.uTime.value = elapsed;
       for (const sm of shaftMats) {
         sm.uniforms.uTime.value = elapsed;
       }
       for (const j of jellies) {
-        for (const m of j.mats) m.uniforms.uTime.value = elapsed;
-        j.group.position.y = j.baseY + Math.sin(elapsed * 0.5 + j.phase) * 0.45;
-        j.group.position.x = j.baseX + Math.cos(elapsed * 0.3 + j.phase) * 0.25 + (ptrX - 0.5) * 0.2;
+        for (const m of j.mats) {
+          m.uniforms.uTime.value = elapsed;
+          if (m.uniforms.uNebula) m.uniforms.uNebula.value = nebMorph;
+        }
+        j.group.position.y = j.baseY + Math.sin(elapsed * 0.5 + j.phase) * 0.45 - nebMorph * 7.5;
+        j.group.position.x = j.baseX * (1 + nebMorph * 0.9) + Math.cos(elapsed * 0.3 + j.phase) * 0.25 + (ptrX - 0.5) * 0.2;
+        j.group.position.z = -5.5 - nebMorph * 12.0;
         j.group.rotation.z = Math.sin(elapsed * 0.4 + j.phase) * 0.12 + MathUtils.clamp((ptrY - 0.5) * 0.12, -0.12, 0.12);
       }
     }

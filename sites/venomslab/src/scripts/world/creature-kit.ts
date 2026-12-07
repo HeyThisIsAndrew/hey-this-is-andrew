@@ -144,25 +144,67 @@ export class CreatureBuilder {
 
   build(): BufferGeometry {
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
+    const posArr = new Float32Array(this.pos);
+    g.setAttribute('position', new BufferAttribute(posArr, 3));
     g.setAttribute('aBary', new BufferAttribute(new Float32Array(this.bary), 3));
     g.setAttribute('aMark', new BufferAttribute(new Float32Array(this.mark), 1));
     g.setAttribute('aPart', new BufferAttribute(new Float32Array(this.part), 1));
+
+    // Accumulate smooth vertex normals per quantized spatial position across unshared triangles.
+    const smooth = new Map<string, [number, number, number]>();
+    const vCount = posArr.length / 3;
+    const faceN = new Float32Array(posArr.length);
+    for (let i = 0; i < vCount; i += 3) {
+      const i0 = i * 3;
+      const i1 = i0 + 3;
+      const i2 = i0 + 6;
+      const ax = posArr[i0], ay = posArr[i0 + 1], az = posArr[i0 + 2];
+      const e1x = posArr[i1] - ax, e1y = posArr[i1 + 1] - ay, e1z = posArr[i1 + 2] - az;
+      const e2x = posArr[i2] - ax, e2y = posArr[i2 + 1] - ay, e2z = posArr[i2 + 2] - az;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      for (const k of [i0, i1, i2]) {
+        faceN[k] = nx;
+        faceN[k + 1] = ny;
+        faceN[k + 2] = nz;
+        const key = `${Math.round(posArr[k] * 2000)}:${Math.round(posArr[k + 1] * 2000)}:${Math.round(posArr[k + 2] * 2000)}`;
+        const acc = smooth.get(key);
+        if (acc) {
+          acc[0] += nx;
+          acc[1] += ny;
+          acc[2] += nz;
+        } else {
+          smooth.set(key, [nx, ny, nz]);
+        }
+      }
+    }
+    const nrm = new Float32Array(posArr.length);
+    for (let i = 0; i < vCount; i += 1) {
+      const k = i * 3;
+      const key = `${Math.round(posArr[k] * 2000)}:${Math.round(posArr[k + 1] * 2000)}:${Math.round(posArr[k + 2] * 2000)}`;
+      const acc = smooth.get(key) ?? [faceN[k], faceN[k + 1], faceN[k + 2]];
+      const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+      nrm[k] = acc[0] / len;
+      nrm[k + 1] = acc[1] / len;
+      nrm[k + 2] = acc[2] / len;
+    }
+    g.setAttribute('normal', new BufferAttribute(nrm, 3));
     g.computeBoundingSphere();
     return g;
   }
 }
 
 // ── Shared creature shader ───────────────────────────────────────────────────
-// Markings: aMark 0 = dark, 1 = light, ≥2 = emissive (eyes, photophores).
-// Swimming: a travelling wave along local x, strongest at the tail.
+// Markings: aMark 0 = dark, 1 = light, ≥2 = emissive (eyes, gills, photophores).
+// Smooth interpolated vertex normals give sculptural translucent surfaces without faceted noise.
 export const CREATURE_VERT = /* glsl */ `
   attribute vec3 aBary;
   attribute float aMark;
   attribute float aPart;
   uniform float uTime, uSwimAmp, uSwimFreq, uSwimK, uHeadX, uTailX, uFlap, uPhase;
   uniform vec2 uSwimAxis;
-  varying vec3 vWorld, vBary, vLocal;
+  varying vec3 vWorld, vBary, vLocal, vN;
   varying float vMark;
   void main() {
     vec3 p = position;
@@ -177,6 +219,7 @@ export const CREATURE_VERT = /* glsl */ `
     vLocal = position;
     vBary = aBary;
     vMark = aMark;
+    vN = normalize(normalMatrix * normal);
     vec4 w4 = modelMatrix * vec4(p, 1.0);
     vWorld = w4.xyz;
     gl_Position = projectionMatrix * viewMatrix * w4;
@@ -185,29 +228,36 @@ export const CREATURE_VERT = /* glsl */ `
 export const CREATURE_FRAG = /* glsl */ `
   uniform float uTime, uFade, uWire, uGlowAmt;
   uniform vec3 uDark, uLightCol, uRim, uGlow, uLightDir;
-  varying vec3 vWorld, vBary, vLocal;
+  varying vec3 vWorld, vBary, vLocal, vN;
   varying float vMark;
   void main() {
-    vec3 N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    vec3 N = normalize(vN);
     vec3 V = normalize(cameraPosition - vWorld);
-    if (dot(N, V) < 0.0) N = -N;
+    if (!gl_FrontFacing) N = -N;
     float ndv = max(dot(N, V), 0.0);
+    float fres = pow(1.0 - ndv, 2.4);
     vec3 L = normalize(uLightDir);
     float diff = max(dot(N, L), 0.0);
+    float wrapDiff = max(0.0, (dot(N, L) + 0.35) / 1.35);
     float m = clamp(vMark, 0.0, 1.0);
     vec3 base = mix(uDark, uLightCol, m);
-    vec3 col = base * (0.1 + 0.8 * diff);
-    col += uRim * pow(1.0 - ndv, 2.5) * 0.7;
+    vec3 col = base * (0.08 + 0.58 * diff + 0.24 * wrapDiff);
+    // Translucent subsurface scatter + crisp studio Fresnel rim
+    col += uRim * fres * 0.85;
     vec3 R = reflect(-V, N);
-    col += vec3(0.898, 0.8824, 0.8392) * pow(max(dot(R, L), 0.0), 28.0) * 0.45;
-    // A fine glowing line on every facet edge.
-    float e = min(min(vBary.x, vBary.y), vBary.z);
-    float wire = 1.0 - smoothstep(0.0, fwidth(e) * 1.4, e);
-    col += uRim * wire * uWire;
-    if (vMark > 1.5) {
-      col = uGlow * uGlowAmt * (1.1 + 0.35 * sin(uTime * 2.2 + vLocal.x * 9.0));
+    col += vec3(0.898, 0.8824, 0.8392) * pow(max(dot(R, L), 0.0), 42.0) * 0.58;
+    // Optional hairline structural wireframe (0 disables polygon facets completely)
+    if (uWire > 0.001) {
+      float e = min(min(vBary.x, vBary.y), vBary.z);
+      float wire = 1.0 - smoothstep(0.0, fwidth(e) * 1.2, e);
+      col += uRim * wire * uWire;
     }
-    gl_FragColor = vec4(col, uFade);
+    if (vMark > 1.5) {
+      float pulse = 0.85 + 0.35 * sin(uTime * 2.4 + vLocal.x * 11.0 + vLocal.z * 7.0);
+      col = uGlow * uGlowAmt * pulse + uRim * fres * 0.4;
+    }
+    float alpha = clamp(mix(0.68 + 0.28 * fres, 1.0, step(1.5, vMark)), 0.0, 1.0) * uFade;
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -228,7 +278,7 @@ export function creatureMaterial(look: CreatureLook): ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uFade: { value: 1 },
-      uWire: { value: look.wire ?? 0.35 },
+      uWire: { value: look.wire ?? 0.0 },
       uGlowAmt: { value: 1 },
       uPhase: { value: 0 },
       uDark: { value: new Vector3(...look.dark) },

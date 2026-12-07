@@ -26,6 +26,7 @@ import {
   MathUtils,
   Matrix4,
   Mesh,
+  NormalBlending,
   PlaneGeometry,
   Points,
   Quaternion,
@@ -101,17 +102,18 @@ const NERVE_FRAG = /* glsl */ `
     vec3 emerald = vec3(0.0, 0.5608, 0.3961);
     vec3 bio = vec3(0.0, 0.851, 0.5647);
     vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 lime = vec3(0.7686, 1.0, 0.2118);
     vec3 uv = vec3(0.5922, 0.2784, 1.0);
-    float run = fract(vUv.x * uRepeat - uTime * uSpeed + vSeed * 7.13);
-    float pulse = smoothstep(0.0, 0.025, run) * (1.0 - smoothstep(0.025, 0.14, run));
-    float tip = 1.0 - smoothstep(0.82, 1.0, vUv.x);
     vec3 orchid = vec3(0.9529, 0.302, 1.0);
-    vec3 coral = vec3(0.9529, 0.302, 1.0);
-    // Dim violet axon with travelling action potentials in cyan, orchid and coral.
-    vec3 col = uv * 0.13 + emerald * 0.05 + bio * 0.03;
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    float run = fract(vUv.x * uRepeat - uTime * uSpeed + vSeed * 7.13);
+    float pulse = smoothstep(0.0, 0.03, run) * (1.0 - smoothstep(0.03, 0.18, run));
+    float tip = 1.0 - smoothstep(0.84, 1.0, vUv.x);
+    // Illuminated axons: visible resting synaptic filament + electric multi-hue action potentials.
+    vec3 col = mix(uv, bio, fract(vSeed * 3.1)) * 0.28 + emerald * 0.10;
     float pick = fract(vSeed * 13.7);
-    vec3 pc = pick < 0.45 ? cyan : pick < 0.75 ? orchid : pick < 0.9 ? uv : coral;
-    col += pc * pulse * 1.7;
+    vec3 pc = pick < 0.32 ? cyan : pick < 0.58 ? lime : pick < 0.80 ? uv : orchid;
+    col += pc * pulse * 2.1 + ivory * pow(pulse, 2.2) * 0.55;
     gl_FragColor = vec4(col * tip * uGain * (1.0 - fogFactor()), 1.0);
   }
 `;
@@ -148,58 +150,68 @@ const BONE_FRAG = /* glsl */ `
   varying float vWorldY;
   ${GLSL_SNOISE}
   ${GLSL_FOG}
+  float studioBand(float x, float w) { return exp(-x * x / (w * w)); }
   void main() {
+    vec3 carbon = vec3(0.0314, 0.0431, 0.0353);
     vec3 ivory = vec3(0.898, 0.882, 0.839);
     vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 lime = vec3(0.7686, 1.0, 0.2118);
+    vec3 blue = vec3(0.2549, 0.4118, 1.0);
     vec3 uvc = vec3(0.5922, 0.2784, 1.0);
     vec3 orchid = vec3(0.9529, 0.302, 1.0);
-    vec3 coral = vec3(0.9529, 0.302, 1.0);
-    vec3 N = normalize(vN);
+    vec3 oxblood = vec3(0.3961, 0.1686, 0.2078);
+    vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(vEye);
     float facing = abs(dot(N, V));
-    float fres = pow(1.0 - facing, 2.2);
-    float back = gl_FrontFacing ? 1.0 : 0.45;
-    // Neon hue drifts down the column: cyan ↔ ultraviolet, orchid on the edges.
+    float fres = pow(1.0 - facing, 2.3);
     float drift = 0.5 + 0.5 * sin(vWorldY * 0.55 - uTime * 0.7);
     vec3 hue = mix(cyan, uvc, drift);
-    // A bright pulse of light travels down the spine.
     float run = fract(vWorldY * 0.06 + uTime * 0.22);
-    float pulse = exp(-pow(run - 0.5, 2.0) * 160.0);
+    float pulse = exp(-pow(run - 0.5, 2.0) * 140.0);
+    float kick = exp(-pow(vWorldY - uKickY, 2.0) * 0.8) * uKickAmp;
     vec3 col;
+    float alpha = 1.0;
     if (uMarrow > 0.5) {
-      // Marrow core: slow flowing light inside the bone.
+      // Neural marrow filaments & canal glow
       float n = snoise(vLocal * 5.0 + vec3(0.0, uTime * 0.35, uTime * 0.12));
       float n2 = snoise(vLocal * 13.0 - vec3(uTime * 0.2, 0.0, 0.0));
       float veins = smoothstep(0.35, 0.95, n) + 0.5 * smoothstep(0.6, 1.0, n2);
       vec3 m = mix(uvc, orchid, smoothstep(-0.4, 0.8, n2));
-      col = m * (0.05 + veins * 0.32) * (0.35 + 0.65 * facing);
-      col += mix(orchid, coral, 0.3) * pulse * 0.35;
+      col = m * (0.08 + veins * 0.38) * (0.35 + 0.65 * facing);
+      col += mix(cyan, lime, drift) * pulse * 0.45;
+      col += mix(cyan, orchid, 0.35) * kick * 0.8;
     } else if (uDisc > 0.5) {
-      // Lit cartilage: crossing lamellae glowing cyan/orchid.
+      // Translucent bio-polymer intervertebral cushions with metallic endplate edges
       float ang = atan(vLocal.z, vLocal.x);
       float lam = 0.5 + 0.5 * sin(ang * 46.0 + vLocal.y * 160.0) * sin(ang * 46.0 - vLocal.y * 160.0);
       float breathe = 0.75 + 0.25 * sin(uTime * 1.4 + vWorldY * 0.9);
-      col = mix(cyan, orchid, 0.35 + 0.3 * drift) * (0.1 + 0.12 * lam + fres * 0.75) * breathe;
-      col += ivory * pow(fres, 5.0) * 0.25 + cyan * pulse * 0.5;
+      col = mix(carbon, mix(cyan, uvc, drift), 0.28 + 0.32 * fres) * (0.35 + 0.25 * lam) * breathe;
+      col += mix(lime, orchid, drift) * fres * 0.65 + ivory * pow(fres, 4.0) * 0.38;
+      col += cyan * pulse * 0.48 + mix(cyan, orchid, 0.4) * kick * (0.4 + fres);
+      alpha = clamp(0.76 + 0.22 * fres, 0.0, 1.0);
     } else {
-      // Glass shell: neon rim, faint trabecular lattice, specular glints.
-      float lattice = smoothstep(0.78, 0.98, 1.0 - abs(snoise(vLocal * 16.0)));
-      lattice += 0.6 * smoothstep(0.8, 0.98, 1.0 - abs(snoise(vLocal * 38.0 + 7.0)));
-      vec3 edge = mix(hue, orchid, smoothstep(0.35, 1.0, fres) * 0.55);
-      col = hue * 0.025 + edge * fres * 0.95;
-      col += hue * lattice * (0.06 + 0.1 * (1.0 - facing));
-      col += ivory * pow(fres, 7.0) * 0.45;
-      vec3 L = normalize(vec3(-0.55, 0.7, 0.5));
-      col += ivory * pow(max(dot(reflect(-L, N), V), 0.0), 60.0) * 0.35;
-      col += hue * pulse * (0.25 + fres * 0.6);
+      // Sculptural chrome biological machine: studio chrome reflections + subtle trabecular bio-etching
+      vec3 R = reflect(-V, N);
+      float sweep = 0.32 * sin(uTime * 0.55 + vWorldY * 0.45);
+      float a = dot(R, normalize(vec3(0.66, 0.72, 0.22))) + sweep + vLocal.x * 0.45;
+      float b = dot(R, normalize(vec3(-0.42, 0.82, -0.35))) - sweep + vLocal.y * 0.35;
+      float lattice = smoothstep(0.76, 0.98, 1.0 - abs(snoise(vLocal * 15.0)));
+      // Liquid obsidian titanium base + sharp specular chrome studio strips
+      col = carbon * 1.15 + mix(blue, uvc, drift) * (0.14 * studioBand(a, 0.34) + 0.16 * fres);
+      col += ivory * (0.88 * studioBand(a - 0.10, 0.055) + 0.52 * studioBand(b + 0.38, 0.095));
+      col += mix(cyan, ivory, 0.45) * 0.48 * studioBand(b - 0.22, 0.14);
+      // Machine joint seam + warm oxblood biometric anchor stripe on lower pedicle collar
+      float ridge = smoothstep(0.18, 0.42, abs(vLocal.z));
+      col += oxblood * ridge * studioBand(vLocal.y + 0.08, 0.08) * 0.58;
+      col += mix(cyan, uvc, 0.5) * lattice * (0.10 + 0.18 * (1.0 - facing));
+      col += mix(hue, orchid, smoothstep(0.35, 1.0, fres) * 0.5) * fres * 0.72;
+      col += mix(cyan, lime, drift) * pulse * (0.35 + fres * 0.55);
+      col += mix(cyan, orchid, 0.35) * kick * (0.45 + fres * 0.95);
+      col *= uGain;
+      col = col / (1.0 + col * 0.45);
     }
-    // Hover kick: a fast surge of light dropping from the helix down the column.
-    float kick = exp(-pow(vWorldY - uKickY, 2.0) * 0.8) * uKickAmp;
-    col += mix(cyan, orchid, 0.35) * kick * (0.35 + fres * 1.1);
-    col *= back * uGain * (1.0 - fogFactor());
-    // Soft-limit so the neon glows under bloom instead of clipping to white.
-    col = col / (1.0 + col * 0.6);
-    gl_FragColor = vec4(col, 1.0);
+    col *= 1.0 - fogFactor();
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -710,23 +722,37 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     disposables.push(g);
   }
 
-  // 3. Vertebrae: one merged bone shape, instanced down the column.
-  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uMarrow: { value: 0 }, uGain: { value: isMobile ? 0.62 : 0.92 }, uKickY: { value: 0 }, uKickAmp: { value: 0 }, uFogDensity: { value: FOG_DENSITY } });
-  const glassBone = () => new ShaderMaterial({
+  // 3. Vertebrae: sculptural chrome biological machine (depth-writing chrome shell + translucent discs + illuminated marrow)
+  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uMarrow: { value: 0 }, uGain: { value: isMobile ? 0.82 : 1.0 }, uKickY: { value: 0 }, uKickAmp: { value: 0 }, uFogDensity: { value: FOG_DENSITY } });
+  const vertebraMat = new ShaderMaterial({
+    vertexShader: BONE_VERT,
+    fragmentShader: BONE_FRAG,
+    uniforms: boneUniforms(),
+    transparent: false,
+    depthWrite: true,
+    blending: NormalBlending,
+    side: DoubleSide,
+  });
+  const discMat = new ShaderMaterial({
+    vertexShader: BONE_VERT,
+    fragmentShader: BONE_FRAG,
+    uniforms: boneUniforms(),
+    transparent: true,
+    depthWrite: true,
+    blending: NormalBlending,
+    side: DoubleSide,
+  });
+  discMat.uniforms.uDisc.value = 1;
+  const marrowMat = new ShaderMaterial({
     vertexShader: BONE_VERT,
     fragmentShader: BONE_FRAG,
     uniforms: boneUniforms(),
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    side: DoubleSide,
+    side: 0, // FrontSide
   });
-  const vertebraMat = glassBone();
-  const discMat = glassBone();
-  discMat.uniforms.uDisc.value = 1;
-  const marrowMat = glassBone();
   marrowMat.uniforms.uMarrow.value = 1;
-  marrowMat.side = 0; // FrontSide
   disposables.push(vertebraMat, discMat, marrowMat);
   const vertebraGeo = buildVertebra();
   const discGeo = buildDisc();
@@ -772,35 +798,72 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
     if (k < 2 || (isMobile && k % 2 === 1)) continue;
     for (const s of [-1, 1]) {
       const z0 = spineZ(y);
-      const reach = (isMobile ? 0.75 : 1) * (1.6 + rand() * 1.2 + (k / VERT_COUNT) * 0.8);
-      const p0 = new Vector3(s * 0.22, y - 0.25, z0 + 0.05);
-      const p1 = new Vector3(s * 0.62, y - 0.48, z0 + 0.12);
-      const p2 = new Vector3(s * (0.62 + reach * 0.45), y - 0.9 - rand() * 0.3, z0 + (rand() - 0.5) * 0.9);
-      const p3 = new Vector3(s * (0.62 + reach), y - 1.5 - rand() * 0.8, z0 + (rand() - 0.5) * 1.8);
+      const reach = (isMobile ? 0.78 : 1.05) * (1.7 + rand() * 1.2 + (k / VERT_COUNT) * 0.85);
+      const p0 = new Vector3(s * 0.20, y - 0.22, z0 + 0.06);
+      const p1 = new Vector3(s * 0.65, y - 0.45, z0 + 0.16);
+      const p2 = new Vector3(s * (0.65 + reach * 0.45), y - 0.85 - rand() * 0.3, z0 + (rand() - 0.5) * 0.95);
+      const p3 = new Vector3(s * (0.65 + reach), y - 1.45 - rand() * 0.8, z0 + (rand() - 0.5) * 1.8);
       const seed = rand();
-      nerveGeos.push(tag(taperedTube([p0, p1, p2, p3], 36, 5, 0.022, 0.004), 'aSeed', seed));
-      // A finer branch peeling off the main nerve.
+      nerveGeos.push(tag(taperedTube([p0, p1, p2, p3], 36, 5, 0.028, 0.006), 'aSeed', seed));
+      // Finer secondary & dorsal branching nerves
       const q2 = p2.clone().lerp(p3, 0.35);
-      const b1 = q2.clone().add(new Vector3(s * (0.3 + rand() * 0.4), 0.25 + rand() * 0.4, (rand() - 0.5) * 0.8));
-      const b2 = b1.clone().add(new Vector3(s * (0.3 + rand() * 0.5), 0.1 + rand() * 0.3, (rand() - 0.5) * 0.8));
-      nerveGeos.push(tag(taperedTube([q2, b1, b2], 18, 4, 0.01, 0.003), 'aSeed', fract(seed + 0.37)));
+      const b1 = q2.clone().add(new Vector3(s * (0.32 + rand() * 0.42), 0.25 + rand() * 0.42, (rand() - 0.5) * 0.85));
+      const b2 = b1.clone().add(new Vector3(s * (0.32 + rand() * 0.52), 0.1 + rand() * 0.32, (rand() - 0.5) * 0.85));
+      nerveGeos.push(tag(taperedTube([q2, b1, b2], 18, 4, 0.015, 0.004), 'aSeed', fract(seed + 0.37)));
     }
   }
   vertebrae.instanceMatrix.needsUpdate = true;
   discs.instanceMatrix.needsUpdate = true;
   marrow.instanceMatrix.needsUpdate = true;
-  marrow.renderOrder = 1;
-  vertebrae.renderOrder = 2;
-  discs.renderOrder = 2;
-  spine.add(marrow, vertebrae, discs);
+  vertebrae.renderOrder = 0;
+  discs.renderOrder = 1;
+  marrow.renderOrder = 2;
+  spine.add(vertebrae, discs, marrow);
   {
     for (const g of nerveGeos) g.deleteAttribute('normal');
     const merged = mergeGeometries(nerveGeos, false)!;
     for (const g of nerveGeos) g.dispose();
     const nerves = new Mesh(merged, nerveMat);
     nerves.frustumCulled = false;
+    nerves.renderOrder = 2;
     spine.add(nerves);
     disposables.push(merged);
+  }
+
+  // Molecular particles from DNA visibly assembling into upper vertebrae & nerve roots
+  const motesMat = new ShaderMaterial({
+    vertexShader: GLOW_VERT,
+    fragmentShader: GLOW_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uPixels: { value: 900 }, uFogDensity: { value: FOG_DENSITY } },
+  });
+  disposables.push(motesMat);
+  {
+    const moteCount = isMobile ? 160 : 320;
+    const mPos = new Float32Array(moteCount * 3);
+    const mCol = new Float32Array(moteCount * 3);
+    const mInfo = new Float32Array(moteCount * 2);
+    for (let i = 0; i < moteCount; i += 1) {
+      const t = rand();
+      const y = MathUtils.lerp(DNA_END_Y + 0.4, SPINE_TOP_Y - 12.0, Math.pow(t, 1.35));
+      const ang = rand() * Math.PI * 2;
+      const rad = MathUtils.lerp(0.55, 0.16, Math.min(1, t * 1.4)) + rand() * 0.24;
+      mPos.set([Math.cos(ang) * rad, y, spineZ(y) + Math.sin(ang) * rad], i * 3);
+      const pick = rand();
+      const c = pick < 0.34 ? PALETTE.cyan : pick < 0.62 ? PALETTE.lime : pick < 0.84 ? PALETTE.ultraviolet : PALETTE.orchid;
+      mCol.set(c, i * 3);
+      mInfo.set([0.045 + rand() * 0.04, 0], i * 2);
+    }
+    const mGeo = new BufferGeometry();
+    mGeo.setAttribute('position', new Float32BufferAttribute(mPos, 3));
+    mGeo.setAttribute('aColor', new Float32BufferAttribute(mCol, 3));
+    mGeo.setAttribute('aInfo', new Float32BufferAttribute(mInfo, 2));
+    const motes = new Points(mGeo, motesMat);
+    motes.frustumCulled = false;
+    spine.add(motes);
+    disposables.push(mGeo);
   }
 
   // ══ STATE 06 · TREE ════════════════════════════════════════════════════
@@ -1255,7 +1318,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
 
   let kickStart = -100;
   const boneMats = [vertebraMat, discMat, marrowMat];
-  const animated = [nerveMat, cordMat, vertebraMat, discMat, marrowMat, anemoneMat, barkMat, leafMat, glowMat];
+  const animated = [nerveMat, cordMat, vertebraMat, discMat, marrowMat, motesMat, anemoneMat, barkMat, leafMat, glowMat];
 
   return {
     root,
@@ -1282,7 +1345,10 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
       if (spine.visible || tree.visible) {
         for (const m of animated) m.uniforms.uTime.value = time;
       }
-      if (spine.visible) transition.rotation.y = axisSpin;
+      if (spine.visible) {
+        transition.rotation.y = axisSpin;
+        motesMat.uniforms.uPixels.value = pixels;
+      }
       if (tree.visible) {
         glowMat.uniforms.uPixels.value = pixels;
         placeEnergy(time);

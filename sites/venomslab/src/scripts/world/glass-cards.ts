@@ -143,7 +143,7 @@ const CARD_FRAG = /* glsl */ `
   // scanlines, a faint grid, emerald/cyan edge glow with ultraviolet on the
   // far edge, slow shimmer (< 3 Hz), RGB split + ghosting only while moving.
   uniform sampler2D uMap, uDesc;
-  uniform float uTime, uHover, uFocus, uSeed, uPaper, uMotion, uLines, uDissolve;
+  uniform float uTime, uHover, uFocus, uSeed, uPaper, uMotion, uLines, uDissolve, uDim;
   uniform vec4 uImg;
   varying vec2 vUv;
   varying vec3 vN, vEye;
@@ -200,10 +200,13 @@ const CARD_FRAG = /* glsl */ `
     content = mix(content, desc.rgb, desc.a * hv);
     ca = max(ca, desc.a * hv);
 
-    // Projection body: barely-there tint, denser when focused for reading.
-    float body = mix(0.2, 0.66, uFocus) + 0.06 * uHover;
-    vec3 col = mix(blackEm * 0.6, cyan * 0.08 + blackEm * 0.5, vUv.y) ;
-    float contentA = gl_FrontFacing ? mix(0.86, 1.0, uFocus) : 0.22;
+    // Projection body: barely-there tint, denser when focused for reading;
+    // archival paper notes get a richer smoked-carbon translucent glass backing.
+    float body = mix(mix(0.2, 0.66, uFocus) + 0.06 * uHover, mix(0.46, 0.78, uFocus) + 0.08 * uHover, uPaper);
+    vec3 col = mix(blackEm * 0.6, cyan * 0.08 + blackEm * 0.5, vUv.y);
+    vec3 noteGlass = mix(vec3(0.031, 0.043, 0.035), blackEm * 0.7, vUv.y);
+    col = mix(col, noteGlass, uPaper * 0.85);
+    float contentA = gl_FrontFacing ? mix(mix(0.86, 1.0, uFocus), 1.0, uPaper * 0.5) : 0.22;
     col = mix(col, content * mix(1.08, 1.0, uFocus), clamp(ca * contentA, 0.0, 1.0));
     float alpha = max(body, ca * contentA);
 
@@ -233,7 +236,7 @@ const CARD_FRAG = /* glsl */ `
     col *= flick;
     col += cyan * burn * 1.2;
     alpha = max(alpha, burn);
-    alpha *= mix(0.92 + 0.08 * flick, 1.0, uFocus);
+    alpha *= mix(0.92 + 0.08 * flick, 1.0, uFocus) * uDim;
     gl_FragColor = vec4(applyFog(col), alpha);
   }
 `;
@@ -259,7 +262,7 @@ const SLAB_VERT = /* glsl */ `
   }
 `;
 const SLAB_FRAG = /* glsl */ `
-  uniform float uTime, uHover, uFocus, uSeed, uDissolve, uMotion;
+  uniform float uTime, uHover, uFocus, uSeed, uDissolve, uMotion, uDim;
   varying vec2 vUv;
   varying vec3 vN, vEye;
   varying float vPart, vDepth;
@@ -314,7 +317,7 @@ const SLAB_FRAG = /* glsl */ `
       }
       col *= flick;
     }
-    gl_FragColor = vec4(applyFog(col), alpha * (1.0 - 0.15 * clamp(uMotion, 0.0, 1.0)));
+    gl_FragColor = vec4(applyFog(col), alpha * (1.0 - 0.15 * clamp(uMotion, 0.0, 1.0)) * uDim);
   }
 `;
 
@@ -517,13 +520,13 @@ function drawCard(canvas: HTMLCanvasElement, spec: CardSpec, img: HTMLImageEleme
   // projected light: a faint outline, ruled lines and a torn top edge.
   if (paper) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(205, 200, 184, 0.34)';
+    ctx.strokeStyle = 'rgba(205, 200, 184, 0.42)';
     ctx.lineWidth = 2;
     roundRect(ctx, pad * 0.5, pad * 0.5, W - pad, H - pad, 14);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(205, 200, 184, 0.06)';
+    ctx.fillStyle = 'rgba(8, 11, 9, 0.44)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(205, 200, 184, 0.1)';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(205, 200, 184, 0.14)';
     ctx.lineWidth = 1;
     for (let ly = H * 0.62; ly < H - pad; ly += W * 0.05) {
       ctx.beginPath();
@@ -845,6 +848,7 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
           uFocus: { value: 0 },
           uMotion: { value: 0 },
           uDissolve: { value: 0 },
+          uDim: { value: 1 },
           uLines: { value: isMobile ? 120 : 190 },
           uSeed: { value: (index * 0.137 + rings.length * 0.31) % 1 },
           uPaper: { value: spec.kind === 'note' ? 1 : 0 },
@@ -869,6 +873,7 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
           uFocus: { value: 0 },
           uMotion: { value: 0 },
           uDissolve: { value: 0 },
+          uDim: { value: 1 },
           uSeed: { value: mat.uniforms.uSeed.value },
           uFogDensity: { value: FOG_DENSITY },
         },
@@ -948,6 +953,10 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
     return outPos;
   };
 
+  const smoothstep = (e0: number, e1: number, x: number) => {
+    const t = MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
   let frame = 1;
   let threadsTried = false;
   let dissolve = 0;
@@ -1032,16 +1041,24 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
           c.mat.uniforms.uFocus.value = f;
           c.mat.uniforms.uMotion.value = c.motion;
           c.mat.uniforms.uDissolve.value = dissolve;
+          let dim = 1;
+          if (c.spec.kind === 'specimen') {
+            const inBand = smoothstep(3.55, 3.85, morph) * (1 - smoothstep(4.25, 4.55, morph));
+            const active = Math.max(c.hover, f);
+            dim = MathUtils.lerp(1, MathUtils.lerp(0.45, 1.0, active), inBand);
+          }
+          c.mat.uniforms.uDim.value = dim;
           const su = c.slabMat.uniforms;
           su.uTime.value = time;
           su.uHover.value = c.hover;
           su.uFocus.value = f;
           su.uMotion.value = c.motion;
           su.uDissolve.value = dissolve;
+          su.uDim.value = dim;
           if (c.halo) {
             const hm = c.halo.material as ShaderMaterial;
             hm.uniforms.uTime.value = time;
-            hm.uniforms.uOpacity.value = 1 - f * 0.7;
+            hm.uniforms.uOpacity.value = (1 - f * 0.7) * dim;
           }
           // Leader line from the axis to the panel.
           lp.setXYZ(c.index * 2, axisPos.x, c.ringPos.y, axisPos.z);

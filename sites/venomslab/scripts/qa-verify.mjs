@@ -194,31 +194,10 @@ async function checkMobileDockAndCollisions(page, label) {
     const overlaps = (a, b) => !(a.right <= b.left + 1 || a.left >= b.right - 1 || a.bottom <= b.top + 1 || a.top >= b.bottom - 1);
     const issues = [];
 
-    const dock = document.getElementById('venom-terminal-dock');
     const pill = document.querySelector('[data-hud-pill-toggle]');
-    const dockLeft = dock?.querySelector('.v-term-dock-left');
-    const dockBadge = dock?.querySelector('.v-term-dock-badge');
-
-    if (dock && pill) {
-      const pr = pill.getBoundingClientRect();
-      if (dockLeft) {
-        const lr = dockLeft.getBoundingClientRect();
-        if (overlaps(pr, lr)) {
-          issues.push(`${stepLabel}: docked HUD pill overlaps .v-term-dock-left`);
-        }
-      }
-      if (dockBadge) {
-        const br = dockBadge.getBoundingClientRect();
-        if (overlaps(pr, br)) {
-          issues.push(`${stepLabel}: docked HUD pill overlaps .v-term-dock-badge`);
-        }
-      }
-    }
-
     const hudBox = pill ? pill.getBoundingClientRect() : null;
-    const dockBox = dock ? dock.getBoundingClientRect() : null;
     const targets = document.querySelectorAll(
-      'main button, main input, main .v-term-submit, main .v-term-panel-link, main .v-btn-emerald, main .v-btn-outline, main .v-archival-card',
+      'main button, main input, main .v-btn-emerald, main .v-btn-outline, main .v-archival-card',
     );
     for (const el of targets) {
       if (el.closest('#venom-elevator-hud')) continue;
@@ -230,14 +209,6 @@ async function checkMobileDockAndCollisions(page, label) {
       const name = (el.textContent || el.id || el.className).trim().slice(0, 32);
       if (hudBox && overlaps(r, hudBox)) {
         issues.push(`${stepLabel}: "${name}" collides with mobile HUD pill`);
-      }
-      // If a button or submit sits cleanly above fold near dock, catch dock overlaps on action controls
-      if (
-        dockBox &&
-        (el.matches('.v-term-submit, .v-btn-emerald, .v-btn-outline') || el.closest('#floor-05 .v-home-terminal .v-term-form')) &&
-        overlaps(r, dockBox)
-      ) {
-        issues.push(`${stepLabel}: control "${name}" collides with #venom-terminal-dock`);
       }
     }
     return issues;
@@ -295,6 +266,7 @@ const results = {
   reducedMotion: {},
   doorIntro: {},
   accessibility: {},
+  v5: {},
   failures: [],
 };
 
@@ -316,8 +288,10 @@ try {
     const page = await ctx.newPage();
     let totalBytes = 0;
     const byType = {};
+    const initialGlbUrls = [];
     page.on('response', async (res) => {
       try {
+        if (res.url().includes('/models/')) initialGlbUrls.push(`${res.status()} ${res.url()}`);
         const headers = res.headers();
         const len = Number(headers['content-length'] || 0);
         const bodyLen = len || (await res.body().catch(() => Buffer.alloc(0))).length;
@@ -329,6 +303,7 @@ try {
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     results.transferBytesMobileHome = totalBytes;
     results.transferBreakdown = byType;
+    results.v5.initialGlbRequests = initialGlbUrls;
     await ctx.close();
   }
 
@@ -379,9 +354,9 @@ try {
     const floor05Visible = await page.locator('#floor-05').evaluate((el) => Number(getComputedStyle(el).opacity) === 1);
     const world3dDisabled = await page.evaluate(() => !document.documentElement.classList.contains('v-world-3d'));
     const staticLinks = await page.locator('.v-dna-static a:visible').count();
-    const controlsHidden = await page.locator('#v-dna-telemetry').isHidden();
-    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible, world3dDisabled, staticLinks, controlsHidden };
-    if (staticLinks !== 6 || !controlsHidden) results.failures.push('Reduced motion must expose six direct links instead of rotary controls');
+    const controlsRemoved = (await page.locator('#v-dna-telemetry').count()) === 0;
+    results.reducedMotion = { doorHiddenReduced, canvasHidden, floor00Visible, floor05Visible, world3dDisabled, staticLinks, controlsRemoved };
+    if (staticLinks !== 6 || !controlsRemoved) results.failures.push('Reduced motion must expose six direct links without rotary dial controls');
     await ctx.close();
   }
 
@@ -429,13 +404,16 @@ try {
     const mobileInit = await page.evaluate(() => {
       const header = document.getElementById('site-header');
       const dock = document.getElementById('venom-terminal-dock');
+      const homeTerm = document.getElementById('venom-home-terminal');
       const canvas = document.querySelector('#venom-elevator-stage canvas.v-stage-canvas');
       const rect = canvas?.getBoundingClientRect();
       const reticle = document.querySelector('[data-stage-reticle]');
       const l00Buttons = document.querySelectorAll('#floor-00 .v-entry-actions button, #floor-00 .v-entry-actions a').length;
+      const footerTerm = document.querySelector('.v-footer a[href*="/terminal"]');
       return {
         headerHeight: Math.round(header?.getBoundingClientRect().height ?? 0),
-        hasBottomDock: Boolean(dock && dock.textContent?.includes('INITIALIZING EXPERIMENT')),
+        removedDockAndHomeTerminal: !dock && !homeTerm,
+        hasFooterTerminalLink: Boolean(footerTerm),
         hasWebglStageCanvas: Boolean(canvas && rect && rect.width > 0 && rect.height > 0),
         canvasReady: Boolean(canvas?.classList.contains('is-ready')),
         sixFloors: [0, 1, 2, 3, 4, 5].every((i) => Boolean(document.getElementById(`floor-0${i}`))),
@@ -459,7 +437,6 @@ try {
     let paperColor = '';
     let reticleDuringL02 = '';
     let l02Readout = '';
-    let inlineTermText = '';
 
     for (const k of [1, 2, 3, 4, 5]) {
       await page.locator('[data-hud-pill-toggle]').tap();
@@ -506,11 +483,7 @@ try {
       }
 
       if (k === 5) {
-        await page.locator('#venom-home-terminal [data-term-cmd="IDENTIFY SUBJECT"]').tap();
-        await page.waitForTimeout(180);
-        await page.locator('#venom-home-terminal .v-term-submit').scrollIntoViewIfNeeded();
-        await page.waitForTimeout(200);
-        inlineTermText = (await page.locator('#venom-home-terminal [data-term-output]').textContent()) ?? '';
+        // P1.1: inline/dock terminals removed; header drawer & footer /terminal/ handle commands.
       }
 
       results.collisions.push(...(await checkMobileDockAndCollisions(page, `mobile-390-l0${k}`)));
@@ -522,7 +495,7 @@ try {
     const bottomReadout = await page.locator('[data-hud-mobile-readout]').textContent();
 
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await page.locator('#venom-terminal-dock').tap();
+    await page.locator('#os-terminal-trigger').tap();
     const drawerOpen = await page.locator('#venom-os-drawer[open]').count();
     await page.locator('#venom-os-drawer [data-term-cmd="LIST EXPERIMENTS"]').tap();
     await page.locator('#venom-os-drawer [data-term-cmd="IDENTIFY SUBJECT"]').tap();
@@ -545,9 +518,13 @@ try {
       await page.goto('about:blank');
       await page.goto(`${BASE_URL}${sp.route}`, { waitUntil: 'networkidle' });
       if (sp.route.startsWith('/#')) {
-        await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+        await page.waitForFunction(
+          () => Boolean(document.querySelector('#venom-view.is-open [data-view-body] > *')),
+          null,
+          { timeout: 15000 },
+        ).catch(() => {});
       }
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(400);
       const toneCounts = await page.evaluate(() => {
         // Views: count only the projected record, not the rest of the one-pager.
         const root = document.querySelector('#venom-view:not([hidden]) [data-view-body]') ?? document;
@@ -568,7 +545,8 @@ try {
     results.mobilePass5 = {
       headerCompactOnMobile: mobileInit.headerHeight <= 72,
       headerHeightPx: mobileInit.headerHeight,
-      hasBottomDock: mobileInit.hasBottomDock,
+      removedDockAndHomeTerminal: mobileInit.removedDockAndHomeTerminal,
+      hasFooterTerminalLink: mobileInit.hasFooterTerminalLink,
       hasWebglStageCanvas: mobileInit.hasWebglStageCanvas,
       canvasReady: mobileInit.canvasReady,
       sixFloors: mobileInit.sixFloors,
@@ -580,11 +558,11 @@ try {
       archivalPaperColor: paperColor,
       l02Readout,
       bottomReadout: bottomReadout?.trim(),
-      inlineTerminalWorks: inlineTermText.includes('SUBJECT IDENTIFIED: VENOM'),
+      headerDrawerWorks: drawerOpen === 1 && Boolean(drawerText?.includes('SUBJECT IDENTIFIED: VENOM')),
     };
     results.morphAccuracy.mobile = floorMorphMobile;
     results.drawer = {
-      openedFromBottomDock: drawerOpen === 1,
+      openedFromHeader: drawerOpen === 1,
       hasExperiments: Boolean(drawerText?.includes('EXP_001 — Experiment 01')),
       hasSubject: Boolean(drawerText?.includes('SUBJECT IDENTIFIED: VENOM')),
     };
@@ -595,6 +573,13 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
     const page = await ctx.newPage();
+    const loadedGlbs = {};
+    page.on('response', (res) => {
+      if (res.url().includes('/models/')) {
+        const name = new URL(res.url()).pathname.split('/').pop();
+        if (name) loadedGlbs[name] = res.status();
+      }
+    });
     await page.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(450);
@@ -646,11 +631,10 @@ try {
 
     // Above-the-fold CTA visibility on 1440x900
     const l00Ctas1440 = await page.evaluate(() => {
-      const dock = document.getElementById('venom-terminal-dock')?.getBoundingClientRect();
       const btns = Array.from(document.querySelectorAll('#floor-00 .v-btn-emerald, #floor-00 .v-btn-outline'));
       return btns.map((b) => {
         const r = b.getBoundingClientRect();
-        const maxBottom = dock ? dock.top - 4 : window.innerHeight;
+        const maxBottom = window.innerHeight;
         return {
           text: b.textContent?.trim(),
           ok: r.top >= 0 && r.bottom <= maxBottom,
@@ -681,39 +665,78 @@ try {
       );
       await page.waitForTimeout(750);
       if (k === 5) {
-        await page.locator('#venom-home-terminal [data-term-cmd="IDENTIFY SUBJECT"]').click();
+        await page.locator('#os-terminal-trigger').click();
+        await page.locator('#venom-os-drawer [data-term-cmd="IDENTIFY SUBJECT"]').click();
         await page.waitForTimeout(150);
+        await page.locator('#venom-os-drawer .v-os-drawer-close').click();
       }
       if (k === 1) {
         await page.waitForFunction(() => !document.documentElement.classList.contains('lenis-scrolling'), null, { timeout: 4500 });
         const heroBottom = await page.locator('.v-entry-lockup').evaluate(el => el.getBoundingClientRect().bottom);
         if (heroBottom > 1) results.collisions.push(`L-00 lockup still visible at L-01 (bottom ${heroBottom}px)`);
-
-        // P0 #3: pill focus scramble (clean SR label), 6-stage decrypt overlay, and Esc abort
-        await page.locator('[data-dna-pill="1"]').click();
-        await page.waitForTimeout(80);
-        const srLabel = (await page.locator('[data-dna-sr-label]').textContent())?.trim() ?? '';
-        await page.locator('[data-dna-enter]').evaluate((el) => /** @type {HTMLElement} */ (el).click());
-        const dnaSnap = await page.evaluate(() => {
-          const ov = document.getElementById('v-dna-decrypt-overlay');
-          const log = document.querySelector('[data-dna-decrypt-log]')?.textContent ?? '';
-          return { overlayOpen: Boolean(ov && !ov.hidden), hasRequestLog: log.includes('module.request(') };
+      }
+      if (k === 2) {
+        // P0.1: Curved smoked-glass helical navigation around Spine (no #v-dna-telemetry dial)
+        const navState = await page.evaluate(() => {
+          const mods = [0, 1, 2, 3, 4, 5]
+            .map((i) => {
+              const s = window.__venomNavModuleScreen?.(i);
+              return s ? { index: i, ...s } : null;
+            })
+            .filter(Boolean);
+          const a11yLinks = document.querySelectorAll('#v-dna-a11y-nav [data-dna-pill]').length;
+          const frontMods = mods.filter(
+            (m) => m.inFrontOfSpine && m.visible && m.x > 60 && m.x < window.innerWidth - 160 && m.y > 70 && m.y < window.innerHeight - 70,
+          );
+          const behindMods = mods.filter((m) => !m.inFrontOfSpine);
+          const target = frontMods[0] ?? mods.find((m) => m.visible && m.x > 40 && m.x < window.innerWidth - 120 && m.y > 60 && m.y < window.innerHeight - 60) ?? null;
+          return {
+            rotaryDialRemoved: !document.getElementById('v-dna-telemetry'),
+            a11yLinks,
+            mods,
+            frontCount: frontMods.length,
+            behindCount: behindMods.length,
+            target,
+          };
         });
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(120);
-        const postEsc = await page.evaluate(() => ({
-          overlayHiddenAfterEsc: Boolean(document.getElementById('v-dna-decrypt-overlay')?.hidden),
-          stayedOnHome: window.location.pathname === '/',
-        }));
+        let dnaSnap = { overlayOpen: false, hasRequestLog: false, srLabel: '' };
+        let postEsc = { overlayHiddenAfterEsc: false, stayedOnHome: false };
+        if (navState.target) {
+          const t = navState.target;
+          await page.mouse.move(t.x, t.y);
+          await page.waitForTimeout(220);
+          const srLabel = (await page.locator(`#v-dna-a11y-nav [data-dna-pill="${t.index}"]`).getAttribute('aria-label'))?.trim()
+            || (await page.locator(`#v-dna-a11y-nav [data-dna-pill="${t.index}"]`).textContent())?.trim()
+            || '';
+          await page.mouse.click(t.x, t.y);
+          await page.waitForTimeout(140);
+          dnaSnap = await page.evaluate(() => {
+            const ov = document.getElementById('v-dna-decrypt-overlay');
+            const log = document.querySelector('[data-dna-decrypt-log]')?.textContent ?? '';
+            return {
+              overlayOpen: Boolean(ov && !ov.hidden),
+              hasRequestLog: log.includes('module.request('),
+            };
+          });
+          dnaSnap.srLabel = srLabel;
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(200);
+          postEsc = await page.evaluate(() => ({
+            overlayHiddenAfterEsc: Boolean(document.getElementById('v-dna-decrypt-overlay')?.hidden),
+            stayedOnHome: window.location.pathname === '/',
+          }));
+        }
         dnaTransitionCheck = {
-          srLabel,
+          rotaryDialRemoved: navState.rotaryDialRemoved,
+          moduleCount: navState.mods.length,
+          hasFrontAndBehind: navState.frontCount > 0 && navState.behindCount > 0,
+          a11yLinks: navState.a11yLinks,
+          srLabel: dnaSnap.srLabel,
           overlayOpen: dnaSnap.overlayOpen,
           hasRequestLog: dnaSnap.hasRequestLog,
           overlayHiddenAfterEsc: postEsc.overlayHiddenAfterEsc,
           stayedOnHome: postEsc.stayedOnHome,
         };
-        await page.locator('[data-dna-pill="0"]').click();
-        await page.waitForTimeout(120);
       }
       morphDesktop.push(await page.evaluate(() => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? -1)));
       results.collisions.push(...(await checkDesktopHudCollisions(page, `desktop-1440-l0${k}`)));
@@ -727,6 +750,103 @@ try {
     const cameraYBottom = await page.evaluate(() =>
       Number(document.getElementById('venom-elevator-stage')?.dataset.cameraY ?? 999)
     );
+
+    // v5 Phase B/D/F checks: chapter screenshots (mountain/ocean/space), lazy GLB fetches, reverse scroll, FPS, and wave grid reveal
+    const chapterShots = [
+      { a: 'floor-02', b: 'floor-03', shot: 'v5-desktop-1440-mountain.png' },
+      { a: 'floor-03', b: 'floor-04', shot: 'v5-desktop-1440-ocean.png' },
+      { a: 'floor-04', b: 'floor-05', shot: 'v5-desktop-1440-space.png' },
+    ];
+    for (const ch of chapterShots) {
+      await page.evaluate(({ a, b }) => {
+        const ea = document.getElementById(a);
+        const eb = document.getElementById(b);
+        const y = ea && eb ? Math.round((ea.offsetTop + eb.offsetTop) * 0.52) : Math.round(document.body.scrollHeight * 0.6);
+        window.scrollTo({ top: y, behavior: 'instant' });
+      }, ch);
+      await page.waitForTimeout(1600);
+      await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
+      await page.screenshot({ path: path.join(SHOT_DIR, ch.shot) });
+    }
+
+    // Reverse scroll back through L-02 to L-00
+    await page.locator('.v-hud-rail [data-floor-jump="floor-02"]').click();
+    await page.waitForTimeout(950);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v5-desktop-1440-reverse-l02.png') });
+    await page.locator('.v-hud-rail [data-floor-jump="floor-00"]').click();
+    await page.waitForFunction(
+      () => Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? 9) < 0.35,
+      null,
+      { timeout: 6000 },
+    ).catch(() => {});
+    const reverseMorphAtTop = await page.evaluate(() =>
+      Number(document.getElementById('venom-elevator-stage')?.dataset.morphState ?? 9),
+    );
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v5-desktop-1440-reverse-l00.png') });
+
+    // Measure desktop rAF frame rate sample
+    const desktopFps = await page.evaluate(() =>
+      new Promise((resolve) => {
+        const stamps = [];
+        const tick = (t) => {
+          stamps.push(t);
+          if (stamps.length >= 25) {
+            const elapsed = stamps[stamps.length - 1] - stamps[0];
+            resolve(elapsed > 0 ? Math.round(((stamps.length - 1) * 1000) / elapsed) : 0);
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+        requestAnimationFrame(tick);
+      }),
+    );
+
+    // Phase F wave grid visual vs archive fragments + click-to-reveal (count full document loads only, not hash updates)
+    let waveDocLoads = 0;
+    const onWaveDocLoad = () => {
+      waveDocLoads += 1;
+    };
+    page.on('load', onWaveDocLoad);
+    const labGrid = page.locator('[data-lab-wave-grid]');
+    await labGrid.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('[data-lab-wave-grid]')?.getAttribute('data-wave-grid') === 'ready', null, { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const waveGridReady = (await labGrid.getAttribute('data-wave-grid')) === 'ready';
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v5-desktop-1440-wave-visual.png') });
+    await page.locator('[data-lab-wave-grid] button[data-wave-mode="fragments"]').click();
+    await page.waitForTimeout(700);
+    const waveFragmentsMode = (await labGrid.getAttribute('data-wave-mode')) === 'fragments';
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v5-desktop-1440-wave-fragments.png') });
+    const waveCanvasBox = await page.locator('[data-wave-canvas]').boundingBox();
+    let waveGridFragmentsOpenedView = false;
+    let waveOpenedHash = '';
+    if (waveCanvasBox) {
+      await page.mouse.click(waveCanvasBox.x + waveCanvasBox.width * 0.42, waveCanvasBox.y + waveCanvasBox.height * 0.48);
+      await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+      const openState = await page.evaluate(() => ({
+        open: Boolean(document.getElementById('venom-view')?.classList.contains('is-open')),
+        hash: window.location.hash,
+      }));
+      waveGridFragmentsOpenedView = openState.open && openState.hash.length > 1;
+      waveOpenedHash = openState.hash;
+      if (openState.open) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+      }
+    }
+    page.off('load', onWaveDocLoad);
+
+    results.v5 = {
+      ...results.v5,
+      loadedGlbs,
+      reverseMorphAtTop,
+      desktopFps,
+      waveGridReady,
+      waveFragmentsMode,
+      waveGridFragmentsOpenedView,
+      waveOpenedHash,
+      waveGridDocumentLoads: waveDocLoads,
+    };
 
     results.desktopPass5 = {
       topCode: topCode?.trim(),
@@ -750,8 +870,8 @@ try {
     // 6-tab single-row check + Archive interactive test on desktop 1440
     await page.goto('about:blank');
     await page.goto(`${BASE_URL}/#archive`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => Boolean(document.querySelector('#venom-view.is-open [data-view-body] > *')), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(SHOT_DIR, 'pass7-desktop-1440-archive.png') });
     const archiveInitialText = await page.locator('[data-archive-count]').textContent();
     await page.locator('[data-archive-search]').fill('THEORY_001');
@@ -769,8 +889,8 @@ try {
     // P1 #7: 7-Mode Artwork Inspector on /experiments/exp-001/
     await page.goto('about:blank');
     await page.goto(`${BASE_URL}/#experiments/exp-001`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => Boolean(document.querySelector('#venom-view.is-open [data-view-body] > *')), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(400);
     const inspectorTabCount = await page.locator('[data-inspector-tab]').count();
     await page.locator('[data-inspector-tab="micro"]').click();
     const microSelected = await page.locator('[data-inspector-tab="micro"]').getAttribute('aria-selected');
@@ -797,8 +917,7 @@ try {
     await lPage.waitForTimeout(400);
     results.collisions.push(...(await checkDesktopHudCollisions(lPage, 'desktop-1280-l00')));
     const laptopCheck = await lPage.evaluate(() => {
-      const dock = document.getElementById('venom-terminal-dock')?.getBoundingClientRect();
-      const maxBottom = dock ? dock.top - 4 : window.innerHeight;
+      const maxBottom = window.innerHeight;
       const container = document.querySelector('#floor-00 > .v-container')?.getBoundingClientRect();
       const leftGutter = container ? container.left : 0;
       const rightGutter = container ? window.innerWidth - container.right : 0;
@@ -835,8 +954,7 @@ try {
       await mPage.waitForTimeout(400);
       results.collisions.push(...(await checkMobileDockAndCollisions(mPage, `${mvp.name}-l00-fit`)));
       const ctaCheck = await mPage.evaluate(() => {
-        const dock = document.getElementById('venom-terminal-dock')?.getBoundingClientRect();
-        const maxBottom = dock ? dock.top - 4 : window.innerHeight;
+        const maxBottom = window.innerHeight;
         const btns = Array.from(document.querySelectorAll('#floor-00 .v-btn-emerald, #floor-00 .v-btn-outline'));
         return btns.map((b) => {
           const r = b.getBoundingClientRect();
@@ -849,6 +967,20 @@ try {
       if (mvp.shot) await mPage.screenshot({ path: path.join(SHOT_DIR, mvp.shot) });
       await mCtx.close();
     }
+
+    // Tablet 768x1024 visual screenshots & overflow check
+    const tabCtx = await browser.newContext({ viewport: { width: 768, height: 1024 }, hasTouch: true });
+    const tabPage = await tabCtx.newPage();
+    await tabPage.addInitScript(() => { try { sessionStorage.setItem('venomslab_intro_seen', '1'); } catch {} });
+    await tabPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
+    await tabPage.waitForTimeout(500);
+    const tabletOverflow = await tabPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    await tabPage.screenshot({ path: path.join(SHOT_DIR, 'v5-tablet-768-l00.png') });
+    await tabPage.locator('[data-lab-wave-grid]').scrollIntoViewIfNeeded();
+    await tabPage.waitForTimeout(600);
+    await tabPage.screenshot({ path: path.join(SHOT_DIR, 'v5-tablet-768-wave.png') });
+    results.v5.tabletOverflow = tabletOverflow;
+    await tabCtx.close();
   }
 
   // v2 §3. One-pager: legacy URLs land in views; clicks never load a document.
@@ -889,7 +1021,7 @@ try {
     );
     const viewPanelClosesOnEsc = await (async () => {
       await page.goto(`${BASE_URL}/#lab-notes/lab-note-002`);
-      await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => Boolean(document.querySelector('#venom-view.is-open [data-view-body] > *')), null, { timeout: 15000 }).catch(() => {});
       await page.keyboard.press('Escape');
       // The panel fades for 420ms; allow for a busy main thread under software WebGL.
       return page
@@ -984,7 +1116,7 @@ try {
       await page.goto('about:blank');
       const resp = await page.goto(`${BASE_URL}${route}`, { waitUntil: 'networkidle' });
       if (route.startsWith('/#')) {
-        await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
+        await page.waitForFunction(() => Boolean(document.querySelector('#venom-view.is-open [data-view-body] > *')), null, { timeout: 15000 }).catch(() => {});
         await page.evaluate(async () => {
           const body = document.querySelector('#venom-view [data-view-body]');
           if (!body) return;
@@ -1076,7 +1208,10 @@ try {
   // v2 §2: Lab Note cards are projected, never opaque paper.
   const paperAlpha = Number((/rgba\([^)]*,\s*([\d.]+)\)/.exec(results.mobilePass5.archivalPaperBg ?? '') ?? [])[1] ?? 1);
   if (!(paperAlpha < 0.75)) F.push(`Lab Note card is opaque (${results.mobilePass5.archivalPaperBg}); it must be a translucent projection`);
-  if (!results.mobilePass5.inlineTerminalWorks) F.push('Inline terminal failed');
+  if (!results.mobilePass5.removedDockAndHomeTerminal) F.push('Removed dock/home terminal still present in DOM');
+  if (!results.mobilePass5.hasFooterTerminalLink || !results.drawer.openedFromHeader || !results.drawer.hasExperiments || !results.drawer.hasSubject) {
+    F.push(`Header/footer terminal access failed: ${JSON.stringify(results.drawer)}`);
+  }
   if ((results.desktopPass5.desktopHeaderHeightPx ?? 999) > 68) {
     F.push(`Desktop header height ${results.desktopPass5.desktopHeaderHeightPx}px > 68px`);
   }
@@ -1095,13 +1230,16 @@ try {
   const dtc = results.desktopPass5.dnaTransitionCheck;
   if (
     !dtc ||
-    dtc.srLabel !== 'VENOM THEORIES — NEURAL NETWORK' ||
+    !dtc.rotaryDialRemoved ||
+    dtc.moduleCount !== 6 ||
+    !dtc.hasFrontAndBehind ||
+    !dtc.srLabel ||
     !dtc.overlayOpen ||
     !dtc.hasRequestLog ||
     !dtc.overlayHiddenAfterEsc ||
     !dtc.stayedOnHome
   ) {
-    F.push(`DNA 6-stage transition/abort check failed: ${JSON.stringify(dtc)}`);
+    F.push(`Spine helical glass nav check failed: ${JSON.stringify(dtc)}`);
   }
 
   for (const [k, v] of results.morphAccuracy.mobile.entries()) {
@@ -1129,6 +1267,25 @@ try {
   if (!st.archive?.emerald) F.push(`The Archive missing emerald: ${JSON.stringify(st.archive)}`);
   if (!results.archivePage?.archiveFilteredText?.includes('1 OF') || !results.archivePage?.archiveVisualVisible) {
     F.push(`Archive search/view toggle failed: ${JSON.stringify(results.archivePage)}`);
+  }
+
+  // v5 Phase B/D/E/F assertions
+  if ((results.v5.initialGlbRequests ?? []).length > 0) {
+    F.push(`GLB models fetched on initial morph=0 load: ${JSON.stringify(results.v5.initialGlbRequests)}`);
+  }
+  const glbNames = Object.keys(results.v5.loadedGlbs ?? {});
+  const glbOk = glbNames.length >= 5 && glbNames.every((k) => results.v5.loadedGlbs[k] === 200);
+  if (!glbOk) {
+    F.push(`Lazy GLB models failed or missing on deep scroll: ${JSON.stringify(results.v5.loadedGlbs)}`);
+  }
+  if (!((results.v5.reverseMorphAtTop ?? 9) <= 0.35)) {
+    F.push(`Reverse scroll to L-00 stalled at morphState=${results.v5.reverseMorphAtTop}`);
+  }
+  if (!results.v5.waveGridReady || !results.v5.waveFragmentsMode || !results.v5.waveGridFragmentsOpenedView || results.v5.waveGridDocumentLoads !== 0) {
+    F.push(`Wave grid fragments reveal failed: ${JSON.stringify(results.v5)}`);
+  }
+  if (results.v5.tabletOverflow) {
+    F.push('Tablet 768px horizontal overflow detected');
   }
 
       for (const [r, vps] of Object.entries(results.routes)) {
