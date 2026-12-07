@@ -1,20 +1,30 @@
 // ════════════════════════════════════════════════════════════════════════
-// STATE 01 · THE OPENING ORGANISM (v4 §2, Venom's Dec 4 direction)
+// STATE 01 · THE OPENING ORGANISM (Venom's Dec 4 direction, Fix 01)
 //
-// One suspended biological organism made of thousands of delicate parts:
-// translucent leaf-like membranes, fine veins with light travelling through
-// them, luminous fibres and microscopic detail. Together they form an
-// abstract living planet: microscopic forests, cellular tissue and
-// mechanical plates in different regions, in three shells, so the camera
-// discovers new layers as it moves round and through it.
+// One suspended biological organism, built as a single connected body:
 //
-// Everything is driven by the single scroll timeline (`morph`), so it is
-// fully reversible: the membranes open, the colours evolve across the
-// surface (emerald → lime → cyan → teal → blue → ultraviolet → orchid), and
-// then the organism unravels. Its fibres organise into the two backbones of
-// a double helix, its membranes fold and stream down as molecular beads, its
-// dust flows between the strands, and the helix runs straight into the DNA.
+//   central node ─ primary veins ─ branch veins ─ twigs ─ membrane rosettes
+//                                     │                └─ lateral veins join
+//                                     └─ mineral crystals   each rosette to
+//                                                            its neighbours
 //
+// Every part hangs off one luminous vein network that grows out of the
+// central node, and light visibly travels outward along it, into the
+// membranes and up the crystals. Growth is mathematical: the node, branch
+// and tip directions are Fibonacci spheres (21 → 89 → 610 on desktop), each
+// tip carries a golden-angle rosette of membranes, and each level is wired
+// to its nearest parent, so the spiral order is legible up close.
+//
+// The surface has three zones that share the network: microscopic forest
+// (upright, veined membranes), cellular tissue (broad membranes filled with
+// living cells and nuclei) and mechanical structure (machined plates with
+// mineral crystal clusters growing through them). Colour is emitted by the
+// organism itself and runs across the surface from the first frame:
+// emerald, lime, cyan, turquoise, ultraviolet, orchid. Scrolling opens the
+// rosettes, swells the whole body, turns it and shifts the colours through
+// the evolution; then it unravels into the DNA exactly as before.
+//
+// Driven by the single scroll timeline (`morph`), so it is fully reversible.
 // Custom ShaderMaterials only, no lights, everything disposed, culled by Y.
 // ════════════════════════════════════════════════════════════════════════
 
@@ -35,8 +45,8 @@ import {
   Points,
   ShaderMaterial,
   SphereGeometry,
+  Vector3,
 } from 'three';
-import { GLSL_SNOISE } from './sculptures.ts';
 
 type Disposables = { dispose: () => void }[];
 
@@ -64,6 +74,23 @@ export const GLSL_EVOLUTION = /* glsl */ `
   }
 `;
 
+// The surface colour coordinate (0..6) shifted by scroll, folded so the
+// evolution keeps cycling through the palette instead of saturating.
+const GLSL_SURFACE = /* glsl */ `
+  uniform float uShift;
+  float surfX(float c) {
+    float x = mod(c + uShift, 12.0);
+    return 6.0 - abs(x - 6.0);
+  }
+  // Light leaving the central node: packets that travel outward along the
+  // network (d = path length from the node).
+  uniform float uTime;
+  float flowPulse(float d, float seed) {
+    float w = fract(d * 1.35 - uTime * 0.42 + seed * 0.35);
+    return smoothstep(0.0, 0.05, w) * (1.0 - smoothstep(0.05, 0.3, w));
+  }
+`;
+
 // Path of the unravelled helix, shared by every layer so they agree.
 const GLSL_HELIX = /* glsl */ `
   uniform float uSpin;
@@ -78,22 +105,93 @@ const GLSL_HELIX = /* glsl */ `
   }
 `;
 
-// ── Leaves / membranes / plates ──────────────────────────────────────────
+// Depth cue shared by every layer: the far side of the planet, seen through
+// the translucent near side, sits back in the haze.
+const GLSL_DEPTH = /* glsl */ `
+  float farSide(vec3 world) {
+    vec3 c = modelMatrix[3].xyz;
+    float f = dot(normalize(world - c), normalize(cameraPosition - c));
+    return mix(0.28, 1.0, smoothstep(-0.55, 0.45, f));
+  }
+`;
+
+// ── Vein network: instanced screen-space ribbons ─────────────────────────
+const VEIN_VERT = /* glsl */ `
+  attribute vec3 aA;
+  attribute vec3 aB;
+  attribute vec4 aInfo;   // x dist at A, y dist at B, z width px, w unravel order
+  attribute vec2 aCol;    // x colour coordinate, y seed
+  uniform float uScale, uUnravel, uPixels;
+  varying float vAcross, vDist, vC, vSeed, vVis, vDepth;
+  ${GLSL_DEPTH}
+  void main() {
+    vec3 a = aA * uScale;
+    vec3 b = aB * uScale;
+    vec3 p = mix(a, b, position.x);
+    // The network withdraws into the node as its membranes leave for the helix.
+    float k = smoothstep(aInfo.w * 0.72, aInfo.w * 0.72 + 0.28, uUnravel);
+    p *= 1.0 - 0.55 * k;
+    a *= 1.0 - 0.55 * k;
+    b *= 1.0 - 0.55 * k;
+    vVis = 1.0 - k;
+    vec4 wp = modelMatrix * vec4(p, 1.0);
+    vDepth = farSide(wp.xyz);
+    mat4 vp = projectionMatrix * viewMatrix;
+    vec4 ca = vp * (modelMatrix * vec4(a, 1.0));
+    vec4 cb = vp * (modelMatrix * vec4(b, 1.0));
+    vec4 cp = vp * wp;
+    float aspect = projectionMatrix[1][1] / projectionMatrix[0][0];
+    vec2 d = (cb.xy / max(cb.w, 1e-3) - ca.xy / max(ca.w, 1e-3)) * vec2(aspect, 1.0);
+    d = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
+    vec2 n = vec2(-d.y, d.x);
+    // Width in device pixels; a little thicker up close for perspective.
+    float w = aInfo.z * (uPixels / 900.0) * clamp(4.2 / max(cp.w, 0.1), 0.65, 1.8);
+    cp.xy += vec2(n.x / aspect, n.y) * (w / uPixels) * position.y * cp.w;
+    gl_Position = cp;
+    vAcross = position.y;
+    vDist = mix(aInfo.x, aInfo.y, position.x);
+    vC = aCol.x;
+    vSeed = aCol.y;
+  }
+`;
+
+const VEIN_FRAG = /* glsl */ `
+  uniform float uFade;
+  varying float vAcross, vDist, vC, vSeed, vVis, vDepth;
+  ${GLSL_EVOLUTION}
+  ${GLSL_SURFACE}
+  void main() {
+    float core = exp(-vAcross * vAcross * 3.2);
+    float pulse = flowPulse(vDist, vSeed);
+    vec3 c = evoColor(surfX(vC));
+    // Brighter toward the node: the light originates in the centre.
+    float source = mix(1.0, 0.55, smoothstep(0.0, 1.6, vDist));
+    vec3 col = c * (0.32 + 1.5 * pulse) * source + vec3(1.0) * pulse * core * 0.35;
+    float a = core * vVis * uFade * vDepth;
+    gl_FragColor = vec4(col * a, 1.0);
+  }
+`;
+
+// ── Membranes / plates, anchored on the vein tips ────────────────────────
 const LEAF_VERT = /* glsl */ `
-  attribute vec3 aDir;     // unit direction on the sphere
-  attribute vec4 aSeed;    // x rand, y shell (0 inner..1 outer), z size, w phase
-  attribute vec2 aInfo;    // x region (0 forest, 1 tissue, 2 mechanical), y unravel order 0..1
-  uniform float uTime, uOpen, uUnravel, uBreath;
+  attribute vec3 aTip;     // anchor: the end of its twig
+  attribute vec3 aDir;     // outward normal at the anchor
+  attribute vec4 aSeed;    // x rand, y rosette angle, z size, w rosette rank (0 inner..1 outer)
+  attribute vec4 aInfo;    // x zone (0 forest, 1 tissue, 2 mechanical), y unravel order, z colour coord, w path dist
+  uniform float uOpen, uUnravel, uScale;
   varying vec2 vLeaf;      // x across (-1..1), y along (0..1)
-  varying vec3 vN, vView, vWorld, vPlanetN;
-  varying float vRegion, vShade, vUnr, vSeed;
-  ${GLSL_SNOISE}
+  varying vec3 vN, vView, vWorld;
+  varying float vRegion, vUnr, vSeed, vC, vDist, vDepth, vRank;
   ${GLSL_HELIX}
+  ${GLSL_DEPTH}
   void main() {
     vec2 uv = position.xy + vec2(0.0, 0.5); // x -0.5..0.5, y 0..1
     vLeaf = vec2(uv.x * 2.0, uv.y);
     vRegion = aInfo.x;
     vSeed = aSeed.x;
+    vC = aInfo.z;
+    vDist = aInfo.w;
+    vRank = aSeed.w;
     float order = aInfo.y;
     // Per-membrane unravel progress (bottom of the organism leaves first).
     float k = smoothstep(order * 0.72, order * 0.72 + 0.28, uUnravel);
@@ -103,131 +201,222 @@ const LEAF_VERT = /* glsl */ `
     vec3 up = abs(N.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
     vec3 T = normalize(cross(up, N));
     vec3 B = cross(N, T);
-    float ph = aSeed.w * 6.2832;
-    vec3 T2 = T * cos(ph) + B * sin(ph);
-    vec3 B2 = cross(N, T2);
-    // Shell radius breathes; noise gives the surface real relief.
-    float relief = snoise(N * 2.3 + vec3(0.0, uTime * 0.05, 0.0));
-    float shellR = mix(0.92, 1.58, aSeed.y) * (1.0 + 0.05 * relief) * (1.0 + 0.018 * sin(uTime * 0.6 + aSeed.w * 6.28) * uBreath);
-    // Forests stand up, tissue lies flat, plates sit flush. Scrolling opens them.
-    float stand = vRegion < 0.5 ? 1.15 : (vRegion < 1.5 ? 0.35 : 0.08);
-    float open = mix(0.25, 1.0, uOpen);
-    float tilt = stand * open + 0.12 * sin(uTime * 0.7 + aSeed.w * 9.0) * uBreath;
+    // Golden-angle rosette: each membrane leaves the tip on its own azimuth.
+    float ph = aSeed.y;
+    vec3 out1 = T * cos(ph) + B * sin(ph);
+    vec3 side = -T * sin(ph) + B * cos(ph);
+    // Elevation: forests stand up, tissue spreads, plates sit flush. Inner
+    // ranks stand taller (a succulent rosette). Scrolling opens them out.
+    float open = mix(0.0, 1.0, uOpen);
+    float elev = vRegion < 0.5 ? mix(1.32, 0.78, vRank) : (vRegion < 1.5 ? mix(0.72, 0.2, vRank) : 0.06);
+    elev -= open * (vRegion < 1.5 ? 0.32 : 0.0);
+    vec3 along = cos(elev) * out1 + sin(elev) * N;
+    vec3 nrmL = normalize(cross(side, along));
     // Membrane shape: cupped across, curled along; folds shut as it unravels.
-    float size = aSeed.z * (1.0 - 0.78 * k);
-    float x = uv.x * (vRegion > 1.5 ? 1.0 : 0.62);
+    float size = aSeed.z * (1.0 - 0.78 * k) * (1.0 + 0.18 * open);
+    float x = uv.x * (vRegion > 1.5 ? 1.0 : (vRegion < 0.5 ? 0.5 : 0.82));
     float y = uv.y;
-    float cup = (0.35 + 0.9 * k) * x * x * 2.0;
-    float curl = 0.22 * y * y * (1.0 - k);
-    vec3 axisY = cos(tilt) * B2 + sin(tilt) * N;
-    vec3 axisZ = -sin(tilt) * B2 + cos(tilt) * N;
-    vec3 centre = N * shellR;
-    vec3 local = T2 * x + axisY * y + axisZ * (cup + curl);
-    vec3 pSphere = centre + local * size;
+    float cup = (0.22 + 0.9 * k) * x * x * 2.0;
+    float curl = (vRegion < 0.5 ? -0.18 : 0.12) * y * y * (1.0 - k);
+    vec3 anchor = aTip * uScale;
+    vec3 pSphere = anchor + (side * x + along * y + nrmL * (cup + curl)) * size;
     // Unravelled: a molecular bead on the helix, aligned along it.
     float strand = mod(floor(aSeed.x * 1000.0), 2.0);
     vec3 hp = helixPoint(order, strand, (aSeed.x - 0.5) * 0.12);
     vec3 hp2 = helixPoint(order + 0.004, strand, (aSeed.x - 0.5) * 0.12);
     vec3 tan = normalize(hp2 - hp);
-    vec3 side = normalize(cross(tan, vec3(0.0, 0.0, 1.0)));
-    vec3 pHelix = hp + (side * x + tan * (y - 0.5)) * size * 0.9 + cross(tan, side) * cup * size;
+    vec3 hs = normalize(cross(tan, vec3(0.0, 0.0, 1.0)));
+    vec3 pHelix = hp + (hs * x + tan * (y - 0.5)) * size * 0.9 + cross(tan, hs) * cup * size;
     // Path from the sphere to the helix swings round, it does not cut through.
     vec3 swirl = normalize(vec3(N.x, 0.0, N.z) + 1e-4) * sin(k * 3.14159) * 0.9;
     vec3 p = mix(pSphere, pHelix, k) + swirl;
-    vec3 nrm = normalize(mix(axisZ, cross(tan, side), k));
+    vec3 nrm = normalize(mix(nrmL, cross(tan, hs), k));
     vec4 world = modelMatrix * vec4(p, 1.0);
     vWorld = world.xyz;
     vN = normalize(mat3(modelMatrix) * nrm);
-    vPlanetN = normalize(mat3(modelMatrix) * aDir);
     vView = normalize(cameraPosition - world.xyz);
-    vShade = relief;
+    vDepth = mix(farSide(world.xyz), 1.0, k);
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
 const LEAF_FRAG = /* glsl */ `
-  uniform float uTime, uEvo, uFade;
+  uniform float uFade;
   uniform vec3 uLightDir;
   varying vec2 vLeaf;
-  varying vec3 vN, vView, vWorld, vPlanetN;
-  varying float vRegion, vShade, vUnr, vSeed;
+  varying vec3 vN, vView, vWorld;
+  varying float vRegion, vUnr, vSeed, vC, vDist, vDepth, vRank;
   ${GLSL_EVOLUTION}
+  ${GLSL_SURFACE}
   float hexMask(vec2 p) {
     p = abs(p);
     return max(p.x * 0.866 + p.y * 0.5, p.y);
   }
+  vec2 hash2(vec2 p) {
+    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+    return fract(sin(p) * 43758.5453);
+  }
+  // Animated cells: x distance to nearest centre, y distance to the wall.
+  vec2 cells(vec2 p, float t) {
+    vec2 g = floor(p), f = fract(p);
+    float d1 = 8.0, d2 = 8.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o = vec2(float(i), float(j));
+      vec2 h = hash2(g + o);
+      vec2 r = o + 0.5 + 0.38 * sin(t * 0.6 + 6.2832 * h) - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+    return vec2(sqrt(d1), sqrt(d2) - sqrt(d1));
+  }
   void main() {
     float u = vLeaf.x, v = vLeaf.y;
-    float mask, edge;
+    float edge, w = 1.0;
+    float plate = 0.0;
     if (vRegion > 1.5) {
-      // Mechanical plate: a honeycomb hexagon with dual precision encoder grooves + micro-lattice.
+      // Mechanical plate: honeycomb hexagon with precision encoder grooves.
       float h = hexMask(vec2(u, (v - 0.5) * 2.0));
       if (h > 0.98) discard;
-      mask = 1.0;
       float ringA = smoothstep(0.032, 0.0, abs(h - 0.62));
       float ringB = smoothstep(0.024, 0.0, abs(h - 0.34));
       float ticks = step(0.65, fract(atan(v - 0.5, u) * 3.8197));
-      edge = smoothstep(0.78, 0.98, h) + 0.72 * ringA + 0.52 * ringB * (0.4 + 0.6 * ticks);
+      edge = smoothstep(0.82, 0.98, h);
+      plate = ringA + 0.7 * ringB * (0.4 + 0.6 * ticks);
     } else {
-      // Leaf membrane: lanceolate outline.
-      float w = pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.75) * (vRegion < 0.5 ? 1.0 : 0.8);
+      // Membrane outline: lanceolate in the forest, broad ovate in tissue.
+      w = vRegion < 0.5
+        ? pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.8)
+        : pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.55) * 0.95;
       float a = abs(u);
       if (a > w) discard;
-      mask = 1.0;
-      edge = smoothstep(w - 0.12, w, a);
+      edge = smoothstep(w - 0.14, w, a);
     }
-    // Veins: midrib plus lateral veins; light pulses travel outward along them.
-    float mid = exp(-pow(u / 0.05, 2.0));
-    float lat = smoothstep(0.1, 0.0, abs(fract(v * 7.0 - abs(u) * 2.4) - 0.5) - 0.38) * step(vRegion, 1.5);
-    float veins = max(mid, lat * 0.7);
-    float pulse = smoothstep(0.12, 0.0, abs(fract(v * 1.4 + abs(u) * 0.6 - uTime * 0.45 - vSeed * 3.0) - 0.5) - 0.38);
-    // Colour comes from the organism itself and spans multiple Dec 4 fluorescents from morph=0:
-    // forests mix emerald/lime/acid/cyan, tissue shifts cyan/blue/UV, mechanical plates carry UV/orchid + oxblood anchor grooves.
-    float x = vRegion < 0.5
-      ? (uEvo * 0.45 + vShade * 1.15 + vSeed * 1.35)
-      : vRegion < 1.5
-        ? (2.1 + uEvo * 0.45 + vShade * 0.9 + vSeed * 2.15)
-        : (4.15 + uEvo * 0.38 + vShade * 0.65 + vSeed * 1.65);
-    vec3 base = evoColor(x);
-    vec3 alt = evoColor(x + 1.65);
     vec3 N = normalize(vN);
     if (!gl_FrontFacing) N = -N;
     vec3 V = normalize(vView);
     float ndv = abs(dot(N, V));
-    float fres = pow(1.0 - ndv, 2.6);
+    float fres = pow(1.0 - ndv, 2.4);
     vec3 L = normalize(uLightDir);
-    // Almost black until the light catches it; backlight shines through membranes.
-    // Planet-scale terminator: the side turned from the light is night.
-    float day = smoothstep(-0.25, 0.55, dot(normalize(vPlanetN), L));
-    day = mix(day, 1.0, vUnr);
-    float catchL = pow(max(dot(N, L), 0.0), 4.0) * day;
-    // Translucency only where the membrane faces away from the light and the
-    // eye looks into it: a glow through the edge, not a wash over everything.
-    float through = pow(max(dot(V, -L), 0.0), 4.0) * smoothstep(0.0, 0.6, -dot(N, L))
-      * (1.0 - ndv * 0.6) * (vRegion > 1.5 ? 0.1 : 1.0);
-    vec3 iri = mix(base, alt, fres);
-    vec3 col = vec3(0.0314, 0.0431, 0.0353) * 0.5;
-    col += iri * (0.006 + 0.85 * catchL + 0.4 * through);
-    col += iri * fres * fres * 0.28 * (0.3 + catchL);
+    float x = surfX(vC);
+    vec3 base = evoColor(x);
+    // Light arriving from the twig continues up the membrane's veins.
+    float len = vRegion < 0.5 ? 0.2 : 0.15;
+    float pulse = flowPulse(vDist + v * len, vSeed);
+    float mid = exp(-pow(u / 0.045, 2.0)) * smoothstep(1.0, 0.75, v);
+    float lat = 0.0;
+    if (vRegion < 0.5) {
+      // Paired lateral veins sweeping toward the tip.
+      float l = fract(v * 6.0 - abs(u) * 1.6 + 0.2);
+      lat = smoothstep(0.06, 0.0, abs(l - 0.5) - 0.44) * smoothstep(w, w * 0.3, abs(u));
+    }
+    float veins = max(mid, lat * 0.6);
+    vec3 col = vec3(0.0);
+    float alpha;
+    // Iridescent thin film on some membranes, near-clear on others.
+    bool iri = vSeed > 0.58;
+    vec3 film = evoColor(mod(x + 2.4 * fres + 1.4 * vRank, 6.0));
     if (vRegion > 1.5) {
-      // Machined plate: a studio-strip reflection + deliberate oxblood encoder groove anchor.
+      // Machined plate: a studio-strip reflection along its facets.
       vec3 R = reflect(-V, N);
-      float strip = exp(-pow((dot(R, L) - 0.55) / 0.06, 2.0));
-      float hPlate = hexMask(vec2(u, (v - 0.5) * 2.0));
-      float oxGroove = smoothstep(0.038, 0.0, abs(hPlate - 0.34)) + smoothstep(0.84, 0.98, hPlate) * 0.45;
-      col += vec3(0.898, 0.8824, 0.8392) * strip * 0.35 + base * edge * 0.24;
-      col += vec3(0.3961, 0.1686, 0.2078) * oxGroove * (0.45 + 0.65 * day);
+      float strip = exp(-pow((dot(R, L) - 0.5) / 0.07, 2.0));
+      col += base * (0.05 + 0.5 * plate * (0.35 + pulse)) + film * fres * 0.5;
+      col += vec3(0.898, 0.8824, 0.8392) * strip * 0.32;
+      col += base * edge * 0.45;
+      alpha = 0.55 + 0.3 * fres;
     } else {
-      col += base * veins * (0.08 + 0.9 * pulse) * (0.28 + 0.72 * day) + mix(base, vec3(1.0), 0.25) * veins * pulse * 0.25;
-      col += alt * edge * 0.16;
+      // Translucent body: the light behind glows through it.
+      float through = pow(max(dot(V, -L), 0.0), 3.0) * 0.35;
+      vec3 body = base * (0.13 + through) + (iri ? film * fres * 0.9 : base * fres * 0.35);
+      // Nested micro-structure: living cells, with a luminous nucleus each.
+      vec2 cl = cells(vec2(u * 2.2, v * 4.2) + vSeed * 17.0, uTime + vSeed * 9.0);
+      float wall = smoothstep(0.07, 0.0, cl.y);
+      float nucleus = smoothstep(0.14, 0.0, cl.x);
+      float cellAmt = vRegion < 0.5 ? 0.28 : 1.0;
+      body += base * wall * 0.45 * cellAmt + mix(base, vec3(1.0), 0.35) * nucleus * 0.9 * cellAmt * (0.5 + 0.5 * sin(uTime * 1.3 + vSeed * 40.0));
+      col += body;
+      col += base * veins * (0.25 + 1.6 * pulse) + vec3(1.0) * veins * pulse * 0.25;
+      col += mix(base, film, 0.5) * edge * 0.7;
+      alpha = (iri ? 0.46 : 0.26) + 0.38 * fres + 0.45 * edge + 0.35 * veins + 0.4 * nucleus * cellAmt + 0.25 * wall * cellAmt;
     }
     // Molecular beads (unravelled) glow a little brighter.
     col += base * vUnr * 0.3;
-    // Leaves right at the lens dissolve, so flying through the shells never
-    // fills the screen with a white haze.
+    // Membranes right at the lens dissolve, so flying through never fills
+    // the screen with haze.
     float near = smoothstep(0.35, 1.4, length(cameraPosition - vWorld));
-    float alpha = (vRegion > 1.5 ? 0.9 : 0.62 + 0.2 * fres + 0.15 * veins) * mask * uFade * near;
-    gl_FragColor = vec4(col * alpha, alpha);
+    alpha = clamp(alpha, 0.0, 1.0) * uFade * near;
+    gl_FragColor = vec4(col * vDepth * alpha, alpha);
+  }
+`;
+
+// ── Mineral crystals growing out of the same network ─────────────────────
+const CRYSTAL_VERT = /* glsl */ `
+  attribute vec3 aBase;
+  attribute vec3 aAxis;
+  attribute vec4 aShape;   // x length, y radius, z twist, w unravel order
+  attribute vec3 aCInfo;   // x colour coord, y path dist, z seed
+  uniform float uScale, uUnravel, uOpen;
+  varying vec3 vView, vWorld, vLocal;
+  varying float vC, vDist, vSeed, vVis, vDepth, vH;
+  ${GLSL_DEPTH}
+  void main() {
+    vec3 A = normalize(aAxis);
+    vec3 up = abs(A.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 T = normalize(cross(up, A));
+    vec3 B = cross(A, T);
+    float tw = aShape.z;
+    vec3 T2 = T * cos(tw) + B * sin(tw);
+    vec3 B2 = cross(A, T2);
+    float k = smoothstep(aShape.w * 0.72, aShape.w * 0.72 + 0.22, uUnravel);
+    vVis = 1.0 - k;
+    float grow = (1.0 - k) * (0.9 + 0.15 * uOpen);
+    vec3 p = aBase * uScale * (1.0 - 0.4 * k)
+      + (T2 * position.x + B2 * position.z) * aShape.y * grow
+      + A * position.y * aShape.x * grow;
+    vec4 w = modelMatrix * vec4(p, 1.0);
+    vWorld = w.xyz;
+    vView = cameraPosition - w.xyz;
+    vLocal = position;
+    vH = position.y;
+    vC = aCInfo.x;
+    vDist = aCInfo.y;
+    vSeed = aCInfo.z;
+    vDepth = farSide(w.xyz);
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`;
+
+const CRYSTAL_FRAG = /* glsl */ `
+  uniform float uFade;
+  uniform vec3 uLightDir;
+  varying vec3 vView, vWorld, vLocal;
+  varying float vC, vDist, vSeed, vVis, vDepth, vH;
+  ${GLSL_EVOLUTION}
+  ${GLSL_SURFACE}
+  void main() {
+    // Faceted normal from the screen-space derivatives: sharp mineral faces.
+    vec3 N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    vec3 V = normalize(vView);
+    if (dot(N, V) < 0.0) N = -N;
+    float ndv = max(dot(N, V), 0.0);
+    float fres = pow(1.0 - ndv, 3.0);
+    vec3 L = normalize(uLightDir);
+    float x = surfX(vC);
+    vec3 base = evoColor(x);
+    vec3 R = reflect(-V, N);
+    // Reflects the organism's own colours, with a sharp studio glint.
+    vec3 env = evoColor(mod(x + 1.5 + R.y * 2.2, 6.0));
+    float glint = pow(max(dot(R, L), 0.0), 40.0);
+    // Light from the vein rises through the crystal from its root.
+    float pulse = flowPulse(vDist + vH * 0.25, vSeed);
+    float inner = (1.0 - vH) * 0.25 + pulse * 0.9 * (1.0 - 0.5 * vH);
+    vec3 col = base * (0.05 + inner) + env * fres * 0.85 + vec3(1.0) * glint * 0.9;
+    // Bright facet edges.
+    float edge = 1.0 - smoothstep(0.0, 0.08, min(abs(fract(atan(vLocal.z, vLocal.x) * 0.9549 + 0.5) - 0.5), 1.0));
+    col += mix(base, vec3(1.0), 0.4) * edge * 0.25;
+    float alpha = (0.42 + 0.45 * fres + 0.3 * inner) * vVis * uFade;
+    float near = smoothstep(0.35, 1.2, length(cameraPosition - vWorld));
+    alpha = clamp(alpha * near, 0.0, 1.0);
+    gl_FragColor = vec4(col * vDepth * alpha, alpha);
   }
 `;
 
@@ -263,20 +452,23 @@ const FIBRE_FRAG = /* glsl */ `
     float pulse = smoothstep(0.1, 0.0, abs(fract(vT - uTime * 0.35 - vIdx * 7.0) - 0.5) - 0.4);
     vec3 c = evoColor(1.75 + uEvo * 0.6 + vIdx * 3.85);
     c += vec3(0.3961, 0.1686, 0.2078) * 0.22 * (1.0 - vT);
-    float a = (0.05 + 0.55 * pulse) * (0.35 + 0.65 * vK) * uFade;
+    // At rest they radiate from the node and hand over to the vein network
+    // further out; unravelling, they brighten into the backbones.
+    float reach = mix(1.0 - 0.85 * smoothstep(0.1, 0.6, vT), 1.0, vK);
+    float a = (0.05 + 0.55 * pulse) * (0.35 + 0.65 * vK) * reach * uFade;
     gl_FragColor = vec4(c * a, 1.0);
   }
 `;
 
-// ── Microscopic dust: inside the shells; then flows between the strands ──
+// ── Microscopic dust: the node, motes held in the body; then between strands
 const DUST_VERT = /* glsl */ `
   attribute vec4 aSeed;
-  uniform float uTime, uUnravel, uPixels;
+  uniform float uTime, uUnravel, uPixels, uScale;
   varying float vA, vS;
   ${GLSL_HELIX}
   void main() {
-    vec3 p = position;
-    p += 0.04 * vec3(sin(uTime * 0.4 + aSeed.x * 20.0), cos(uTime * 0.33 + aSeed.y * 17.0), sin(uTime * 0.37 + aSeed.z * 13.0));
+    vec3 p = position * uScale;
+    p += 0.03 * vec3(sin(uTime * 0.4 + aSeed.x * 20.0), cos(uTime * 0.33 + aSeed.y * 17.0), sin(uTime * 0.37 + aSeed.z * 13.0));
     float k = smoothstep(aSeed.w * 0.7, aSeed.w * 0.7 + 0.3, uUnravel);
     // Between the strands: rungs and the space round them.
     float h = fract(aSeed.w + uTime * 0.01);
@@ -287,7 +479,7 @@ const DUST_VERT = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float d = max(0.2, -mv.z);
-    gl_PointSize = clamp(uPixels * (0.006 + 0.014 * aSeed.z) / d, 1.0, 14.0);
+    gl_PointSize = clamp(uPixels * (0.005 + 0.011 * aSeed.z) / d, 1.0, 12.0);
     vA = 0.5 + 0.5 * sin(uTime * (1.0 + aSeed.y * 2.0) + aSeed.x * 30.0);
     vS = aSeed.x;
   }
@@ -323,8 +515,8 @@ const ATMO_FRAG = /* glsl */ `
   ${GLSL_EVOLUTION}
   void main() {
     float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
-    vec3 c = mix(evoColor(2.15 + uEvo * 0.45), evoColor(4.55 + uEvo * 0.45), smoothstep(-0.35, 0.75, vN.y));
-    gl_FragColor = vec4(c * f * 0.34 * uFade, 1.0);
+    vec3 c = mix(evoColor(0.6 + uEvo * 0.45), evoColor(5.4), smoothstep(-0.55, 0.75, vN.y));
+    gl_FragColor = vec4(c * f * 0.3 * uFade, 1.0);
   }
 `;
 
@@ -332,6 +524,15 @@ export interface OpeningOrganism {
   root: Group;
   /** morph: the shared scroll timeline. spin: the DNA rig's axis spin. */
   update(dt: number, time: number, morph: number, camY: number, pixels: number, spin: number): void;
+}
+
+/** A node of the vein tree. */
+interface VNode {
+  p: Vector3;
+  dir: Vector3;
+  dist: number;
+  c: number;
+  order: number;
 }
 
 export function createOpeningOrganism(isMobile: boolean, disposables: Disposables): OpeningOrganism {
@@ -342,51 +543,223 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     let s = 20261204;
     return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
   })();
-  // Cheap smooth noise for region assignment (CPU side).
-  const regionAt = (x: number, y: number, z: number) => {
-    const n = Math.sin(x * 2.1 + 1.3) * Math.cos(y * 1.7 - 0.4) + Math.sin(z * 2.4 + y * 0.9) * 0.8;
-    return n > 0.45 ? 2 : n < -0.35 ? 0 : 1;
-  };
-
-  // ── Membranes ───────────────────────────────────────────────────────────
-  const shells = isMobile
-    ? [{ n: 420, shell: 0, size: 0.12 }, { n: 650, shell: 0.5, size: 0.2 }, { n: 520, shell: 1, size: 0.32 }]
-    : [{ n: 1400, shell: 0, size: 0.095 }, { n: 2400, shell: 0.5, size: 0.165 }, { n: 2000, shell: 1, size: 0.26 }];
-  const total = shells.reduce((a, s) => a + s.n, 0);
-  const dirs = new Float32Array(total * 3);
-  const seeds = new Float32Array(total * 4);
-  const infos = new Float32Array(total * 2);
   const golden = Math.PI * (3 - Math.sqrt(5));
-  let i = 0;
-  for (const sh of shells) {
-    const off = rand();
-    for (let j = 0; j < sh.n; j += 1) {
-      // Fibonacci sphere: mathematically organised, evenly packed.
-      const y = 1 - ((j + 0.5) / sh.n) * 2;
-      const r = Math.sqrt(1 - y * y);
-      const th = golden * j + off * 6.28;
-      const x = Math.cos(th) * r;
-      const z = Math.sin(th) * r;
-      dirs.set([x, y, z], i * 3);
-      const region = regionAt(x, y, z);
-      // Mechanical plates mostly on the middle shell; forests on the outer one.
-      const reg = sh.shell === 1 && region === 2 ? 0 : sh.shell === 0 && region === 0 ? 1 : region;
-      seeds.set([rand(), sh.shell + (rand() - 0.5) * 0.12, sh.size * (0.7 + rand() * 0.6) * (reg === 2 ? 0.75 : 1), rand()], i * 4);
-      // Unravel order: from the bottom pole (0) upward (1), a little scattered.
-      infos.set([reg, MathUtils.clamp((y + 1) / 2 + (rand() - 0.5) * 0.06, 0, 1)], i * 2);
-      i += 1;
+  const fib = (n: number, i: number, twist = 0) => {
+    const y = 1 - ((i + 0.5) / n) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const th = golden * i + twist;
+    return new Vector3(Math.cos(th) * r, y, Math.sin(th) * r);
+  };
+  // Smooth low-frequency field over the sphere (CPU side).
+  const field = (d: Vector3) =>
+    Math.sin(d.x * 2.3 + 1.1) * Math.cos(d.y * 1.9 - 0.5) * 0.55 + Math.sin(d.z * 2.7 + d.y * 1.3 + 0.4) * 0.45;
+  // Colour coordinate: the evolution runs across the planet, emerald low to
+  // orchid high, broken into organic patches. The zones follow it.
+  const AX = new Vector3(0.42, 0.86, 0.3).normalize();
+  const colourAt = (d: Vector3) => MathUtils.clamp(2.9 + 2.85 * d.dot(AX) + 0.95 * field(d), 0, 6);
+  const zoneAt = (c: number) => (c < 2.05 ? 0 : c < 3.85 ? 1 : 2);
+  const orderAt = (d: Vector3) => MathUtils.clamp((d.y + 1) / 2 + (rand() - 0.5) * 0.06, 0, 1);
+
+  // ── The vein tree ───────────────────────────────────────────────────────
+  const N1 = isMobile ? 13 : 21;
+  const N2 = isMobile ? 55 : 89;
+  const NT = isMobile ? 377 : 610;
+  const coreR = 0.12;
+  const nearest = (d: Vector3, list: VNode[]) => {
+    let best = 0;
+    let bd = -2;
+    for (let j = 0; j < list.length; j += 1) {
+      const v = d.dot(list[j].dir);
+      if (v > bd) {
+        bd = v;
+        best = j;
+      }
     }
+    return list[best];
+  };
+  const mk = (dir: Vector3, r: number, parent: VNode | null): VNode => {
+    const p = dir.clone().multiplyScalar(r);
+    const from = parent ? parent.p : dir.clone().multiplyScalar(coreR);
+    const dist = (parent ? parent.dist : 0) + p.distanceTo(from) * 1.06;
+    const c = colourAt(dir);
+    return { p, dir, dist, c, order: orderAt(dir) };
+  };
+  const L1: VNode[] = [];
+  for (let i = 0; i < N1; i += 1) L1.push(mk(fib(N1, i, 0.4), 0.58, null));
+  const L2: VNode[] = [];
+  const L2parent: VNode[] = [];
+  for (let i = 0; i < N2; i += 1) {
+    const d = fib(N2, i, 1.7);
+    const par = nearest(d, L1);
+    const n = mk(d, 1.06, par);
+    L2.push(n);
+    L2parent.push(par);
+  }
+  const tips: VNode[] = [];
+  const tipParent: VNode[] = [];
+  const tipZone: number[] = [];
+  for (let i = 0; i < NT; i += 1) {
+    const d = fib(NT, i, 2.9);
+    const c = colourAt(d);
+    const z = zoneAt(c);
+    // Real relief: forests stand proud, tissue mid, mechanical sits low.
+    const relief = 1 + 0.06 * field(d.clone().multiplyScalar(2.3));
+    const r = (z === 0 ? 1.5 : z === 1 ? 1.44 : 1.38) * relief;
+    const par = nearest(d, L2);
+    tips.push(mk(d, r, par));
+    tipParent.push(par);
+    tipZone.push(z);
   }
 
+  // Ribbon segments.
+  const vA: number[] = [];
+  const vB: number[] = [];
+  const vInfo: number[] = [];
+  const vCol: number[] = [];
+  const pushCurve = (from: Vector3, to: Vector3, d0: number, d1: number, width0: number, width1: number, c: number, order: number, segs: number, bow: number) => {
+    const seed = rand();
+    const mid = from.clone().add(to).multiplyScalar(0.5);
+    const radial = mid.length() > 1e-4 ? mid.clone().normalize() : new Vector3(0, 1, 0);
+    // Bow outward and a little sideways, like a vessel finding its way.
+    const ctrl = mid.add(radial.multiplyScalar(from.distanceTo(to) * bow)).add(
+      new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(from.distanceTo(to) * 0.18),
+    );
+    let prev = from.clone();
+    for (let s = 1; s <= segs; s += 1) {
+      const t = s / segs;
+      const it = 1 - t;
+      const cur = new Vector3()
+        .addScaledVector(from, it * it)
+        .addScaledVector(ctrl, 2 * it * t)
+        .addScaledVector(to, t * t);
+      const ta = (s - 1) / segs;
+      vA.push(prev.x, prev.y, prev.z);
+      vB.push(cur.x, cur.y, cur.z);
+      vInfo.push(d0 + (d1 - d0) * ta, d0 + (d1 - d0) * t, width0 + (width1 - width0) * ta, order);
+      vCol.push(c, seed);
+      prev = cur;
+    }
+  };
+  const S = isMobile ? 0.8 : 1;
+  for (const n of L1) {
+    pushCurve(n.dir.clone().multiplyScalar(coreR), n.p, 0, n.dist, 4.2 * S, 3.0 * S, n.c, n.order, isMobile ? 5 : 7, 0.15);
+  }
+  for (let i = 0; i < L2.length; i += 1) {
+    const n = L2[i];
+    const par = L2parent[i];
+    pushCurve(par.p, n.p, par.dist, n.dist, 2.8 * S, 1.9 * S, n.c, n.order, isMobile ? 4 : 6, 0.22);
+  }
+  for (let i = 0; i < tips.length; i += 1) {
+    const n = tips[i];
+    const par = tipParent[i];
+    pushCurve(par.p, n.p, par.dist, n.dist, 1.7 * S, 1.1 * S, n.c, n.order, isMobile ? 3 : 5, 0.3);
+  }
+  // Lateral veins: each tip joins its two nearest neighbours along the
+  // surface, so membrane is wired to membrane, not just back to the node.
+  const lateralTarget = isMobile ? 1 : 2;
+  const linked = new Set<string>();
+  for (let i = 0; i < tips.length; i += 1) {
+    const a = tips[i];
+    // Two nearest neighbours by angle (a single pass, no sort).
+    let b1 = -1, b2 = -1, v1 = -2, v2 = -2;
+    for (let j = 0; j < tips.length; j += 1) {
+      if (j === i) continue;
+      const v = a.dir.dot(tips[j].dir);
+      if (v > v1) { v2 = v1; b2 = b1; v1 = v; b1 = j; } else if (v > v2) { v2 = v; b2 = j; }
+    }
+    const cand = [b1, b2];
+    for (let q = 0; q < lateralTarget; q += 1) {
+      const j = cand[q];
+      const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+      if (linked.has(key)) continue;
+      linked.add(key);
+      const b = tips[j];
+      // Ride just inside the membrane bases.
+      pushCurve(a.p.clone().multiplyScalar(0.985), b.p.clone().multiplyScalar(0.985), a.dist, a.dist + a.p.distanceTo(b.p), 0.9 * S, 0.9 * S, (a.c + b.c) / 2, Math.min(a.order, b.order), 3, -0.05);
+    }
+  }
+  // Micro-fibres: hair-fine branchlets off each twig.
+  if (!isMobile) {
+    for (let i = 0; i < tips.length; i += 1) {
+      const n = tips[i];
+      const par = tipParent[i];
+      const at = par.p.clone().lerp(n.p, 0.6);
+      for (let h = 0; h < 2; h += 1) {
+        // Off to the side of the twig, curling outward toward the surface.
+        const twig = n.p.clone().sub(par.p).normalize();
+        const off = new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(twig).normalize().multiplyScalar(0.035 + rand() * 0.035);
+        const to = at.clone().add(off).add(n.dir.clone().multiplyScalar(0.04));
+        const d0 = par.dist + (n.dist - par.dist) * 0.6;
+        pushCurve(at, to, d0, d0 + 0.08, 0.7, 0.4, n.c, n.order, 2, 0.25);
+      }
+    }
+  }
+  const nSeg = vA.length / 3;
+  const quad = new BufferGeometry();
+  quad.setAttribute('position', new Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
+  quad.setIndex([0, 1, 2, 2, 1, 3]);
+  const veinGeo = new InstancedBufferGeometry();
+  veinGeo.index = quad.index;
+  veinGeo.setAttribute('position', quad.getAttribute('position'));
+  veinGeo.setAttribute('aA', new InstancedBufferAttribute(new Float32Array(vA), 3));
+  veinGeo.setAttribute('aB', new InstancedBufferAttribute(new Float32Array(vB), 3));
+  veinGeo.setAttribute('aInfo', new InstancedBufferAttribute(new Float32Array(vInfo), 4));
+  veinGeo.setAttribute('aCol', new InstancedBufferAttribute(new Float32Array(vCol), 2));
+  veinGeo.instanceCount = nSeg;
+  const veinMat = new ShaderMaterial({
+    vertexShader: VEIN_VERT,
+    fragmentShader: VEIN_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uScale: { value: 1 },
+      uUnravel: { value: 0 },
+      uPixels: { value: 900 },
+      uFade: { value: 1 },
+      uShift: { value: 0 },
+    },
+  });
+  const veins = new Mesh(veinGeo, veinMat);
+  veins.frustumCulled = false;
+  veins.renderOrder = 3;
+  root.add(veins);
+  disposables.push(quad, veinGeo, veinMat);
+
+  // ── Membrane rosettes on the tips ───────────────────────────────────────
+  const tipSize = isMobile ? 1.45 : 1.22;
+  const mTip: number[] = [];
+  const mDir: number[] = [];
+  const mSeed: number[] = [];
+  const mInfo: number[] = [];
+  for (let i = 0; i < tips.length; i += 1) {
+    const n = tips[i];
+    const z = tipZone[i];
+    const K = z === 0 ? 5 : z === 1 ? 4 : 2;
+    const rot = rand() * Math.PI * 2;
+    const order = n.order;
+    for (let k = 0; k < K; k += 1) {
+      const rank = k / (K - 1);
+      const base = z === 0 ? 0.22 : z === 1 ? 0.2 : 0.13;
+      const size = base * tipSize * (0.6 + 0.4 * rank) * (0.85 + rand() * 0.3);
+      mTip.push(n.p.x, n.p.y, n.p.z);
+      mDir.push(n.dir.x, n.dir.y, n.dir.z);
+      mSeed.push(rand(), rot + k * golden, size, rank);
+      mInfo.push(z, order, n.c, n.dist);
+    }
+  }
+  const nMem = mTip.length / 3;
   const seg = isMobile ? [3, 5] : [4, 7];
   const leafBase = new PlaneGeometry(1, 1, seg[0], seg[1]);
   const leafGeo = new InstancedBufferGeometry();
   leafGeo.index = leafBase.index;
   leafGeo.setAttribute('position', leafBase.getAttribute('position'));
-  leafGeo.setAttribute('aDir', new InstancedBufferAttribute(dirs, 3));
-  leafGeo.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 4));
-  leafGeo.setAttribute('aInfo', new InstancedBufferAttribute(infos, 2));
-  leafGeo.instanceCount = total;
+  leafGeo.setAttribute('aTip', new InstancedBufferAttribute(new Float32Array(mTip), 3));
+  leafGeo.setAttribute('aDir', new InstancedBufferAttribute(new Float32Array(mDir), 3));
+  leafGeo.setAttribute('aSeed', new InstancedBufferAttribute(new Float32Array(mSeed), 4));
+  leafGeo.setAttribute('aInfo', new InstancedBufferAttribute(new Float32Array(mInfo), 4));
+  leafGeo.instanceCount = nMem;
   const leafMat = new ShaderMaterial({
     vertexShader: LEAF_VERT,
     fragmentShader: LEAF_FRAG,
@@ -399,20 +772,101 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       uTime: { value: 0 },
       uOpen: { value: 0 },
       uUnravel: { value: 0 },
-      uBreath: { value: 1 },
-      uEvo: { value: 0 },
+      uScale: { value: 1 },
       uFade: { value: 1 },
       uSpin: { value: 0 },
+      uShift: { value: 0 },
       uLightDir: { value: [0.6, 0.7, 0.4] },
     },
   });
-  // ShaderMaterial wants a Vector3-like for vec3 uniforms; plain arrays work.
   const leaves = new Mesh(leafGeo, leafMat);
   leaves.frustumCulled = false;
+  leaves.renderOrder = 2;
   root.add(leaves);
   disposables.push(leafBase, leafGeo, leafMat);
 
-  // ── Fibres ──────────────────────────────────────────────────────────────
+  // ── Mineral crystals ────────────────────────────────────────────────────
+  // A hexagonal bipyramid: a short root, a waist, a sharp termination.
+  const cPos: number[] = [];
+  {
+    const ring = (r: number, y: number) =>
+      Array.from({ length: 6 }, (_, j) => [Math.cos((j / 6) * Math.PI * 2) * r, y, Math.sin((j / 6) * Math.PI * 2) * r]);
+    const r0 = ring(0.5, 0);
+    const r1 = ring(1, 0.6);
+    const apex = [0, 1, 0];
+    for (let j = 0; j < 6; j += 1) {
+      const a0 = r0[j];
+      const a1 = r0[(j + 1) % 6];
+      const b0 = r1[j];
+      const b1 = r1[(j + 1) % 6];
+      cPos.push(...a0, ...b0, ...a1, ...a1, ...b0, ...b1, ...b0, ...apex, ...b1);
+    }
+  }
+  const cBase: number[] = [];
+  const cAxis: number[] = [];
+  const cShape: number[] = [];
+  const cInfo: number[] = [];
+  const addCrystal = (at: Vector3, axis: Vector3, len: number, rad: number, c: number, dist: number, order: number) => {
+    cBase.push(at.x, at.y, at.z);
+    cAxis.push(axis.x, axis.y, axis.z);
+    cShape.push(len, rad, rand() * Math.PI, order);
+    cInfo.push(c, dist, rand());
+  };
+  const jitter = (d: Vector3, amt: number) =>
+    d.clone().add(new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(amt)).normalize();
+  const cs = isMobile ? 1.35 : 1;
+  for (let i = 0; i < tips.length; i += 1) {
+    const n = tips[i];
+    const par = tipParent[i];
+    const z = tipZone[i];
+    // Clusters in the mechanical zone; single crystals interspersed elsewhere.
+    const count = z === 2 ? (i % 2 === 0 ? 3 : 1) : i % 5 === 0 ? 1 : 0;
+    for (let q = 0; q < count; q += 1) {
+      const at = par.p.clone().lerp(n.p, 0.85 + q * 0.05);
+      const len = (0.12 + rand() * 0.16) * cs * (q === 0 ? 1.2 : 0.8);
+      addCrystal(at, jitter(n.dir, 0.7), len, len * (0.16 + rand() * 0.08), n.c, n.dist, n.order);
+    }
+  }
+  // Deeper mineral growth on the branch nodes, seen through the membranes.
+  for (const n of L2) {
+    const len = (0.14 + rand() * 0.12) * cs;
+    addCrystal(n.p, jitter(n.dir, 0.5), len, len * 0.2, n.c, n.dist, n.order);
+  }
+  const nCry = cBase.length / 3;
+  const crystalBase = new BufferGeometry();
+  crystalBase.setAttribute('position', new Float32BufferAttribute(cPos, 3));
+  const crystalGeo = new InstancedBufferGeometry();
+  crystalGeo.setAttribute('position', crystalBase.getAttribute('position'));
+  crystalGeo.setAttribute('aBase', new InstancedBufferAttribute(new Float32Array(cBase), 3));
+  crystalGeo.setAttribute('aAxis', new InstancedBufferAttribute(new Float32Array(cAxis), 3));
+  crystalGeo.setAttribute('aShape', new InstancedBufferAttribute(new Float32Array(cShape), 4));
+  crystalGeo.setAttribute('aCInfo', new InstancedBufferAttribute(new Float32Array(cInfo), 3));
+  crystalGeo.instanceCount = nCry;
+  const crystalMat = new ShaderMaterial({
+    vertexShader: CRYSTAL_VERT,
+    fragmentShader: CRYSTAL_FRAG,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: NormalBlending,
+    premultipliedAlpha: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uScale: { value: 1 },
+      uUnravel: { value: 0 },
+      uOpen: { value: 0 },
+      uFade: { value: 1 },
+      uShift: { value: 0 },
+      uLightDir: { value: [0.6, 0.7, 0.4] },
+    },
+  });
+  const crystals = new Mesh(crystalGeo, crystalMat);
+  crystals.frustumCulled = false;
+  crystals.renderOrder = 1;
+  root.add(crystals);
+  disposables.push(crystalBase, crystalGeo, crystalMat);
+
+  // ── Fibres (the node's radiating filaments; they become the backbones) ─
   const FIB = isMobile ? 96 : 240;
   const FSEG = isMobile ? 14 : 24;
   const fPos: number[] = [];
@@ -460,7 +914,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   const dSeed = new Float32Array(DN * 4);
   for (let k = 0; k < DN; k += 1) {
     const core = k < DN * 0.3;
-    const rr = core ? Math.pow(rand(), 2) * 0.32 : 0.35 + rand() * 1.2;
+    const rr = core ? Math.pow(rand(), 2) * 0.3 : 0.3 + rand() * 1.05;
     const u = rand() * 2 - 1;
     const th = rand() * 6.283;
     const s = Math.sqrt(1 - u * u);
@@ -476,7 +930,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uUnravel: { value: 0 }, uPixels: { value: 900 }, uEvo: { value: 0 }, uFade: { value: 1 }, uSpin: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uUnravel: { value: 0 }, uPixels: { value: 900 }, uEvo: { value: 0 }, uFade: { value: 1 }, uSpin: { value: 0 }, uScale: { value: 1 } },
   });
   const dust = new Points(dGeo, dMat);
   dust.frustumCulled = false;
@@ -509,25 +963,34 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       const unravel = MathUtils.smoothstep(morph, 0.14, 0.58);
       // Colour evolves across the opening: emerald → lime → cyan → teal → blue → UV → orchid.
       const evo = 0.15 + MathUtils.smoothstep(morph, 0.0, 0.92) * 5.45 + 0.22 * Math.sin(time * 0.12);
+      // The surface already carries the whole evolution; scrolling moves
+      // every zone further along it.
+      const shift = MathUtils.smoothstep(morph, 0.0, 0.92) * 4.5 + 0.25 * Math.sin(time * 0.1);
       const fade = 1 - MathUtils.smoothstep(morph, 0.9, 1.04);
-      // A slow orbiting key light: surfaces wake as it passes.
+      // The whole body swells as it opens, and breathes as one.
+      const scale = (1 + 0.1 * open) * (1 + 0.012 * Math.sin(time * 0.6));
+      // A raking light from behind and to the side sweeps slowly across.
       const la = time * 0.16;
-      // A raking light from behind and to the side: most of the near face
-      // stays dark, a lit crescent sweeps slowly across the surface.
       light[0] = Math.sin(la) * 0.95;
       light[1] = 0.45 + 0.3 * Math.sin(time * 0.11);
       light[2] = -0.45 + 0.3 * Math.cos(la);
-      for (const m of [leafMat, fMat, dMat]) {
+      for (const m of [leafMat, fMat, dMat, veinMat, crystalMat]) {
         m.uniforms.uTime.value = time;
         m.uniforms.uUnravel.value = unravel;
-        m.uniforms.uEvo.value = evo;
         m.uniforms.uFade.value = fade;
-        m.uniforms.uSpin.value = spin;
       }
+      for (const m of [leafMat, fMat, dMat]) m.uniforms.uSpin.value = spin;
+      for (const m of [leafMat, veinMat, crystalMat]) m.uniforms.uShift.value = shift;
+      for (const m of [leafMat, veinMat, crystalMat, dMat]) m.uniforms.uScale.value = scale;
+      fMat.uniforms.uEvo.value = evo;
+      dMat.uniforms.uEvo.value = evo;
       leafMat.uniforms.uOpen.value = open;
       leafMat.uniforms.uLightDir.value = light;
+      crystalMat.uniforms.uOpen.value = open;
+      crystalMat.uniforms.uLightDir.value = light;
       fMat.uniforms.uOpen.value = open;
       dMat.uniforms.uPixels.value = pixels;
+      veinMat.uniforms.uPixels.value = pixels;
       aMat.uniforms.uEvo.value = evo;
       aMat.uniforms.uFade.value = fade * (1 - unravel);
       // Deterministic slow turn that stops as it unravels so helix aligns cleanly on forward & reverse scroll.
