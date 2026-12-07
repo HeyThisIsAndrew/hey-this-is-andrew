@@ -24,7 +24,7 @@ import {
   Vector3,
 } from 'three';
 import { C, CREATURE_FRAG, CreatureBuilder, creatureMaterial, type V3 } from './creature-kit.ts';
-import { createLazyCreature, extractMeshGeometry } from './creature-loader.ts';
+import { applyCreatureLook, createLazyCreature, extractMeshGeometry } from './creature-loader.ts';
 
 type Disposables = { dispose: () => void }[];
 
@@ -63,30 +63,30 @@ function axolotlGeo(d: boolean) {
     if (t < 0.2) return [0.085, 0.11];
     const k = (t - 0.2) / 0.8;
     return [0.085 * (1 - k) + 0.012, 0.085 * Math.pow(1 - k, 1.6) + 0.006];
-  }, (_p, n) => (n.y > 0.65 ? 0.75 : 1), { segs: d ? 16 : 10, radial: d ? 10 : 7 });
-  b.ellipsoid([0.3, 0.0, 0], [0.12, 0.072, 0.135], 1, { detail: d ? 2 : 1 });
+  }, (_p, n) => (n.y > 0.65 ? 0.75 : 1), { segs: d ? 28 : 16, radial: d ? 18 : 12 });
+  b.ellipsoid([0.3, 0.0, 0], [0.12, 0.072, 0.135], 1, { detail: d ? 3 : 2 });
   b.fin([[-0.08, 0.07, 0], [-0.56, 0.025, 0], [-0.32, 0.14, 0]], 0.85);
   b.fin([[-0.12, -0.06, 0], [-0.56, 0.0, 0], [-0.34, -0.11, 0]], 0.85);
   for (const z of [1, -1]) {
     // Four short legs with splayed toes.
     for (const x of [0.17, -0.12]) {
-      b.tube([[x, -0.03, 0.07 * z], [x + 0.03, -0.08, 0.14 * z], [x + 0.06, -0.1, 0.2 * z]], () => [0.016, 0.016], 1, { segs: 3, radial: 5, part: 1 });
-      for (const a of [-0.5, 0, 0.5]) b.cone([x + 0.06, -0.1, 0.2 * z], [x + 0.06 + Math.sin(a) * 0.05, -0.11, (0.2 + Math.cos(a) * 0.05) * z], 0.008, 1, { radial: 4, part: 1 });
+      b.tube([[x, -0.03, 0.07 * z], [x + 0.03, -0.08, 0.14 * z], [x + 0.06, -0.1, 0.2 * z]], () => [0.016, 0.016], 1, { segs: 5, radial: 8, part: 1 });
+      for (const a of [-0.5, 0, 0.5]) b.cone([x + 0.06, -0.1, 0.2 * z], [x + 0.06 + Math.sin(a) * 0.05, -0.11, (0.2 + Math.cos(a) * 0.05) * z], 0.008, 1, { radial: 6, part: 1 });
     }
     // Feathery external gills: three glowing stalks with fronds.
     for (let g = 0; g < 3; g += 1) {
       const y0 = 0.02 + g * 0.035;
       const tip: V3 = [0.08 - g * 0.03, 0.15 + g * 0.05, (0.25 - g * 0.02) * z];
-      b.tube([[0.25, y0, 0.11 * z], [0.18, y0 + 0.07, 0.2 * z], tip], () => [0.012, 0.012], 2, { segs: 5, radial: 5 });
+      b.tube([[0.25, y0, 0.11 * z], [0.18, y0 + 0.07, 0.2 * z], tip], () => [0.012, 0.012], 2, { segs: 7, radial: 8 });
       for (let f = 0; f < 5; f += 1) {
         const t = 0.35 + f * 0.13;
         const px = 0.25 + (tip[0] - 0.25) * t;
         const py = y0 + (tip[1] - y0) * t;
         const pz = (0.11 + (Math.abs(tip[2]) - 0.11) * t) * z;
-        b.cone([px, py, pz], [px - 0.035, py + 0.03, pz + 0.025 * z], 0.006, 2, { radial: 4 });
+        b.cone([px, py, pz], [px - 0.035, py + 0.03, pz + 0.025 * z], 0.006, 2, { radial: 6 });
       }
     }
-    b.ellipsoid([0.37, 0.045, 0.095 * z], [0.016, 0.016, 0.012], 0, { detail: 1 });
+    b.ellipsoid([0.37, 0.045, 0.095 * z], [0.016, 0.016, 0.012], 0, { detail: 2 });
   }
   return b.build();
 }
@@ -219,7 +219,7 @@ const FISH_VERT = /* glsl */ `
   attribute float aMark;
   attribute vec4 aOrb;
   ${SCHOOL_GLSL}
-  varying vec3 vWorld, vBary, vLocal;
+  varying vec3 vWorld, vBary, vLocal, vN;
   varying float vMark;
   void main() {
     vec3 local = position;
@@ -232,6 +232,7 @@ const FISH_VERT = /* glsl */ `
     vLocal = position;
     vBary = aBary;
     vMark = aMark;
+    vN = normalize(mat3(viewMatrix) * (fwd * normal.x + up * normal.y + side * normal.z));
     vWorld = wp;
     gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   }
@@ -299,11 +300,12 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
   const aMat = creatureMaterial({
     dark: C.mix(C.scale(C.orchid, 0.35), C.scale(C.ultraviolet, 0.3), 0.5),
     light: C.mix(C.scale(C.ivory, 0.85), C.scale(C.orchid, 0.8), 0.35),
-    rim: C.scale(C.orchid, 0.5),
-    glow: C.orchid,
-    wire: 0.15,
+    rim: C.scale(C.cyan, 0.72),
+    glow: C.mix(C.orchid, C.cyan, 0.35),
+    wire: 0.0,
     swim: { amp: 0.06, freq: 2.4, k: 6.0, headX: 0.42, tailX: -0.56, flap: 0.3 },
   });
+  aMat.uniforms.uGlowAmt.value = 1.65;
   const axolotl = new Mesh(aGeo, aMat);
   axolotl.name = 'axolotl-temp-procedural';
   axolotl.scale.setScalar(1.7);
@@ -317,7 +319,7 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
     light: C.scale(C.ivory, 0.7),
     rim: C.scale(C.teal, 0.6),
     glow: C.teal,
-    wire: 0.2,
+    wire: 0.0,
     swim: { amp: 0.28, freq: 0.85, k: 0.55, headX: 3.5, tailX: -4.05, axis: [0, 1], flap: 0.035 },
   });
   const whale = new Mesh(wGeo, wMat);
@@ -333,12 +335,13 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
     alignYaw: Math.PI / 2,
     preferredClips: ['Swim'],
     styleMaterial: (mat) => {
-      mat.color.setHex(0xc8f6ff);
-      mat.roughness = 0.08;
-      mat.metalness = 0.45;
-      mat.emissive.setHex(0x0088aa);
-      mat.emissiveIntensity = 0.42;
-      mat.opacity = 0.88;
+      mat.color.setHex(0x88f4ff);
+      mat.roughness = 0.06;
+      mat.metalness = 0.38;
+      mat.emissive.setHex(0x005577);
+      mat.emissiveIntensity = 0.06;
+      mat.opacity = 0.72;
+      applyCreatureLook(mat, 'crystal', 0x00f5ff);
     },
     disposables,
   });
@@ -351,11 +354,13 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
     alignYaw: Math.PI / 2,
     preferredClips: ['Swim'],
     styleMaterial: (mat) => {
-      mat.color.setHex(0x1b3a78);
-      mat.roughness = 0.24;
-      mat.metalness = 0.35;
-      mat.emissive.setHex(0x00a896);
-      mat.emissiveIntensity = 0.32;
+      mat.color.setHex(0x162b5a);
+      mat.roughness = 0.18;
+      mat.metalness = 0.42;
+      mat.emissive.setHex(0x082840);
+      mat.emissiveIntensity = 0.05;
+      mat.opacity = 0.82;
+      applyCreatureLook(mat, 'starry', 0x00ffcf);
     },
     disposables,
   });
@@ -365,7 +370,7 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
   const FN = isMobile ? 110 : 280;
   const fBase = fishGeo();
   const fGeo = new InstancedBufferGeometry();
-  for (const name of ['position', 'aBary', 'aMark']) fGeo.setAttribute(name, fBase.getAttribute(name));
+  for (const name of ['position', 'normal', 'aBary', 'aMark']) fGeo.setAttribute(name, fBase.getAttribute(name));
   const orb = new Float32Array(FN * 4);
   const fcol = new Float32Array(FN * 3);
   const lightCols = [C.cyan, C.teal, C.ultraviolet, C.ivory, C.emerald, C.orchid];
@@ -623,8 +628,9 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
           fishGlbRequested = true;
           void extractMeshGeometry('/models/fish.glb', 0.16, Math.PI / 2).then((geo) => {
             if (!geo) return;
-            for (const name of ['position', 'aBary', 'aMark']) {
-              fGeo.setAttribute(name, geo.getAttribute(name));
+            for (const name of ['position', 'normal', 'aBary', 'aMark']) {
+              const attr = geo.getAttribute(name);
+              if (attr) fGeo.setAttribute(name, attr);
             }
             disposables.push(geo);
           });
@@ -653,7 +659,7 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
         lazyShark.state.group.position.copy(shark.position);
         lazyShark.state.group.rotation.copy(shark.rotation);
         if (lazyShark.state.mixer) lazyShark.state.mixer.setTime(time);
-        for (const m of lazyShark.state.materials) m.opacity = fade * 0.9;
+        for (const m of lazyShark.state.materials) m.opacity = fade * 0.72;
       } else {
         shark.visible = fade > 0.001;
       }
@@ -678,8 +684,8 @@ export function createOceanLife(isMobile: boolean, disposables: Disposables): Oc
         lazyWhale.state.group.rotation.copy(whale.rotation);
         if (lazyWhale.state.mixer) lazyWhale.state.mixer.setTime(time * 0.55);
         for (const m of lazyWhale.state.materials) {
-          m.opacity = whaleBodyFade;
-          m.emissiveIntensity = 0.32 + whaleLight * 1.4;
+          m.opacity = whaleBodyFade * 0.82;
+          m.emissiveIntensity = 0.06 + whaleLight * 0.65;
         }
       } else {
         whale.visible = whaleBodyFade > 0.001;

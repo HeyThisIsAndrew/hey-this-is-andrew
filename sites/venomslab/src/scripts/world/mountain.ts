@@ -11,7 +11,7 @@
 // The husky is a TEMP procedural stand-in until a real model is supplied.
 // ─────────────────────────────────────────────────────────────────────────────
 import { C, CreatureBuilder, creatureMaterial, type V3 } from './creature-kit.ts';
-import { createLazyCreature } from './creature-loader.ts';
+import { applyCreatureLook, createLazyCreature } from './creature-loader.ts';
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -462,10 +462,11 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
     alignYaw: Math.PI / 2,
     preferredClips: ['Idle_2', 'Idle'],
     styleMaterial: (mat) => {
-      mat.roughness = 0.28;
-      mat.metalness = 0.18;
+      mat.roughness = 0.42;
+      mat.metalness = 0.12;
       mat.emissive.setHex(0x004438);
-      mat.emissiveIntensity = 0.45;
+      mat.emissiveIntensity = 0.04;
+      applyCreatureLook(mat, 'aurora', 0x00ffcf);
     },
     disposables,
   });
@@ -522,7 +523,7 @@ export function createMountain(isMobile: boolean, disposables: Disposables): Mou
             auroraA.y * (1 - emMix) + auroraB.y * emMix,
             auroraA.z * (1 - emMix) + auroraB.z * emMix,
           );
-          m.emissiveIntensity = 0.18 + 0.14 * Math.sin(time * 0.6);
+          m.emissiveIntensity = 0.05;
         }
       } else {
         husky.visible = huskyOn > 0.001;

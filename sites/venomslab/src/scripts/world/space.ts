@@ -24,7 +24,7 @@ import {
   Vector3,
 } from 'three';
 import { C, CreatureBuilder, creatureMaterial } from './creature-kit.ts';
-import { createLazyCreature } from './creature-loader.ts';
+import { applyCreatureLook, createLazyCreature } from './creature-loader.ts';
 
 type Disposables = { dispose: () => void }[];
 
@@ -312,7 +312,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     light: C.scale(C.ivory, 0.88),
     rim: C.scale(C.blue, 0.5),
     glow: C.mix(C.gold, C.cyan, 0.35),
-    wire: 0.16,
+    wire: 0.0,
   });
   asMat.uniforms.uGlowAmt.value = 0.75;
   asMat.uniforms.uLightDir.value.set(0.7, 0.5, 0.6);
@@ -329,7 +329,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     light: C.scale(C.ivory, 0.55),
     rim: C.scale(C.cyan, 0.55),
     glow: C.teal,
-    wire: 0.2,
+    wire: 0.0,
   });
   uMat.uniforms.uLightDir.value.set(-0.4, 0.8, 0.5);
   const ufo = new Mesh(uGeo, uMat);
@@ -358,7 +358,7 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     light: C.scale(C.ivory, 0.85),
     rim: C.scale(C.teal, 0.6),
     glow: C.teal,
-    wire: 0.16,
+    wire: 0.0,
   });
   cMat.uniforms.uLightDir.value.set(0.2, 1.0, 0.3);
   const cow = new Mesh(cGeo, cMat);
@@ -376,16 +376,18 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     styleMaterial: (mat, meshName) => {
       const n = (meshName + mat.name).toLowerCase();
       if (n.includes('visor') || n.includes('helmet') || n.includes('glass')) {
-        mat.metalness = 0.96;
-        mat.roughness = 0.05;
+        mat.metalness = 1.0;
+        mat.roughness = 0.02;
         mat.color.setHex(0x9747ff);
-        mat.emissive.setHex(0x281845);
-        mat.emissiveIntensity = 0.45;
+        mat.emissive.setHex(0x181028);
+        mat.emissiveIntensity = 0.12;
+        applyCreatureLook(mat, 'visor', 0x00f5ff);
       } else {
-        mat.roughness = 0.34;
-        mat.metalness = 0.28;
-        mat.emissive.setHex(0x1c1430);
-        mat.emissiveIntensity = 0.25;
+        mat.roughness = 0.42;
+        mat.metalness = 0.22;
+        mat.emissive.setHex(0x141022);
+        mat.emissiveIntensity = 0.05;
+        applyCreatureLook(mat, 'moon', 0x4169ff);
       }
     },
     disposables,
@@ -398,15 +400,17 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     targetSize: 2.6,
     alignYaw: 0,
     styleMaterial: (mat, meshName) => {
-      mat.metalness = 0.85;
-      mat.roughness = 0.14;
+      mat.metalness = 0.92;
+      mat.roughness = 0.1;
       const n = (meshName + mat.name).toLowerCase();
       if (n.includes('glow') || n.includes('ring') || n.includes('dome') || n.includes('light')) {
-        mat.emissive.setHex(0x9747ff);
-        mat.emissiveIntensity = 1.1;
+        mat.emissive.setHex(0x00f5ff);
+        mat.emissiveIntensity = 0.85;
+        applyCreatureLook(mat, 'crystal', 0xf34dff);
       } else {
-        mat.emissive.setHex(0x162448);
-        mat.emissiveIntensity = 0.45;
+        mat.emissive.setHex(0x0e1824);
+        mat.emissiveIntensity = 0.06;
+        applyCreatureLook(mat, 'ufo', 0x00f5ff);
       }
     },
     disposables,
@@ -420,10 +424,11 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
     alignYaw: Math.PI / 2,
     preferredClips: ['Idle'],
     styleMaterial: (mat) => {
-      mat.roughness = 0.35;
-      mat.metalness = 0.12;
-      mat.emissive.setHex(0x004d40);
-      mat.emissiveIntensity = 0.22;
+      mat.roughness = 0.48;
+      mat.metalness = 0.08;
+      mat.emissive.setHex(0x06201c);
+      mat.emissiveIntensity = 0.05;
+      applyCreatureLook(mat, 'moon', 0x00ffcf);
     },
     disposables,
   });
@@ -529,21 +534,22 @@ export function createSpace(isMobile: boolean, disposables: Disposables): SpaceC
       }
       beam.visible = actors > 0.001;
 
-      const ufoX = UFO_AT.x - 0.55 * (1 - trioEvent);
+      const xScale = isMobile ? 0.48 : 1.0;
+      const ufoX = (UFO_AT.x - 0.55 * (1 - trioEvent)) * xScale;
       const ufoY = UFO_AT.y + Math.sin(time * 0.5) * 0.08;
       ufo.position.set(ufoX, ufoY, UFO_AT.z);
       ufo.rotation.set(0.12, time * 0.35, 0.05);
       beam.position.set(ufoX, ufoY - 1.65, UFO_AT.z);
 
       cow.position.set(
-        UFO_AT.x + Math.sin(time * 0.3) * 0.08 * (1 - trioEvent * 0.6),
+        (UFO_AT.x + Math.sin(time * 0.3) * 0.08 * (1 - trioEvent * 0.6)) * xScale,
         UFO_AT.y - 2.35 + trioEvent * 0.85 + Math.sin(time * 0.24) * 0.35,
         UFO_AT.z,
       );
       cow.rotation.set(Math.sin(time * 0.2) * 0.25, time * 0.18, 0.15 + Math.sin(time * 0.17) * 0.2);
 
       // Astronaut turns toward the UFO/cow beam as trioEvent rises.
-      astronaut.position.set(ASTRONAUT_AT.x + Math.sin(time * 0.13) * 0.4, ASTRONAUT_AT.y + Math.sin(time * 0.21) * 0.25, ASTRONAUT_AT.z);
+      astronaut.position.set((ASTRONAUT_AT.x + Math.sin(time * 0.13) * 0.4) * xScale, ASTRONAUT_AT.y + Math.sin(time * 0.21) * 0.25, ASTRONAUT_AT.z);
       astronaut.rotation.set(
         0.35 * (1 - trioEvent * 0.65) + Math.sin(time * 0.11) * 0.2,
         0.6 + trioEvent * 0.72 + time * 0.05 * (1 - trioEvent),

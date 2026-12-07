@@ -154,9 +154,9 @@ const COMPOSITE_FRAG = /* glsl */ `
       shockDir = sv / max(sd, 1e-4);
       uv -= shockDir * shockBand * 0.03 * x;
     }
-    // Lens chromatic aberration: hairline at rest, spreads while travelling.
-    float ab = (0.0009 + uTransition * 0.0065 + min(abs(uVelocity), 2.0) * 0.0012) * (0.25 + r2 * 2.2);
-    vec2 dir = normalize(c + 1e-5) * ab + shockDir * shockBand * 0.012;
+    // Lens chromatic aberration: hairline optical dispersion at rest and subtle pulse on transition.
+    float ab = (0.00018 + uTransition * 0.00085 + min(abs(uVelocity), 2.0) * 0.00022) * (0.2 + r2 * 1.4);
+    vec2 dir = normalize(c + 1e-5) * ab + shockDir * shockBand * 0.003;
     vec3 col;
     col.r = texture2D(tScene, uv + dir).r;
     col.g = texture2D(tScene, uv).g;

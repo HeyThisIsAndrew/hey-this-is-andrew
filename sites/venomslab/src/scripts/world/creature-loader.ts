@@ -61,6 +61,69 @@ async function getLoader(): Promise<GLTFLoader> {
   return sharedLoader;
 }
 
+export function applyCreatureLook(
+  mat: MeshStandardMaterial,
+  mode: 'aurora' | 'crystal' | 'starry' | 'visor' | 'ufo' | 'moon',
+  rimHex = 0x00f5ff,
+): void {
+  const rim = new Color(rimHex);
+  mat.envMapIntensity = mode === 'visor' ? 2.6 : mode === 'ufo' ? 2.0 : 1.45;
+  mat.customProgramCacheKey = () => `venom-cre-${mode}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCreRim = { value: new Vector3(rim.r, rim.g, rim.b) };
+    shader.vertexShader = `varying vec3 vCreLocal;\n${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  vCreLocal = position;',
+    );
+    let bodyFx = '';
+    if (mode === 'crystal') {
+      bodyFx = `
+        float pat = smoothstep(0.84, 0.99, sin(vCreLocal.y * 52.0 + vCreLocal.x * 9.0) * 0.5 + 0.5);
+        diffuseColor.rgb *= (0.55 + 0.72 * kDiff);
+        totalEmissiveRadiance += uCreRim * (creF * 0.85 + pat * 0.92);
+      `;
+    } else if (mode === 'starry') {
+      bodyFx = `
+        vec3 scPos = vCreLocal * 42.0;
+        vec3 sc = floor(scPos);
+        vec3 sf = fract(scPos) - 0.5;
+        float rnd = fract(sin(dot(sc, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float st = smoothstep(0.32, 0.04, length(sf)) * step(0.915, rnd);
+        diffuseColor.rgb *= (0.42 + 0.65 * kDiff);
+        totalEmissiveRadiance += uCreRim * creF * 0.78 + mix(vec3(0.0, 0.9608, 1.0), vec3(0.9529, 0.302, 1.0), fract(rnd * 17.3)) * st * 1.85;
+      `;
+    } else if (mode === 'visor') {
+      bodyFx = `
+        vec3 creR = reflect(-normalize(vViewPosition), normalize(vNormal));
+        float neb = 0.5 + 0.5 * sin(creR.x * 5.0 + creR.y * 3.5);
+        totalEmissiveRadiance += mix(vec3(0.0, 0.9608, 1.0), vec3(0.5922, 0.2784, 1.0), neb) * (0.25 + 0.88 * creF)
+          + vec3(0.9529, 0.302, 1.0) * pow(max(creR.y, 0.0), 3.0) * 0.45;
+      `;
+    } else if (mode === 'moon') {
+      bodyFx = `
+        float top = max(dot(normalize(vNormal), normalize(vec3(0.2, 1.0, 0.3))), 0.0);
+        diffuseColor.rgb *= (0.48 + 0.76 * kDiff);
+        totalEmissiveRadiance += uCreRim * (pow(top, 2.0) * 0.34 + creF * 0.56);
+      `;
+    } else {
+      bodyFx = `
+        diffuseColor.rgb *= (0.52 + 0.74 * kDiff);
+        totalEmissiveRadiance += uCreRim * creF * 0.68;
+      `;
+    }
+    shader.fragmentShader = `varying vec3 vCreLocal;\nuniform vec3 uCreRim;\n${shader.fragmentShader}`.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      vec3 creN = normalize(vNormal);
+      vec3 creV = normalize(vViewPosition);
+      float creF = pow(1.0 - max(abs(dot(creN, creV)), 0.0), 2.5);
+      float kDiff = max(dot(creN, normalize(vec3(0.45, 0.85, 0.55))), 0.0);
+      ${bodyFx}`,
+    );
+  };
+  mat.needsUpdate = true;
+}
+
 function disposeObjectResources(obj: Object3D): void {
   obj.traverse((child) => {
     const mesh = child as Mesh;
@@ -139,6 +202,7 @@ export function createLazyCreature(opts: LoadCreatureOptions): {
           const mesh = child as Mesh;
           if (!mesh.isMesh) return;
           mesh.frustumCulled = false;
+          if (mesh.geometry && !mesh.geometry.getAttribute('normal')) mesh.geometry.computeVertexNormals();
           const origMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           const nextMats: Material[] = origMats.map((orig) => {
             let std: MeshStandardMaterial;
@@ -230,7 +294,9 @@ export async function extractMeshGeometry(
       .multiply(new Matrix4().makeTranslation(-ctr.x, -ctr.y, -ctr.z));
     work.applyMatrix4(mat);
 
+    work.computeVertexNormals();
     const pos = work.getAttribute('position');
+    const nrm = work.getAttribute('normal');
     const count = pos.count;
     const bary = new Float32Array(count * 3);
     const mark = new Float32Array(count);
@@ -244,6 +310,7 @@ export async function extractMeshGeometry(
     }
     const out = new BufferGeometry();
     out.setAttribute('position', pos);
+    if (nrm) out.setAttribute('normal', nrm);
     out.setAttribute('aBary', new BufferAttribute(bary, 3));
     out.setAttribute('aMark', new BufferAttribute(mark, 1));
     disposeObjectResources(gltf.scene);
