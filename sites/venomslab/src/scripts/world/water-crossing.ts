@@ -53,7 +53,7 @@ const RING_FRAG = /* glsl */ `
     float trail = exp(-pow((r - uRadius * 0.72) / (w * 1.8), 2.0)) * 0.35;
     float foam = 0.55 + 0.45 * hash(floor(vec2(a * 40.0, r * 18.0)) + floor(uTime * 6.0));
     vec3 ivory = vec3(0.898, 0.882, 0.839);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
     vec3 col = mix(cyan, ivory, foam * 0.6) * (front * foam + trail);
     gl_FragColor = vec4(col * uAlpha * 0.55, 1.0);
   }
@@ -94,7 +94,7 @@ const DROP_FRAG = /* glsl */ `
     vec2 p = gl_PointCoord - 0.5;
     float d = length(p * vec2(1.0, 0.7));
     float a = smoothstep(0.5, 0.1, d);
-    vec3 col = mix(vec3(0.2078, 0.851, 0.9098), vec3(0.898, 0.882, 0.839), smoothstep(0.25, 0.0, length(p - vec2(-0.1, 0.12))));
+    vec3 col = mix(vec3(0.0, 0.9608, 1.0), vec3(0.898, 0.882, 0.839), smoothstep(0.25, 0.0, length(p - vec2(-0.1, 0.12))));
     gl_FragColor = vec4(col * a * vAlpha, 1.0);
   }
 `;
@@ -125,7 +125,7 @@ const SNOW_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float a = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(mix(vec3(0.898, 0.882, 0.839), vec3(0.2078, 0.851, 0.9098), 0.35) * a * vAlpha, 1.0);
+    gl_FragColor = vec4(mix(vec3(0.898, 0.882, 0.839), vec3(0.0, 0.9608, 1.0), 0.35) * a * vAlpha, 1.0);
   }
 `;
 
@@ -303,8 +303,8 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
   // Entry blast: a thick multicolour burst thrown across the whole frame
   // the moment the camera breaks the surface.
   const BLAST_COLORS = [
-    [0.2706, 0.8392, 0.6275], [0.2078, 0.851, 0.9098], [0.5451, 0.3608, 0.9647],
-    [0.8353, 0.2941, 0.9216], [1.0, 0.3294, 0.4392], [0.702, 0.6039, 0.4392], [0.898, 0.882, 0.839],
+    [0.0, 0.851, 0.5647], [0.0, 0.9608, 1.0], [0.5922, 0.2784, 1.0],
+    [0.9529, 0.302, 1.0], [0.9529, 0.302, 1.0], [0.702, 0.6039, 0.4392], [0.898, 0.882, 0.839],
   ];
   const blastAt = new Vector3();
   const blastDrift = new Vector3(0, 0.6, 0);
@@ -355,7 +355,7 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
   };
   const moteAt = new Vector3();
   const moteDrift = new Vector3(0, 0.9, 0);
-  const MOTE_COLORS = [[0.2078, 0.851, 0.9098], [0.898, 0.882, 0.839], [0.2706, 0.8392, 0.6275], [0.5451, 0.3608, 0.9647]];
+  const MOTE_COLORS = [[0.0, 0.9608, 1.0], [0.898, 0.882, 0.839], [0.0, 0.851, 0.5647], [0.5922, 0.2784, 1.0]];
   let streamAcc = 0;
   const spawnDrops = (cam: Vector3) => {
     for (let i = 0; i < D; i += 1) {

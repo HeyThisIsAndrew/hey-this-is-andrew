@@ -34,15 +34,20 @@ const v3 = (c: RGB) => new Vector3(c[0], c[1], c[2]);
 
 // Brand palette (linear-ish values used straight in shaders).
 export const PALETTE = {
-  carbon: [0.0353, 0.0549, 0.0471] as RGB, // #090E0C
+  carbon: [0.0314, 0.0431, 0.0353] as RGB, // #080B09
   blackEmerald: [0.0275, 0.1098, 0.0824] as RGB, // #071C15
   impEmerald: [0.0275, 0.3608, 0.2588] as RGB, // #075C42
   venomEmerald: [0.0, 0.5608, 0.3961] as RGB, // #008F65
-  biolum: [0.2706, 0.8392, 0.6275] as RGB, // #45D6A0
-  cyan: [0.2078, 0.851, 0.9098] as RGB, // #35D9E8 (shader-only token)
-  ultraviolet: [0.5451, 0.3608, 0.9647] as RGB, // #8B5CF6 (shader-only token)
-  orchid: [0.8353, 0.2941, 0.9216] as RGB, // #D54BEB Electric Orchid (shader-only token)
-  coral: [1.0, 0.3294, 0.4392] as RGB, // #FF5470 Cellular Coral (shader-only token)
+  biolum: [0.0, 0.851, 0.5647] as RGB, // #00D990
+  cyan: [0.0, 0.9608, 1.0] as RGB, // #00F5FF (shader-only token)
+  ultraviolet: [0.5922, 0.2784, 1.0] as RGB, // #9747FF (shader-only token)
+  orchid: [0.9529, 0.302, 1.0] as RGB, // #F34DFF Electric Orchid (shader-only token)
+  /** Coral is retired (not in the Dec 4 palette): alias of Electric Orchid. */
+  coral: [0.9529, 0.302, 1.0] as RGB, // #F34DFF
+  lime: [0.7686, 1.0, 0.2118] as RGB, // #C4FF36 Electric Lime
+  acid: [0.5137, 1.0, 0.0] as RGB, // #83FF00 Acid Green
+  teal: [0.0, 1.0, 0.8118] as RGB, // #00FFCF Bioluminescent Teal
+  blue: [0.2549, 0.4118, 1.0] as RGB, // #4169FF Electric Blue
   oxblood: [0.3961, 0.1686, 0.2078] as RGB, // #652B35
   gold: [0.702, 0.6039, 0.4392] as RGB, // #B39A70 Antique Gold (discoveries, coordinates, seals)
   ivory: [0.898, 0.8824, 0.8392] as RGB, // #E5E1D6 Laboratory Ivory
@@ -59,7 +64,7 @@ export const GLSL_FOG = /* glsl */ `
     float d = uFogDensity * vFogDepth;
     return 1.0 - exp(-d * d);
   }
-  vec3 applyFog(vec3 c) { return mix(c, vec3(0.0353, 0.0549, 0.0471), fogFactor()); }
+  vec3 applyFog(vec3 c) { return mix(c, vec3(0.0314, 0.0431, 0.0353), fogFactor()); }
 `;
 
 // Ashima / Stefan Gustavson 3D simplex noise (MIT).
@@ -216,7 +221,7 @@ const STUDIO_FRAG = /* glsl */ `
     c += uRim * pulse * (0.35 + 0.9 * (1.0 - nv));
     c += 0.008 * sin(L.y * 730.0 + L.x * 85.0);
     float f = fogFactor();
-    gl_FragColor = vec4(mix(c, vec3(0.0353, 0.0549, 0.0471), f), uOpacity * (1.0 - 0.6 * f * step(uOpacity, 0.999)));
+    gl_FragColor = vec4(mix(c, vec3(0.0314, 0.0431, 0.0353), f), uOpacity * (1.0 - 0.6 * f * step(uOpacity, 0.999)));
   }
 `;
 
@@ -339,8 +344,8 @@ const MEMBRANE_FRAG = /* glsl */ `
     vec2 w = worley(q);
     float wall = 1.0 - smoothstep(0.015, 0.11, w.y - w.x);
     float pore = smoothstep(0.32, 0.0, w.x);
-    vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
     vec3 pearl = vec3(0.898, 0.8824, 0.8392);
     vec3 col = vec3(0.0275, 0.1098, 0.0824) * 0.18;
     col += mix(biolum, cyan, smoothstep(0.35, 1.0, fres)) * fres * 0.95;
@@ -387,9 +392,9 @@ const NUCLEUS_FRAG = /* glsl */ `
     float nv = abs(dot(N, normalize(vEye)));
     float n = snoise(vObj * 5.0 + uTime * 0.25) * 0.5 + 0.5;
     vec3 deep = vec3(0.0, 0.32, 0.22);
-    vec3 col = mix(deep, vec3(0.2706, 0.8392, 0.6275) * 1.25, pow(nv, 1.6) * (0.65 + 0.35 * n));
+    vec3 col = mix(deep, vec3(0.0, 0.851, 0.5647) * 1.25, pow(nv, 1.6) * (0.65 + 0.35 * n));
     col += vec3(0.92, 1.0, 0.94) * pow(nv, 9.0) * 0.9;
-    col += vec3(0.2078, 0.851, 0.9098) * pow(1.0 - nv, 3.0) * 0.55;
+    col += vec3(0.0, 0.9608, 1.0) * pow(1.0 - nv, 3.0) * 0.55;
     gl_FragColor = vec4(applyFog(col), 1.0);
   }
 `;
@@ -418,7 +423,7 @@ const GRANULE_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float core = smoothstep(0.5, 0.0, d);
-    vec3 c = mix(vec3(0.2706, 0.8392, 0.6275), vec3(0.85, 0.75, 0.52), step(0.86, vTint));
+    vec3 c = mix(vec3(0.0, 0.851, 0.5647), vec3(0.85, 0.75, 0.52), step(0.86, vTint));
     gl_FragColor = vec4(c * core * core * vAlpha, 1.0);
   }
 `;
@@ -851,9 +856,9 @@ const FERRO_FRAG = /* glsl */ `
     vec3 R = reflect(-V, N);
     vec3 pearl = vec3(0.898, 0.8824, 0.8392);
     vec3 jade = vec3(0.09, 0.73, 0.46);
-    vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uv = vec3(0.5451, 0.3608, 0.9647);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0);
     // Obsidian base with very sharp studio softboxes: this is what sells "wet".
     vec3 col = vec3(0.012, 0.024, 0.02);
     col += pearl * spot(R, vec3(0.55, 0.75, 0.38), 0.05) * 0.95;
@@ -920,7 +925,7 @@ const HORIZON_FRAG = /* glsl */ `
     float nv = abs(dot(normalize(vN), normalize(vEye)));
     float rim = 1.0 - nv;
     vec3 col = vec3(0.004, 0.008, 0.007);
-    col += vec3(0.2706, 0.8392, 0.6275) * pow(rim, 4.5) * 1.6;
+    col += vec3(0.0, 0.851, 0.5647) * pow(rim, 4.5) * 1.6;
     col += vec3(0.95, 0.88, 0.7) * pow(rim, 14.0) * 1.8;
     col *= 0.92 + 0.08 * sin(uTime * 2.0);
     gl_FragColor = vec4(applyFog(col), 1.0);
@@ -962,9 +967,9 @@ const DISC_FRAG = /* glsl */ `
     float lanes = vnoise(vec2(s1 * 0.6, rn * 9.0 - t * 0.8));
     float fall = pow(1.0 - rn, 1.8) * smoothstep(0.0, 0.06, rn) * smoothstep(1.0, 0.72, rn);
     vec3 emerald = vec3(0.0, 0.5608, 0.3961);
-    vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
     vec3 pearl = vec3(0.898, 0.8824, 0.8392);
-    vec3 uv = vec3(0.5451, 0.3608, 0.9647); // Ultraviolet
+    vec3 uv = vec3(0.5922, 0.2784, 1.0); // Ultraviolet
     vec3 col = mix(emerald * 0.5, biolum, arms) * (0.35 + 0.65 * fine) * (0.55 + 0.45 * lanes);
     col += pearl * pow(1.0 - rn, 9.0) * 1.4 * (0.6 + 0.4 * fine);
     col += uv * pow(1.0 - rn, 4.0) * arms * 0.35;
@@ -996,7 +1001,7 @@ const INFALL_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float core = smoothstep(0.5, 0.0, d);
-    vec3 c = mix(vec3(0.2706, 0.8392, 0.6275), vec3(0.898, 0.8824, 0.8392), smoothstep(0.55, 1.0, vHeat));
+    vec3 c = mix(vec3(0.0, 0.851, 0.5647), vec3(0.898, 0.8824, 0.8392), smoothstep(0.55, 1.0, vHeat));
     gl_FragColor = vec4(c * core * core * vAlpha * 0.9, 1.0);
   }
 `;

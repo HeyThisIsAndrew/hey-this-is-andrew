@@ -176,15 +176,15 @@ const COMPOSITE_FRAG = /* glsl */ `
     // Shockwave front: thin neon rim, cyan leading edge into ultraviolet.
     if (shockBand > 0.001) {
       float ang = atan(shockDir.y, shockDir.x);
-      vec3 sc = mix(vec3(0.2078, 0.851, 0.9098), vec3(0.5451, 0.3608, 0.9647), 0.5 + 0.5 * sin(ang * 3.0 + uTime * 2.0));
+      vec3 sc = mix(vec3(0.0, 0.9608, 1.0), vec3(0.5922, 0.2784, 1.0), 0.5 + 0.5 * sin(ang * 3.0 + uTime * 2.0));
       col += sc * shockBand * 0.42;
     }
 
     // Underwater: water absorbs warm light first, so colour drains with
     // depth; light comes from the surface above, the abyss darkens below;
     // contrast softens with suspended particles; faint shafts from above.
-    vec3 wCyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 wUvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 wCyan = vec3(0.0, 0.9608, 1.0);
+    vec3 wUvc = vec3(0.5922, 0.2784, 1.0);
     vec3 wDeep = vec3(0.0275, 0.1098, 0.0824);
     float dep = clamp(uWaterDepth, 0.0, 1.0);
     vec3 absorb = mix(vec3(0.8, 0.97, 1.05), vec3(0.52, 0.84, 1.0), dep);
@@ -221,7 +221,7 @@ const COMPOSITE_FRAG = /* glsl */ `
       float ca = abs(sin(cq.x + sin(cq.y * 1.7 + uTime))) * abs(sin(cq.y + sin(cq.x * 1.3 - uTime * 0.8)));
       float caustic = pow(1.0 - ca, 6.0);
       col += wCyan * caustic * uWaterFlash * 0.16 * sub;
-      vec3 wUv = vec3(0.5451, 0.3608, 0.9647);
+      vec3 wUv = vec3(0.5922, 0.2784, 1.0);
       col = mix(col, col * (vec3(0.86, 0.94, 1.0) + wUv * 0.12), uWaterFlash * 0.5 * sub);
     }
 

@@ -33,11 +33,11 @@ const GLSL_EVO = /* glsl */ `
   vec3 evoColor(float y) {
     float t = -y;
     vec3 emer = vec3(0.0, 0.5608, 0.3961);    // #008F65 Venom Emerald
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);  // #45D6A0 Bioluminescence
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);  // #35D9E8 Fluorescent Cyan
-    vec3 orch = vec3(0.8353, 0.2941, 0.9216); // #D54BEB Electric Orchid
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);  // #8B5CF6 Ultraviolet
-    vec3 coral = vec3(1.0, 0.3294, 0.4392);   // #FF5470 Coral
+    vec3 bio = vec3(0.0, 0.851, 0.5647);  // #00D990 Bioluminescence
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);  // #00F5FF Fluorescent Cyan
+    vec3 orch = vec3(0.9529, 0.302, 1.0); // #F34DFF Electric Orchid
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);  // #9747FF Ultraviolet
+    vec3 coral = vec3(0.9529, 0.302, 1.0);   // #F34DFF Coral
     vec3 ox = vec3(0.396, 0.169, 0.208);      // #652B35 Oxblood
     vec3 c = mix(emer, uvc, smoothstep(2.0, 14.0, t));
     c = mix(c, cyan, smoothstep(20.0, 28.0, t));
@@ -114,7 +114,7 @@ const VEIL_FRAG = /* glsl */ `
     float wisp = 0.75 + 0.25 * sin(ang * 3.0 + vSeed * 9.0 + uTime * 0.05) * sin(r * 5.0 - uTime * 0.07 + vSeed * 4.0);
     float a = exp(-r * r * 3.2) * wisp;
     vec3 vc = evoColor(vY - 6.0 * vSeed);
-    vc = mix(vc, vSeed < 0.33 ? vec3(0.5451, 0.3608, 0.9647) : vSeed < 0.66 ? vec3(0.396, 0.169, 0.208) * 1.8 : vc, 0.45);
+    vc = mix(vc, vSeed < 0.33 ? vec3(0.5922, 0.2784, 1.0) : vSeed < 0.66 ? vec3(0.396, 0.169, 0.208) * 1.8 : vc, 0.45);
     gl_FragColor = vec4(vc * a * 0.085, 1.0);
   }
 `;
@@ -168,11 +168,11 @@ const ORG_FRAG = /* glsl */ `
     float ang = atan(q.y, q.x);
     float shape = 0.0;
     vec3 accent;
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 orch = vec3(0.8353, 0.2941, 0.9216);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 coral = vec3(1.0, 0.3294, 0.4392);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 orch = vec3(0.9529, 0.302, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 coral = vec3(0.9529, 0.302, 1.0);
     if (vType < 0.5) {
       // Diatom: frustule ring, radial ribs, pore ring.
       float ribs = smoothstep(0.82, 1.0, cos(ang * (10.0 + floor(vSeed.z * 8.0))));
@@ -381,8 +381,8 @@ export function createEvolutionStream(isMobile: boolean, disposables: Disposable
   const rEnd = new Float32Array(rushCount * 2);
   const rColor = new Float32Array(rushCount * 2 * 3);
   const RUSH_COLORS = [
-    [0.2078, 0.851, 0.9098], [0.5451, 0.3608, 0.9647], [0.8353, 0.2941, 0.9216],
-    [1.0, 0.3294, 0.4392], [0.2706, 0.8392, 0.6275], [0.898, 0.882, 0.839],
+    [0.0, 0.9608, 1.0], [0.5922, 0.2784, 1.0], [0.9529, 0.302, 1.0],
+    [0.9529, 0.302, 1.0], [0.0, 0.851, 0.5647], [0.898, 0.882, 0.839],
   ];
   for (let i = 0; i < rushCount; i += 1) {
     const z = 4 - Math.pow(rand(), 0.7) * 16;

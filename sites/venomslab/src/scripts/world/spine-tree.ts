@@ -99,14 +99,14 @@ const NERVE_FRAG = /* glsl */ `
   ${GLSL_FOG}
   void main() {
     vec3 emerald = vec3(0.0, 0.5608, 0.3961);
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uv = vec3(0.5451, 0.3608, 0.9647);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0);
     float run = fract(vUv.x * uRepeat - uTime * uSpeed + vSeed * 7.13);
     float pulse = smoothstep(0.0, 0.025, run) * (1.0 - smoothstep(0.025, 0.14, run));
     float tip = 1.0 - smoothstep(0.82, 1.0, vUv.x);
-    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
-    vec3 coral = vec3(1.0, 0.3294, 0.4392);
+    vec3 orchid = vec3(0.9529, 0.302, 1.0);
+    vec3 coral = vec3(0.9529, 0.302, 1.0);
     // Dim violet axon with travelling action potentials in cyan, orchid and coral.
     vec3 col = uv * 0.13 + emerald * 0.05 + bio * 0.03;
     float pick = fract(vSeed * 13.7);
@@ -148,10 +148,10 @@ const BONE_FRAG = /* glsl */ `
   ${GLSL_FOG}
   void main() {
     vec3 ivory = vec3(0.898, 0.882, 0.839);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
-    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
-    vec3 coral = vec3(1.0, 0.3294, 0.4392);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
+    vec3 orchid = vec3(0.9529, 0.302, 1.0);
+    vec3 coral = vec3(0.9529, 0.302, 1.0);
     vec3 N = normalize(vN);
     vec3 V = normalize(vEye);
     float facing = abs(dot(N, V));
@@ -235,10 +235,10 @@ const ANEMONE_FRAG = /* glsl */ `
   varying float vSeed, vKind;
   ${GLSL_FOG}
   void main() {
-    vec3 coral = vec3(1.0, 0.3294, 0.4392);
-    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uvc = vec3(0.5451, 0.3608, 0.9647);
+    vec3 coral = vec3(0.9529, 0.302, 1.0);
+    vec3 orchid = vec3(0.9529, 0.302, 1.0);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
     vec3 ox = vec3(0.396, 0.169, 0.208);
     vec3 N = normalize(vN);
     vec3 V = normalize(vEye);
@@ -426,15 +426,15 @@ const BARK_FRAG = /* glsl */ `
   }
   vec3 ivory3() { return vec3(0.898, 0.882, 0.839); }
   void main() {
-    vec3 carbon = vec3(0.0353, 0.0549, 0.0471);
+    vec3 carbon = vec3(0.0314, 0.0431, 0.0353);
     vec3 blackEm = vec3(0.0275, 0.1098, 0.0824);
     vec3 imperial = vec3(0.0275, 0.3608, 0.2588);
     vec3 emerald = vec3(0.0, 0.5608, 0.3961);
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uv = vec3(0.5451, 0.3608, 0.9647);
-    vec3 coral = vec3(1.0, 0.3294, 0.4392);
-    vec3 orchid = vec3(0.8353, 0.2941, 0.9216);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0);
+    vec3 coral = vec3(0.9529, 0.302, 1.0);
+    vec3 orchid = vec3(0.9529, 0.302, 1.0);
 
     vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(vEye);
@@ -526,9 +526,9 @@ const LEAF_FRAG = /* glsl */ `
     float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
     if (dither > vNear) discard;
 
-    vec3 bio = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uv = vec3(0.5451, 0.3608, 0.9647);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0);
     vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(vEye);
     vec3 L = normalize(vec3(-0.45, 0.75, 0.5));
@@ -590,7 +590,7 @@ const GLOW_FRAG = /* glsl */ `
       float th = atan(c.y, c.x);
       float petal = 0.55 + 0.4 * pow(abs(cos(th * 2.5)), 0.7);
       a = smoothstep(petal, petal - 0.22, r);
-      col = mix(vColor, vec3(1.0, 0.3294, 0.4392), smoothstep(0.32, 0.05, r));
+      col = mix(vColor, vec3(0.9529, 0.302, 1.0), smoothstep(0.32, 0.05, r));
       a *= 0.95;
     } else {
       a = pow(max(0.0, 1.0 - r), 2.2) * vTw;

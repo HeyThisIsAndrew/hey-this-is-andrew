@@ -49,19 +49,21 @@ const LEGACY_REDIRECTS = {
 };
 
 const EXPECTED_PALETTE_HEXES = [
-  '#090E0C',
-  '#071C15',
-  '#075C42',
-  '#008F65',
-  '#45D6A0',
+  // Venom's Dec 4 "Updated fluorescent palette" (IMG_1349)
+  '#080B09',
+  '#00D990',
+  '#C4FF36',
+  '#83FF00',
+  '#00F5FF',
+  '#00FFCF',
+  '#4169FF',
+  '#9747FF',
+  '#F34DFF',
+  // Retained in narrow roles
+  '#652B35',
+  '#B39A70',
   '#E5E1D6',
   '#CDC8B8',
-  '#652B35',
-  '#35D9E8',
-  '#8B5CF6',
-  '#D54BEB',
-  '#FF5470',
-  '#B39A70',
 ];
 
 const GLOBAL_FORBIDDEN_PATTERNS = [

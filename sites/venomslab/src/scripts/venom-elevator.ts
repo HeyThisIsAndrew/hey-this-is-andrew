@@ -140,12 +140,12 @@ void main() {
   float causticHi = smoothstep(0.64, 0.93, fbm((p + vec2(velFringe, 0.0)) * 1.65 + 1.3 * r) + 0.16 * (1.0 - abs(q.x - q.y)));
   float causticLo = smoothstep(0.64, 0.93, fbm((p - vec2(velFringe, 0.0)) * 1.65 + 1.3 * r) + 0.16 * (1.0 - abs(q.x - q.y)));
 
-  vec3 carbon = vec3(0.0353, 0.0549, 0.0471);       // #090E0C
+  vec3 carbon = vec3(0.0314, 0.0431, 0.0353);       // #080B09
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
   vec3 impEmerald = vec3(0.0275, 0.3608, 0.2588);   // #075C42
   vec3 venomEmerald = vec3(0.0, 0.5608, 0.3961);    // #008F65
-  vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
-  vec3 cyan = vec3(0.2078, 0.851, 0.9098);          // #35D9E8 (shader-only)
+  vec3 biolum = vec3(0.0, 0.851, 0.5647);       // #00D990
+  vec3 cyan = vec3(0.0, 0.9608, 1.0);          // #00F5FF (shader-only)
   vec3 oxblood = vec3(0.3961, 0.1686, 0.2078);      // #652B35
   vec3 ivory = vec3(0.898, 0.8824, 0.8392);         // #E5E1D6
 
@@ -245,10 +245,10 @@ void main() {
   float cross = sin(vWorldPos.x * 2.3 + uTime * 0.9) * cos(vWorldPos.z * 1.9 - uTime * 0.7);
   float ripple = ring * 0.7 + cross * 0.3;
 
-  vec3 carbon = vec3(0.0353, 0.0549, 0.0471);       // #090E0C
+  vec3 carbon = vec3(0.0314, 0.0431, 0.0353);       // #080B09
   vec3 obsidian = vec3(0.012, 0.02, 0.017);
   vec3 blackEmerald = vec3(0.0275, 0.1098, 0.0824); // #071C15
-  vec3 biolum = vec3(0.2706, 0.8392, 0.6275);       // #45D6A0
+  vec3 biolum = vec3(0.0, 0.851, 0.5647);       // #00D990
   vec3 pearl = vec3(0.898, 0.8824, 0.8392); // Laboratory Ivory
 
   // Mirror of the vortex: a vertical smear of light toward the viewer,
@@ -298,13 +298,13 @@ function createStudioEnvTexture(): CanvasTexture | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.fillStyle = '#090E0C';
+  ctx.fillStyle = '#080B09';
   ctx.fillRect(0, 0, 256, 128);
 
   const horizon = ctx.createLinearGradient(0, 42, 0, 96);
   horizon.addColorStop(0, 'rgba(7, 28, 21, 0)');
   horizon.addColorStop(0.5, 'rgba(7, 28, 21, 0.92)');
-  horizon.addColorStop(1, 'rgba(9, 14, 12, 0)');
+  horizon.addColorStop(1, 'rgba(8, 11, 9, 0)');
   ctx.fillStyle = horizon;
   ctx.fillRect(0, 42, 256, 54);
 
@@ -324,7 +324,7 @@ function createStudioEnvTexture(): CanvasTexture | null {
     const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
     g.addColorStop(0, inner);
     g.addColorStop(0.42, mid);
-    g.addColorStop(1, 'rgba(9, 14, 12, 0)');
+    g.addColorStop(1, 'rgba(8, 11, 9, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -333,7 +333,7 @@ function createStudioEnvTexture(): CanvasTexture | null {
   };
 
   paintSoftbox(128, 18, 86, 14, 0, 'rgba(229, 225, 214, 0.95)', 'rgba(229, 225, 214, 0.28)');
-  paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(69, 214, 160, 0.92)', 'rgba(69, 214, 160, 0.24)');
+  paintSoftbox(52, 46, 54, 15, -0.28, 'rgba(0, 217, 144, 0.92)', 'rgba(0, 217, 144, 0.24)');
   paintSoftbox(204, 78, 60, 16, 0.24, 'rgba(0, 143, 101, 0.88)', 'rgba(7, 92, 66, 0.28)');
   paintSoftbox(224, 34, 34, 10, -0.18, 'rgba(229, 225, 214, 0.72)', 'rgba(229, 225, 214, 0.16)');
 

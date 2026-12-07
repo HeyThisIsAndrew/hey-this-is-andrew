@@ -212,11 +212,11 @@ void main() {
     texCol = pow(max(vec3(rCh, gCh, bCh), vec3(0.0)), vec3(1.0 / 2.2));
   }
 
-  vec3 carbon = vec3(0.0353, 0.0549, 0.0471);
+  vec3 carbon = vec3(0.0314, 0.0431, 0.0353);
   vec3 smoked = vec3(0.0275, 0.1098, 0.0824);
-  vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-  vec3 brightRim = vec3(0.2078, 0.8510, 0.9098);
-  vec3 ultraviolet = vec3(0.5451, 0.3608, 0.9647);
+  vec3 biolum = vec3(0.0, 0.851, 0.5647);
+  vec3 brightRim = vec3(0.0, 0.9608, 1.0);
+  vec3 ultraviolet = vec3(0.5922, 0.2784, 1.0);
 
   float fres = pow(1.0 - clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0), 2.3);
   float sweep = 0.5 + 0.5 * sin(vUv.x * 4.5 - vUv.y * 2.5 + uTime * 0.7);
@@ -357,14 +357,14 @@ export function createDnaNavigationRig(
       uTime: { value: 0 },
       uPulseUv: { value: 0.5 },
       uPulseAmp: { value: 0.0 },
-      uHueA: { value: new Vector3(0.2078, 0.851, 0.9098) },
-      uHueB: { value: new Vector3(0.8353, 0.2941, 0.9216) },
+      uHueA: { value: new Vector3(0.0, 0.9608, 1.0) },
+      uHueB: { value: new Vector3(0.9529, 0.302, 1.0) },
       uReveal: { value: 1 },
     },
   });
   const strandMatB = strandMat.clone();
-  strandMatB.uniforms.uHueA.value = new Vector3(0.5451, 0.3608, 0.9647);
-  strandMatB.uniforms.uHueB.value = new Vector3(0.2078, 0.851, 0.9098);
+  strandMatB.uniforms.uHueA.value = new Vector3(0.5922, 0.2784, 1.0);
+  strandMatB.uniforms.uHueB.value = new Vector3(0.0, 0.9608, 1.0);
   axisGroup.add(new Mesh(strandGeoA, strandMat), new Mesh(strandGeoB, strandMatB));
   disposables.push(strandGeoA, strandGeoB, strandMat, strandMatB);
 
