@@ -241,9 +241,12 @@ void main() {
   }
 
   // Embedded in-glass typography, technical markers & live access log lines
+  // Mirror U on the back side so text never reads backwards through double-sided glass
   if (uHasHud > 0.5) {
-    vec4 hud = texture2D(uHudTex, clamp(vUv + vec2(sliceShift * 0.45, 0.0), 0.01, 0.99));
-    col = mix(col, hud.rgb, hud.a * (1.0 - uDissolve * 0.85));
+    vec2 hudUv = vec2(gl_FrontFacing ? vUv.x : 1.0 - vUv.x, vUv.y);
+    float sideFade = gl_FrontFacing ? 1.0 : 0.42;
+    vec4 hud = texture2D(uHudTex, clamp(hudUv + vec2(sliceShift * 0.45, 0.0), 0.01, 0.99));
+    col = mix(col, hud.rgb, hud.a * sideFade * (1.0 - uDissolve * 0.85));
   }
 
   // Geometric hexagonal shard dissolve as the camera passes through the glass
@@ -260,7 +263,7 @@ void main() {
   }
 
   col *= mix(1.0, 0.42, uDim);
-  float centerAlpha = mix(0.95, 0.24, uDecrypt);
+  float centerAlpha = mix(0.68, 0.20, uDecrypt);
   float alpha = mix(centerAlpha, 0.96, band) * mix(1.0, 0.42, uDim) * shardMask;
   if (alpha < 0.01) discard;
 
@@ -268,12 +271,31 @@ void main() {
 }
 `;
 
+const SCRAMBLE_GLYPHS = '0123456789ABCDEF#%*=+ΣΔΩ';
+
+function scrambleLabel(target: string, progress: number): string {
+  if (progress >= 1) return target;
+  const locked = Math.floor(progress * target.length);
+  let out = '';
+  for (let i = 0; i < target.length; i += 1) {
+    const ch = target[i];
+    if (ch === ' ' || ch === '_' || i < locked) {
+      out += ch;
+    } else {
+      const idx = Math.abs((i * 17 + Math.floor(progress * 37) * 7) % SCRAMBLE_GLYPHS.length);
+      out += SCRAMBLE_GLYPHS[idx];
+    }
+  }
+  return out;
+}
+
 function drawModuleGlassHud(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   cfg: DnaModuleConfig,
   accessLines: string[],
+  displayLabel = cfg.label,
 ) {
   ctx.clearRect(0, 0, w, h);
 
@@ -295,7 +317,7 @@ function drawModuleGlassHud(
   const baseY = accessLines.length > 0 ? 118 : h - 98;
   ctx.font = '700 32px sans-serif';
   ctx.fillStyle = '#E5E1D6';
-  ctx.fillText(cfg.label, 34, baseY);
+  ctx.fillText(displayLabel, 34, baseY);
 
   ctx.font = '500 18px monospace';
   ctx.fillStyle = '#00F5FF';
@@ -356,6 +378,7 @@ export interface DnaNavigationController {
   getModuleByIndex: (index: number) => DnaModuleConfig | undefined;
   getModuleCount: () => number;
   getTelemetry: () => DnaTelemetrySnapshot;
+  getModuleHoverState: (index: number) => { displayedLabel: string; scrambling: boolean };
   /** Current Y rotation of the helix axis (the State 05 spine continues it). */
   getAxisSpin: () => number;
   /** Increments on every new module hover/focus: drives the spine pulse. */
@@ -399,6 +422,8 @@ export function createDnaNavigationRig(
 
   const axisGroup = new Group();
   const modulesOrbitGroup = new Group();
+  // Anchor helical navigation panels around the State 05 spine (world y -37.6 .. -57.2, centre -47.4)
+  modulesOrbitGroup.position.y = -18.4;
   rootGroup.add(axisGroup, modulesOrbitGroup);
 
   // ── 1. Illuminated DNA Double Helix Axis ─────────────────────────────────
@@ -552,14 +577,14 @@ export function createDnaNavigationRig(
     roughness: 0.25,
     metalness: 0.8,
   });
-  const glassGeo = createCurvedGlassGeometry(isMobile ? 1.05 : 1.46, isMobile ? 1.38 : 1.92, 3.8);
+  const glassGeo = createCurvedGlassGeometry(isMobile ? 1.12 : 1.56, isMobile ? 1.44 : 1.98, 2.95);
   const collarGeo = new TorusGeometry(0.64, 0.022, 8, isMobile ? 28 : 40);
   const outerRingGeo = new TorusGeometry(isMobile ? 0.56 : 0.78, 0.018, 8, isMobile ? 28 : 40);
   const innerRingGeo = new TorusGeometry(isMobile ? 0.44 : 0.62, 0.014, 8, isMobile ? 24 : 36);
   const armGeo = new CylinderGeometry(0.016, 0.016, 1, 8, 1);
   disposables.push(chromeMat, encoderIvoryMat, glassGeo, collarGeo, outerRingGeo, innerRingGeo, armGeo);
 
-  const orbitRadius = isMobile ? 1.78 : 2.65;
+  const orbitRadius = isMobile ? 2.15 : 2.65;
   const texLoader = new TextureLoader();
 
   interface InternalModule {
@@ -578,6 +603,12 @@ export function createDnaNavigationRig(
     hudCanvas?: HTMLCanvasElement;
     hudCtx?: CanvasRenderingContext2D | null;
     hudTex?: CanvasTexture;
+    accessLines: string[];
+    displayedLabel: string;
+    scrambleActive: boolean;
+    scrambleElapsed: number;
+    scrambleDuration: number;
+    lastScrambleStep: number;
     hoverTarget: number;
     hoverCurrent: number;
     radialBoost: number;
@@ -603,7 +634,7 @@ export function createDnaNavigationRig(
   for (let i = 0; i < count; i += 1) {
     const cfg = modules[i];
     const phi = (i / count) * Math.PI * 2;
-    const baseY = 2.6 - i * 1.04;
+    const baseY = 4.2 - i * 1.68;
 
     const holder = new Group();
     holder.position.y = baseY;
@@ -664,6 +695,7 @@ export function createDnaNavigationRig(
       vertexShader: SMOKED_GLASS_VERT,
       fragmentShader: SMOKED_GLASS_FRAG,
       transparent: true,
+      depthWrite: false,
       side: DoubleSide,
       uniforms: {
         uMap: { value: null },
@@ -695,6 +727,7 @@ export function createDnaNavigationRig(
     }
 
     const glassMesh = new Mesh(glassGeo, glassMat);
+    glassMesh.renderOrder = 3;
     glassMesh.userData.dnaModuleIndex = i;
     glassMesh.userData.href = cfg.href;
     mechPivot.add(glassMesh);
@@ -718,6 +751,12 @@ export function createDnaNavigationRig(
       hudCanvas,
       hudCtx,
       hudTex,
+      accessLines: [],
+      displayedLabel: cfg.label,
+      scrambleActive: false,
+      scrambleElapsed: 0,
+      scrambleDuration: 0.14,
+      lastScrambleStep: -1,
       hoverTarget: 0,
       hoverCurrent: 0,
       radialBoost: 0,
@@ -784,7 +823,10 @@ export function createDnaNavigationRig(
       if (hit) {
         m.ringVelocity = 2.4;
         m.glitchTimeLeft = m.glitchDuration;
-        pulseUv = 0.5 - m.baseY / helixHeight;
+        m.scrambleActive = true;
+        m.scrambleElapsed = 0;
+        m.lastScrambleStep = -1;
+        pulseUv = MathUtils.clamp(0.5 - m.baseY / 10.0, 0.05, 0.95);
         pulseAmp = 1.0;
       }
     }
@@ -821,8 +863,8 @@ export function createDnaNavigationRig(
   };
 
   const update = (dt: number, elapsed: number, scrollMorph: number, cameraPos: Vector3) => {
-    // Subtle coupling to vertical scroll when passing the DNA hub without stealing drag
-    const scrollPhase = (scrollMorph - 1.0) * 0.42;
+    // Subtle coupling to vertical scroll as panels wrap around the spine
+    const scrollPhase = (scrollMorph - 1.75) * 1.45;
     const goalAngle = targetAngle + (isDragging ? 0 : scrollPhase);
 
     const stiffness = 42.0;
@@ -835,9 +877,9 @@ export function createDnaNavigationRig(
     axisGroup.rotation.y = currentAngle * 0.45 + elapsed * 0.14;
 
     pulseAmp = Math.max(0, pulseAmp - dt * 1.65);
-    // Motor drive: after a quiet spell the carriage indexes one detent, the
-    // drive rings spin up and a pulse runs the backbone.
-    const parked = scrollMorph > 0.86 && scrollMorph < 1.2;
+    // Motor drive: after a quiet spell the carriage indexes one detent around the spine,
+    // the drive rings spin up and a pulse runs the backbone.
+    const parked = scrollMorph > 1.38 && scrollMorph < 2.28;
     if (autoIndex && parked && !isDragging && hoveredIndex < 0 && statusOverride === null) {
       idleTime += dt;
       if (idleTime > 6.5) {
@@ -882,6 +924,19 @@ export function createDnaNavigationRig(
         m.glitchTimeLeft = Math.max(0, m.glitchTimeLeft - dt);
       }
       const glitchVal = m.glitchTimeLeft > 0 ? Math.sin((m.glitchTimeLeft / m.glitchDuration) * Math.PI) : 0;
+
+      if (m.scrambleActive && m.hudCtx && m.hudCanvas && m.hudTex) {
+        m.scrambleElapsed += dt;
+        const p = Math.min(1, m.scrambleElapsed / m.scrambleDuration);
+        const step = p >= 1 ? 8 : Math.floor(p * 8);
+        if (step !== m.lastScrambleStep) {
+          m.lastScrambleStep = step;
+          m.displayedLabel = scrambleLabel(m.cfg.label, p);
+          drawModuleGlassHud(m.hudCtx, m.hudCanvas.width, m.hudCanvas.height, m.cfg, m.accessLines, m.displayedLabel);
+          m.hudTex.needsUpdate = true;
+          if (p >= 1) m.scrambleActive = false;
+        }
+      }
 
       m.ringVelocity *= Math.exp(-3.2 * dt);
       const drive = Math.min(3, Math.abs(angularVelocity) * 2.2);
@@ -995,10 +1050,19 @@ export function createDnaNavigationRig(
     },
     setAccessLogLines: (index: number, lines: string[]) => {
       const mod = internals[((index % count) + count) % count];
-      if (mod?.hudCtx && mod.hudCanvas && mod.hudTex) {
-        drawModuleGlassHud(mod.hudCtx, mod.hudCanvas.width, mod.hudCanvas.height, mod.cfg, lines);
+      if (!mod) return;
+      mod.accessLines = [...lines];
+      if (mod.hudCtx && mod.hudCanvas && mod.hudTex) {
+        drawModuleGlassHud(mod.hudCtx, mod.hudCanvas.width, mod.hudCanvas.height, mod.cfg, mod.accessLines, mod.displayedLabel);
         mod.hudTex.needsUpdate = true;
       }
+    },
+    getModuleHoverState: (index: number) => {
+      const mod = internals[((index % count) + count) % count];
+      return {
+        displayedLabel: mod?.displayedLabel ?? '',
+        scrambling: Boolean(mod?.scrambleActive),
+      };
     },
     setModuleStatusOverride: (status) => {
       statusOverride = status;
