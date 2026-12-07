@@ -370,7 +370,7 @@ export function createDnaNavigationRig(
 
   const coreGeo = new CylinderGeometry(0.11, 0.11, helixHeight, 12, 1);
   const coreMat = new MeshStandardMaterial({
-    color: 0x090e0c,
+    color: 0x080b09,
     emissive: 0x071c15,
     emissiveIntensity: 0.35,
     roughness: 0.18,
@@ -387,7 +387,7 @@ export function createDnaNavigationRig(
   rungGeo.translate(0, 0.25, 0);
   const rungMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
   const rungInst = new InstancedMesh(rungGeo, rungMat, rungMatrices.length * 2);
-  const BASES = [[0x35d9e8, 0xd54beb], [0xff5470, 0x8b5cf6], [0xd54beb, 0x35d9e8], [0x8b5cf6, 0xff5470]].map(([x, y]) => [new Color(x), new Color(y)]);
+  const BASES = [[0x00f5ff, 0xf34dff], [0xf34dff, 0x9747ff], [0xf34dff, 0x00f5ff], [0x9747ff, 0xf34dff]].map(([x, y]) => [new Color(x), new Color(y)]);
   const flip = new Matrix4().makeRotationZ(Math.PI);
   for (let i = 0; i < rungMatrices.length; i += 1) {
     const pair = BASES[(i * 7 + (i >> 2)) % 4];
@@ -411,7 +411,7 @@ export function createDnaNavigationRig(
     const curveA = new CatmullRomCurve3(strandAPts);
     const curveB = new CatmullRomCurve3(strandBPts);
     const tmp = new Vector3();
-    const cA = new Color(0x35d9e8), cB = new Color(0x8b5cf6);
+    const cA = new Color(0x00f5ff), cB = new Color(0x9747ff);
     for (let i = 0; i < swarmCount; i += 1) {
       const kind = Math.random();
       let col: Color;
@@ -457,7 +457,7 @@ export function createDnaNavigationRig(
 
   // ── 2. 6 Motorized Smoked-Emerald Glass Modules ──────────────────────────
   const chromeMat = new MeshStandardMaterial({
-    color: 0x090e0c,
+    color: 0x080b09,
     emissive: 0x071c15,
     emissiveIntensity: 0.4,
     roughness: 0.14,

@@ -533,12 +533,14 @@ export function createWaterCrossing(isMobile: boolean, disposables: Disposables)
         state.shock = shockAge / 1.5;
         if (state.shock >= 1) { shockAge = -1; state.shock = -1; }
       }
-      state.depth = MathUtils.clamp((WATER_Y - camY) / 18, 0, 1);
+      // v4: past the deep sea the world opens into space; the water look fades.
+      const space = 1 - MathUtils.smoothstep(camY, -99, -93);
+      state.depth = MathUtils.clamp((WATER_Y - camY) / 18, 0, 1) * (1 - space);
 
       // Screen-space water line for the post pass.
       const dy = camY - WATER_Y;
       state.near = 1 - MathUtils.smoothstep(Math.abs(dy), 0.15, 1.6);
-      state.under = MathUtils.smoothstep(-dy, -0.05, 0.35);
+      state.under = MathUtils.smoothstep(-dy, -0.05, 0.35) * (1 - space);
       tmp.set(camera.position.x, WATER_Y, camera.position.z - 8).project(camera);
       state.line = MathUtils.clamp(0.5 + 0.5 * tmp.y, -0.5, 1.5);
       return state;

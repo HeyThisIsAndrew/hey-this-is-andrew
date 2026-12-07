@@ -27,9 +27,9 @@ const ELEVATOR_FLOORS: ElevatorFloor[] = [
   { index: 0, code: 'L-00', depth: '000m', label: 'SURFACE ENTRY // STATE 01 · ORGANISM', targetId: 'floor-00' },
   { index: 1, code: 'L-01', depth: '-100m', label: 'EXPERIMENTS // STATE 02 · DNA', targetId: 'floor-01' },
   { index: 2, code: 'L-02', depth: '-200m', label: 'LAB NOTES // STATE 03 · SPINE', targetId: 'floor-02' },
-  { index: 3, code: 'L-03', depth: '-300m', label: 'VENOM THEORIES // STATE 04 · TREE', targetId: 'floor-03' },
-  { index: 4, code: 'L-04', depth: '-400m', label: 'ACQUISITIONS // STATES 05–06 · OCEAN · MÖBIUS', targetId: 'floor-04' },
-  { index: 5, code: 'L-05', depth: '-500m', label: 'THE SUBJECT · THE ARCHIVE // STATE 07 · SINGULARITY', targetId: 'floor-05' },
+  { index: 3, code: 'L-03', depth: '-300m', label: 'VENOM THEORIES // STATES 04–05 · TREE · MOUNTAIN', targetId: 'floor-03' },
+  { index: 4, code: 'L-04', depth: '-400m', label: 'ACQUISITIONS // STATE 06 · OCEAN', targetId: 'floor-04' },
+  { index: 5, code: 'L-05', depth: '-500m', label: 'THE SUBJECT · THE ARCHIVE // STATES 07–08 · SPACE · GALAXY', targetId: 'floor-05' },
 ];
 
 async function optSrc(image: (typeof experiments)[number]['image'], width = 760) {
@@ -726,7 +726,7 @@ const worldDataPayload = {
       </div>
     </section>
 
-    {/* FLOOR -04 // -400m — STATE 05: OCEANIC ENVIRONMENT · SPECIMENS */}
+    {/* FLOOR -04 // -400m — STATE 06: OCEANIC ENVIRONMENT · SPECIMENS */}
     <section
       id="floor-04"
       class="v-floor v-floor--specimens"
@@ -737,7 +737,7 @@ const worldDataPayload = {
         <header class="v-chamber-header" data-parallax-slow>
           <div class="v-chamber-eyebrow">
             <span class="v-floor-stamp v-floor-stamp--paper">L-04 // -400m</span>
-            <span class="v-chamber-tag">STATE 05: THE OCEANIC ENVIRONMENT</span>
+            <span class="v-chamber-tag">STATE 06: THE OCEANIC ENVIRONMENT</span>
           </div>
           <h2 id="floor-04-title" class="v-chamber-title">{COPY.specimens.title}</h2>
           <p class="v-chamber-sub">{COPY.specimens.availabilityNote}</p>
@@ -787,7 +787,7 @@ const worldDataPayload = {
       </div>
     </section>
 
-    {/* FLOOR -05 // -500m — STATE 07: THE SINGULARITY · SUBJECT & TERMINAL */}
+    {/* FLOOR -05 // -500m — STATE 08: THE GALAXY · SUBJECT & TERMINAL */}
     <section
       id="floor-05"
       class="v-floor v-floor--sublevel"
@@ -799,7 +799,7 @@ const worldDataPayload = {
           <div class="v-sublevel-manifest" data-parallax-slow>
             <div class="v-chamber-eyebrow">
               <span class="v-floor-stamp v-floor-stamp--paper">L-05 // -500m</span>
-              <span class="v-chamber-tag">STATE 07: THE SINGULARITY</span>
+              <span class="v-chamber-tag">STATE 08: THE GALAXY</span>
             </div>
             <h2 id="floor-05-title" class="v-chamber-title">{COPY.researchLog.subjectHeading}</h2>
             <p class="v-sublevel-para">{COPY.researchLog.labParagraph}</p>
@@ -875,15 +875,113 @@ const worldDataPayload = {
       </div>
     </section>
   </div>
+
+  {/* v4 §11: THE LAB wave grid — the final section, in place of a conventional footer. */}
+  <section class="v-lab-grid" id="the-lab" aria-labelledby="lab-grid-title" data-lab-wave-grid data-wave-mode="visual">
+    <canvas class="v-lab-grid-canvas" data-wave-canvas aria-hidden="true"></canvas>
+    <div class="v-lab-grid-head">
+      <h2 id="lab-grid-title" class="v-lab-grid-title">THE LAB</h2>
+      <p class="v-lab-grid-sub">Where worlds are created. Move across the field.</p>
+      <div class="v-lab-grid-modes" role="group" aria-label="Wave grid version">
+        <button type="button" class="v-lab-grid-mode" data-wave-mode="visual" aria-pressed="true">VISUAL</button>
+        <button type="button" class="v-lab-grid-mode" data-wave-mode="fragments" aria-pressed="false">ARCHIVE FRAGMENTS</button>
+      </div>
+    </div>
+  </section>
   <ViewLibrary />
 </BaseLayout>
 
 <script>
   import '../scripts/venom-elevator.ts';
   import '../scripts/venom-views.ts';
+  import { mountLabWaveGrid } from '../scripts/lab-wave-grid.ts';
+
+  const labGrid = document.querySelector<HTMLElement>('[data-lab-wave-grid]');
+  if (labGrid) {
+    // Built only as the visitor approaches the bottom of the page.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        mountLabWaveGrid(labGrid);
+      },
+      { rootMargin: '600px 0px' },
+    );
+    io.observe(labGrid);
+  }
 </script>
 
 <style>
+  .v-lab-grid {
+    position: relative;
+    z-index: 3;
+    height: max(100svh, 620px);
+    overflow: hidden;
+    background: linear-gradient(to bottom, rgba(8, 11, 9, 0) 0%, rgba(8, 11, 9, 0.86) 22%, #080B09 46%);
+    touch-action: pan-y;
+  }
+  .v-lab-grid-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .v-lab-grid-head {
+    position: absolute;
+    top: clamp(1.5rem, 7svh, 4.5rem);
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+    pointer-events: none;
+    text-align: center;
+  }
+  .v-lab-grid-title {
+    margin: 0;
+    font-family: var(--venom-font-mono);
+    font-weight: 500;
+    font-size: clamp(0.95rem, 2.4vw, 1.25rem);
+    letter-spacing: 0.42em;
+    color: var(--venom-ivory, #E5E1D6);
+  }
+  .v-lab-grid-sub {
+    margin: 0;
+    font: italic 1rem var(--venom-font-serif);
+    color: rgba(229, 225, 214, 0.72);
+  }
+  .v-lab-grid-modes {
+    display: flex;
+    gap: 0.4rem;
+    pointer-events: auto;
+  }
+  .v-lab-grid-mode {
+    font: 500 0.66rem var(--venom-font-mono);
+    letter-spacing: 0.16em;
+    padding: 0.45rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 217, 144, 0.32);
+    background: rgba(8, 11, 9, 0.55);
+    color: rgba(229, 225, 214, 0.72);
+    cursor: pointer;
+  }
+  .v-lab-grid-mode[aria-pressed='true'] {
+    border-color: rgba(0, 245, 255, 0.7);
+    color: #E5E1D6;
+    box-shadow: 0 0 18px rgba(0, 245, 255, 0.18);
+  }
+  .v-lab-grid-mode:focus-visible { outline: 2px solid #00F5FF; outline-offset: 2px; }
+  /* The footer's links live inside the bottom of the grid. */
+  :global(body:has(.v-lab-grid) .v-footer) {
+    position: relative;
+    z-index: 4;
+    margin-top: clamp(-9rem, -16svh, -6rem);
+    background: linear-gradient(to bottom, rgba(8, 11, 9, 0), rgba(8, 11, 9, 0.82) 55%);
+    border-top-color: transparent;
+  }
+
   .v-sr-only {
     position: absolute;
     width: 1px;

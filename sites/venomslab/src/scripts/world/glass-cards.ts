@@ -722,7 +722,7 @@ export function createGlassCards(isMobile: boolean, disposables: Disposables): G
   let mobile = isMobile;
   let frozenMorph: number | null = null;
 
-  const leaderMat = new LineBasicMaterial({ color: 0x45d6a0, transparent: true, opacity: 0.22, depthWrite: false });
+  const leaderMat = new LineBasicMaterial({ color: 0x00d990, transparent: true, opacity: 0.22, depthWrite: false });
   disposables.push(leaderMat);
   const haloGeo = new PlaneGeometry(1, 1);
   disposables.push(haloGeo);
