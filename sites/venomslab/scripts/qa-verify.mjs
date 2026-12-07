@@ -891,8 +891,10 @@ try {
       await page.goto(`${BASE_URL}/#lab-notes/lab-note-002`);
       await page.waitForFunction(() => document.getElementById('venom-view')?.classList.contains('is-open'), null, { timeout: 6000 }).catch(() => {});
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(700);
-      return page.evaluate(() => document.getElementById('venom-view')?.hidden === true && location.hash === '#lab-notes');
+      // The panel fades for 420ms; allow for a busy main thread under software WebGL.
+      return page
+        .waitForFunction(() => document.getElementById('venom-view')?.hidden === true && location.hash === '#lab-notes', null, { timeout: 4000 })
+        .then(() => true, () => false);
     })();
     const indexClosed = await page.evaluate(() => !document.getElementById('v-os-nav-panel')?.classList.contains('is-open'));
     results.onePager = { redirects, clicks, documentLoads, subpageLinks, viewPanelClosesOnEsc, indexClosed };
