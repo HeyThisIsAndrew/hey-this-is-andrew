@@ -1,0 +1,409 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE 06 · OCEAN LIFE (v4 §10B, Venom's Dec 4 direction)
+//
+// Below the water surface: a shark and an axolotl swim a choreographed pair
+// (they circle each other like the two strands of the helix), a humpback
+// whale cruises past with a school of fish that dissolve into points of
+// light, and the tree's roots have become glowing coral on the sea floor.
+//
+// All creatures are TEMP procedural stand-ins built with the creature kit.
+// ─────────────────────────────────────────────────────────────────────────────
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  MathUtils,
+  Mesh,
+  Points,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
+import { C, CREATURE_FRAG, CreatureBuilder, creatureMaterial, type V3 } from './creature-kit.ts';
+
+type Disposables = { dispose: () => void }[];
+
+const PAIR_CENTRE = new Vector3(-1.7, -85.8, 1.6);
+const WHALE_ORBIT = { x: 0.5, y: -90.2, z: -10.5, r: 7.5 };
+const FLOOR_Y = -93.6;
+
+// ── Geometry ─────────────────────────────────────────────────────────────────
+function sharkGeo(d: boolean) {
+  const b = new CreatureBuilder();
+  const prof = (t: number) => (t < 0.3 ? Math.sqrt(t / 0.3) : Math.pow(1 - (t - 0.3) / 0.7, 1.15) * 0.93 + 0.07);
+  const mark = (p: Vector3, n: Vector3) => {
+    if (Math.abs(n.z) > 0.75 && Math.abs(p.y) < 0.035 && p.x > -0.85 && p.x < 0.75 && Math.abs(p.x * 37) % 2 < 0.8) return 2;
+    return n.y < -0.25 ? 1 : 0;
+  };
+  b.tube([[1.2, -0.02, 0], [0.8, 0.02, 0], [0.2, 0.04, 0], [-0.5, 0.0, 0], [-1.05, 0.04, 0]], (t) => [0.27 * prof(t), 0.22 * prof(t)], mark, {
+    segs: d ? 22 : 14,
+    radial: d ? 12 : 8,
+  });
+  b.fin([[0.28, 0.2, 0], [-0.18, 0.18, 0], [-0.06, 0.64, 0]], 0);
+  b.fin([[-0.62, 0.1, 0], [-0.78, 0.08, 0], [-0.76, 0.24, 0]], 0);
+  b.fin([[-0.6, -0.08, 0], [-0.76, -0.07, 0], [-0.74, -0.2, 0]], 0);
+  b.fin([[-1.0, 0.04, 0], [-1.48, 0.58, 0], [-1.24, 0.03, 0]], 0);
+  b.fin([[-1.0, 0.02, 0], [-1.24, 0.02, 0], [-1.36, -0.34, 0]], 0);
+  for (const z of [1, -1]) {
+    b.fin([[0.48, -0.12, 0.14 * z], [0.16, -0.12, 0.17 * z], [0.0, -0.3, 0.66 * z]], 1, 1);
+    b.ellipsoid([0.92, 0.07, 0.085 * z], [0.025, 0.022, 0.02], 2, { detail: 1 });
+    for (let g = 0; g < 4; g += 1) b.fin([[0.58 - g * 0.05, 0.05, 0.2 * z], [0.58 - g * 0.05, -0.1, 0.19 * z], [0.56 - g * 0.05, -0.02, 0.215 * z]], 0);
+  }
+  return b.build();
+}
+
+function axolotlGeo(d: boolean) {
+  const b = new CreatureBuilder();
+  b.tube([[0.36, 0, 0], [0.15, 0, 0], [-0.15, 0.0, 0], [-0.55, 0.012, 0]], (t) => {
+    if (t < 0.2) return [0.085, 0.11];
+    const k = (t - 0.2) / 0.8;
+    return [0.085 * (1 - k) + 0.012, 0.085 * Math.pow(1 - k, 1.6) + 0.006];
+  }, (_p, n) => (n.y > 0.65 ? 0.75 : 1), { segs: d ? 16 : 10, radial: d ? 10 : 7 });
+  b.ellipsoid([0.3, 0.0, 0], [0.12, 0.072, 0.135], 1, { detail: d ? 2 : 1 });
+  b.fin([[-0.08, 0.07, 0], [-0.56, 0.025, 0], [-0.32, 0.14, 0]], 0.85);
+  b.fin([[-0.12, -0.06, 0], [-0.56, 0.0, 0], [-0.34, -0.11, 0]], 0.85);
+  for (const z of [1, -1]) {
+    // Four short legs with splayed toes.
+    for (const x of [0.17, -0.12]) {
+      b.tube([[x, -0.03, 0.07 * z], [x + 0.03, -0.08, 0.14 * z], [x + 0.06, -0.1, 0.2 * z]], () => [0.016, 0.016], 1, { segs: 3, radial: 5, part: 1 });
+      for (const a of [-0.5, 0, 0.5]) b.cone([x + 0.06, -0.1, 0.2 * z], [x + 0.06 + Math.sin(a) * 0.05, -0.11, (0.2 + Math.cos(a) * 0.05) * z], 0.008, 1, { radial: 4, part: 1 });
+    }
+    // Feathery external gills: three glowing stalks with fronds.
+    for (let g = 0; g < 3; g += 1) {
+      const y0 = 0.02 + g * 0.035;
+      const tip: V3 = [0.08 - g * 0.03, 0.15 + g * 0.05, (0.25 - g * 0.02) * z];
+      b.tube([[0.25, y0, 0.11 * z], [0.18, y0 + 0.07, 0.2 * z], tip], () => [0.012, 0.012], 2, { segs: 5, radial: 5 });
+      for (let f = 0; f < 5; f += 1) {
+        const t = 0.35 + f * 0.13;
+        const px = 0.25 + (tip[0] - 0.25) * t;
+        const py = y0 + (tip[1] - y0) * t;
+        const pz = (0.11 + (Math.abs(tip[2]) - 0.11) * t) * z;
+        b.cone([px, py, pz], [px - 0.035, py + 0.03, pz + 0.025 * z], 0.006, 2, { radial: 4 });
+      }
+    }
+    b.ellipsoid([0.37, 0.045, 0.095 * z], [0.016, 0.016, 0.012], 0, { detail: 1 });
+  }
+  return b.build();
+}
+
+function whaleGeo(d: boolean) {
+  const b = new CreatureBuilder();
+  const prof = (t: number) => {
+    const pts = [[0, 0.32], [0.18, 0.84], [0.45, 0.82], [0.7, 0.5], [0.88, 0.2], [1, 0.1]];
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      if (t <= pts[i + 1][0]) {
+        const k = (t - pts[i][0]) / (pts[i + 1][0] - pts[i][0]);
+        return pts[i][1] + (pts[i + 1][1] - pts[i][1]) * (k * k * (3 - 2 * k));
+      }
+    }
+    return 0.1;
+  };
+  let seed = 3;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const mark = (p: Vector3, n: Vector3) => {
+    if (n.y < -0.3 && p.x > -0.5) return Math.floor(p.z * 14 + 100) % 2 === 0 ? 1 : 0.55;
+    if (rnd() < 0.025 && n.y > -0.2) return 2;
+    return n.y < -0.45 ? 0.8 : 0;
+  };
+  b.tube([[3.5, -0.05, 0], [2.6, 0.1, 0], [1, 0.15, 0], [-1, 0.05, 0], [-2.6, 0, 0], [-3.3, 0, 0]], (t) => [prof(t) * 0.82, prof(t)], mark, {
+    segs: d ? 30 : 18,
+    radial: d ? 16 : 10,
+  });
+  b.fin([[-1.4, 0.55, 0], [-1.9, 0.5, 0], [-1.75, 0.82, 0]], 0);
+  for (const z of [1, -1]) {
+    b.fin([[1.7, -0.3, 0.62 * z], [0.95, -0.36, 0.68 * z], [0.35, -0.95, 3.0 * z], [0.85, -0.85, 2.85 * z]], (_p, n) => (n.y < 0 ? 1 : 0.15), 1);
+    b.fin([[-3.2, 0.0, 0.02 * z], [-4.05, 0.08, 1.45 * z], [-3.85, 0.02, 0.6 * z], [-3.62, 0.0, 0.05 * z]], 0, 0);
+    b.ellipsoid([2.25, -0.12, 0.62 * z], [0.05, 0.04, 0.03], 2, { detail: 1 });
+  }
+  return b.build();
+}
+
+function fishGeo() {
+  const b = new CreatureBuilder();
+  b.tube([[0.09, 0, 0], [0.02, 0.004, 0], [-0.07, 0, 0]], (t) => [0.03 * Math.sin(Math.PI * Math.min(1, 0.15 + t)), 0.014 * Math.sin(Math.PI * Math.min(1, 0.15 + t))], (_p, n) => (n.y < -0.2 ? 1 : 0.3), {
+    segs: 5,
+    radial: 6,
+  });
+  b.fin([[-0.06, 0, 0], [-0.11, 0.035, 0], [-0.1, -0.035, 0]], 0.6);
+  return b.build();
+}
+
+function coralGeo(d: boolean) {
+  const b = new CreatureBuilder();
+  let seed = 11;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const branch = (base: Vector3, dir: Vector3, len: number, r: number, depth: number, hue: number) => {
+    const end = base.clone().addScaledVector(dir, len);
+    const mid = base.clone().lerp(end, 0.5).add(new Vector3((rnd() - 0.5) * len * 0.3, 0, (rnd() - 0.5) * len * 0.3));
+    b.tube([[base.x, base.y, base.z], [mid.x, mid.y, mid.z], [end.x, end.y, end.z]], (t) => [r * (1 - 0.45 * t), r * (1 - 0.45 * t)], hue, {
+      segs: d ? 5 : 3,
+      radial: d ? 6 : 5,
+    });
+    if (depth === 0) {
+      b.ellipsoid([end.x, end.y, end.z], [r * 1.5, r * 1.5, r * 1.5], 2, { detail: 1 });
+      return;
+    }
+    const kids = 2 + (rnd() < 0.4 ? 1 : 0);
+    for (let k = 0; k < kids; k += 1) {
+      const nd = dir.clone().add(new Vector3((rnd() - 0.5) * 1.3, 0.25 + rnd() * 0.4, (rnd() - 0.5) * 1.3)).normalize();
+      branch(end, nd, len * (0.62 + rnd() * 0.15), r * 0.62, depth - 1, hue);
+    }
+  };
+  const clumps: V3[] = [[-3.2, 0, -4.5], [-1.2, 0, -6.5], [1.5, 0, -5.2], [3.8, 0, -3.4], [5.2, 0, -7.5], [-4.8, 0, -1.2], [2.6, 0, 0.6], [0.2, 0, -2.8]];
+  clumps.forEach((c, i) => {
+    const roots = 2 + (i % 3);
+    for (let r = 0; r < roots; r += 1) {
+      const dir = new Vector3((rnd() - 0.5) * 0.6, 1, (rnd() - 0.5) * 0.6).normalize();
+      branch(new Vector3(c[0] + (rnd() - 0.5) * 0.5, FLOOR_Y - 0.2, c[2] + (rnd() - 0.5) * 0.5), dir, 0.55 + rnd() * 0.45, 0.07, d ? 3 : 2, i % 2 === 0 ? 0 : 1);
+    }
+  });
+  return b.build();
+}
+
+// ── Fish school (instanced) and the points of light it becomes ───────────────
+const SCHOOL_GLSL = /* glsl */ `
+  uniform vec3 uCentre;
+  uniform float uTime, uLightify;
+  vec3 schoolPos(vec4 orb, out vec3 fwd) {
+    float a = orb.z + uTime * orb.w;
+    vec3 c = uCentre + vec3(cos(a) * orb.x, orb.y + sin(uTime * 0.8 + orb.z * 3.0) * 0.25, sin(a) * orb.x * 0.75);
+    fwd = normalize(vec3(-sin(a), 0.0, cos(a) * 0.75) * sign(orb.w));
+    return c;
+  }
+`;
+const FISH_VERT = /* glsl */ `
+  attribute vec3 aBary;
+  attribute float aMark;
+  attribute vec4 aOrb;
+  ${SCHOOL_GLSL}
+  varying vec3 vWorld, vBary, vLocal;
+  varying float vMark;
+  void main() {
+    vec3 local = position;
+    local.z += sin(uTime * 11.0 + aOrb.z * 10.0 - position.x * 40.0) * 0.018 * clamp(0.5 - position.x / 0.12, 0.0, 1.0);
+    vec3 fwd;
+    vec3 c = schoolPos(aOrb, fwd);
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    vec3 side = normalize(cross(fwd, up));
+    vec3 wp = c + (fwd * local.x + up * local.y + side * local.z) * (1.6 * (1.0 - uLightify));
+    vLocal = position;
+    vBary = aBary;
+    vMark = aMark;
+    vWorld = wp;
+    gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  }
+`;
+const LIGHT_VERT = /* glsl */ `
+  attribute vec4 aOrb;
+  attribute vec3 aCol;
+  uniform float uPixels;
+  ${SCHOOL_GLSL}
+  varying vec3 vCol;
+  void main() {
+    vec3 fwd;
+    vec3 c = schoolPos(aOrb, fwd);
+    // Freed of their bodies, the lights drift upward and apart.
+    c.y += uLightify * uLightify * (2.5 + fract(aOrb.z * 7.3) * 5.0);
+    c.xz += (c.xz - uCentre.xz) * uLightify * 0.8;
+    vCol = aCol;
+    vec4 mv = viewMatrix * vec4(c, 1.0);
+    gl_PointSize = (0.06 + 0.1 * uLightify) * uPixels / max(-mv.z, 0.1);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const LIGHT_FRAG = /* glsl */ `
+  uniform float uLightify, uFade;
+  varying vec3 vCol;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    float r = dot(p, p);
+    if (r > 1.0) discard;
+    float g = exp(-r * 4.0) + 0.4 * exp(-r * 18.0);
+    gl_FragColor = vec4(vCol * g * uLightify * uFade, 1.0);
+  }
+`;
+
+export interface OceanLife {
+  root: Group;
+  update(dt: number, time: number, morph: number, camY: number, pixels: number): void;
+}
+
+export function createOceanLife(isMobile: boolean, disposables: Disposables): OceanLife {
+  const root = new Group();
+  root.name = 'ocean-life';
+  const d = !isMobile;
+
+  // Shark and axolotl: a choreographed pair.
+  const sGeo = sharkGeo(d);
+  const sMat = creatureMaterial({
+    dark: C.mix(C.scale(C.blue, 0.16), C.obsidian, 0.4),
+    light: C.scale(C.ivory, 0.62),
+    rim: C.scale(C.cyan, 0.5),
+    glow: C.cyan,
+    wire: 0.18,
+    swim: { amp: 0.13, freq: 3.4, k: 2.2, headX: 1.2, tailX: -1.48, flap: 0.06 },
+  });
+  const shark = new Mesh(sGeo, sMat);
+  shark.name = 'shark-temp-procedural';
+  shark.frustumCulled = false;
+  root.add(shark);
+
+  const aGeo = axolotlGeo(d);
+  const aMat = creatureMaterial({
+    dark: C.mix(C.scale(C.orchid, 0.35), C.scale(C.ultraviolet, 0.3), 0.5),
+    light: C.mix(C.scale(C.ivory, 0.85), C.scale(C.orchid, 0.8), 0.35),
+    rim: C.scale(C.orchid, 0.5),
+    glow: C.orchid,
+    wire: 0.15,
+    swim: { amp: 0.06, freq: 2.4, k: 6.0, headX: 0.42, tailX: -0.56, flap: 0.3 },
+  });
+  const axolotl = new Mesh(aGeo, aMat);
+  axolotl.name = 'axolotl-temp-procedural';
+  axolotl.scale.setScalar(1.7);
+  axolotl.frustumCulled = false;
+  root.add(axolotl);
+
+  // Whale.
+  const wGeo = whaleGeo(d);
+  const wMat = creatureMaterial({
+    dark: C.mix(C.scale(C.blue, 0.13), C.obsidian, 0.5),
+    light: C.scale(C.ivory, 0.7),
+    rim: C.scale(C.teal, 0.6),
+    glow: C.teal,
+    wire: 0.2,
+    swim: { amp: 0.28, freq: 0.85, k: 0.55, headX: 3.5, tailX: -4.05, axis: [0, 1], flap: 0.035 },
+  });
+  const whale = new Mesh(wGeo, wMat);
+  whale.name = 'whale-temp-procedural';
+  whale.frustumCulled = false;
+  root.add(whale);
+
+  // Fish school around the whale.
+  const FN = isMobile ? 110 : 280;
+  const fBase = fishGeo();
+  const fGeo = new InstancedBufferGeometry();
+  for (const name of ['position', 'aBary', 'aMark']) fGeo.setAttribute(name, fBase.getAttribute(name));
+  const orb = new Float32Array(FN * 4);
+  const fcol = new Float32Array(FN * 3);
+  const lightCols = [C.cyan, C.teal, C.ultraviolet, C.ivory, C.emerald, C.orchid];
+  for (let i = 0; i < FN; i += 1) {
+    orb[i * 4] = 1.6 + Math.random() * 2.2;
+    orb[i * 4 + 1] = (Math.random() - 0.5) * 1.8;
+    orb[i * 4 + 2] = Math.random() * Math.PI * 2;
+    orb[i * 4 + 3] = (0.32 + Math.random() * 0.22) * (i % 7 === 0 ? -1 : 1);
+    const c = lightCols[i % lightCols.length];
+    fcol.set(c, i * 3);
+  }
+  fGeo.setAttribute('aOrb', new InstancedBufferAttribute(orb, 4));
+  fGeo.instanceCount = FN;
+  const schoolCentre = new Vector3();
+  const fMat = new ShaderMaterial({
+    vertexShader: FISH_VERT,
+    fragmentShader: CREATURE_FRAG,
+    uniforms: {
+      uTime: { value: 0 },
+      uLightify: { value: 0 },
+      uCentre: { value: schoolCentre },
+      uFade: { value: 1 },
+      uWire: { value: 0.3 },
+      uGlowAmt: { value: 1 },
+      uDark: { value: new Vector3(...C.scale(C.blue, 0.25)) },
+      uLightCol: { value: new Vector3(...C.scale(C.ivory, 0.8)) },
+      uRim: { value: new Vector3(...C.scale(C.cyan, 0.6)) },
+      uGlow: { value: new Vector3(...C.cyan) },
+      uLightDir: { value: new Vector3(0.3, 1, 0.4) },
+    },
+    side: DoubleSide,
+    transparent: true,
+  });
+  const school = new Mesh(fGeo, fMat);
+  school.frustumCulled = false;
+  root.add(school);
+
+  const lGeo = new BufferGeometry();
+  lGeo.setAttribute('position', new BufferAttribute(new Float32Array(FN * 3), 3));
+  lGeo.setAttribute('aOrb', new BufferAttribute(orb, 4));
+  lGeo.setAttribute('aCol', new BufferAttribute(fcol, 3));
+  const lMat = new ShaderMaterial({
+    vertexShader: LIGHT_VERT,
+    fragmentShader: LIGHT_FRAG,
+    uniforms: {
+      uTime: { value: 0 },
+      uLightify: { value: 0 },
+      uCentre: { value: schoolCentre },
+      uPixels: { value: 800 },
+      uFade: { value: 1 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  });
+  const lights = new Points(lGeo, lMat);
+  lights.frustumCulled = false;
+  root.add(lights);
+
+  // Roots become coral on the sea floor.
+  const cGeo = coralGeo(d);
+  const cMat = creatureMaterial({
+    dark: C.mix(C.scale(C.emerald, 0.18), C.scale(C.ultraviolet, 0.2), 0.5),
+    light: C.mix(C.scale(C.orchid, 0.55), C.scale(C.teal, 0.4), 0.4),
+    rim: C.scale(C.teal, 0.45),
+    glow: C.lime,
+    wire: 0.2,
+  });
+  const coral = new Mesh(cGeo, cMat);
+  coral.name = 'root-coral';
+  coral.frustumCulled = false;
+  root.add(coral);
+
+  disposables.push(sGeo, sMat, aGeo, aMat, wGeo, wMat, fBase, fGeo, fMat, lGeo, lMat, cGeo, cMat);
+
+  const mats = [sMat, aMat, wMat, cMat];
+  const tmp = new Vector3();
+
+  return {
+    root,
+    update(_dt, time, morph, camY, pixels) {
+      root.visible = morph > 3.45 && morph < 4.95 && camY < -78.5 && camY > -104;
+      if (!root.visible) return;
+      const fade = MathUtils.smoothstep(morph, 3.45, 3.62) * (1 - MathUtils.smoothstep(morph, 4.55, 4.85));
+      for (const m of mats) {
+        m.uniforms.uTime.value = time;
+        m.uniforms.uFade.value = fade;
+      }
+      // The pair circles a common centre, offset by half a turn, rising and
+      // falling in opposition: two strands of one helix.
+      const w = 0.32;
+      for (const [obj, ph, r, bob] of [[shark, 0, 1.75, 0.45], [axolotl, Math.PI, 1.15, -0.45]] as const) {
+        const a = time * w + ph;
+        obj.position.set(PAIR_CENTRE.x + Math.cos(a) * r, PAIR_CENTRE.y + Math.sin(time * 0.5 + ph) * bob, PAIR_CENTRE.z + Math.sin(a) * r);
+        obj.rotation.set(0, -a - Math.PI / 2, Math.cos(time * 0.5 + ph) * bob * 0.25);
+      }
+      // Whale: a long slow arc behind the pair.
+      const wa = time * 0.045 + 1.2;
+      whale.position.set(WHALE_ORBIT.x + Math.cos(wa) * WHALE_ORBIT.r, WHALE_ORBIT.y + Math.sin(time * 0.2) * 0.4, WHALE_ORBIT.z + Math.sin(wa) * WHALE_ORBIT.r * 0.45);
+      whale.rotation.set(0, Math.atan2(-Math.cos(wa) * 0.45, -Math.sin(wa)) , Math.sin(time * 0.2) * 0.05);
+      tmp.set(2.2, 0.3, 0).applyEuler(whale.rotation);
+      schoolCentre.copy(whale.position).add(tmp);
+      const lightify = MathUtils.smoothstep(morph, 4.2, 4.6);
+      fMat.uniforms.uTime.value = time;
+      fMat.uniforms.uLightify.value = lightify;
+      fMat.uniforms.uFade.value = fade * (1 - lightify);
+      school.visible = lightify < 0.99;
+      lMat.uniforms.uTime.value = time;
+      lMat.uniforms.uLightify.value = lightify;
+      lMat.uniforms.uPixels.value = pixels;
+      lMat.uniforms.uFade.value = MathUtils.smoothstep(morph, 3.45, 3.62) * (1 - MathUtils.smoothstep(morph, 4.85, 4.95));
+      lights.visible = lightify > 0.001;
+    },
+  };
+}

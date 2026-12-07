@@ -83,7 +83,7 @@ const GLOBAL_FORBIDDEN_PATTERNS = [
 
 const PALETTE_FORBIDDEN_PATTERNS = [
   /\baqua\b/i,
-  /\bteal\b/i,
+  // v4: teal #00FFCF is in Venom's Dec 4 palette, so the word is allowed.
 ];
 
 const LEGACY_CRIMSON_PATTERNS = [

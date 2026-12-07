@@ -52,6 +52,8 @@ import {
 } from './world/botanical-oceanic';
 import { createEvolutionStream, type EvolutionStream } from './world/evolution-stream.ts';
 import { createSpineTree, type SpineTree } from './world/spine-tree.ts';
+import { createOceanLife, type OceanLife } from './world/ocean-life.ts';
+import { createMountain, HUSKY_WORLD as HK, mountainSurfaceY, SUMMIT_WORLD as SM, type MountainChapter } from './world/mountain.ts';
 import { createWaterCrossing, type WaterCrossing, type WaterPostState } from './world/water-crossing.ts';
 import { createGlassCards, type CardSpec, type GlassCard, type GlassCardSystem } from './world/glass-cards.ts';
 import { createCinematicPost, type CinematicPost } from './world/cinematic-post.ts';
@@ -393,8 +395,15 @@ const WORLD_KEYFRAMES: WorldKeyframe[] = [
   // State 06: through the canopy, then the whole trunk.
   { pos: 2.5, camX: -0.4, camY: -57.8, camZ: 8.2, lookX: 0.0, lookY: -59.2, lookZ: -1.8 },
   { pos: 3.0, camX: 0.6, camY: -65.2, camZ: 10.6, lookX: 0.0, lookY: -63.6, lookZ: -1.8 },
-  // State 07: down the roots and through the water surface.
-  { pos: 3.5, camX: 0.4, camY: -77.0, camZ: 7.6, lookX: 0.4, lookY: -79.0, lookZ: -1.6 },
+  // v4 mountain (storyboard 01-04): up through the branches, the summit with
+  // the husky beneath the aurora, then down the meltwater into the water.
+  { pos: 3.12, camX: 1.6, camY: -60.2, camZ: 2.2, lookX: 0.6, lookY: SM.y - 2.5, lookZ: -14.0 },
+  { pos: 3.22, camX: HK.x + 1.5, camY: HK.y + 0.75, camZ: HK.z + 2.9, lookX: HK.x - 0.2, lookY: HK.y + 0.9, lookZ: HK.z - 3.0 },
+  { pos: 3.32, camX: HK.x + 2.6, camY: HK.y + 1.2, camZ: HK.z + 6.0, lookX: SM.x - 0.5, lookY: SM.y + 3.5, lookZ: SM.z - 6.0 },
+  { pos: 3.42, camX: 13.0, camY: -64.0, camZ: -13.0, lookX: 7.0, lookY: -80.0, lookZ: -7.0 },
+  // State 06: the meltwater reaches the sea; through the surface.
+  { pos: 3.5, camX: 9.5, camY: -77.2, camZ: -6.5, lookX: 4.0, lookY: -80.5, lookZ: -4.0 },
+  { pos: 3.6, camX: 5.2, camY: -82.6, camZ: -3.0, lookX: 1.0, lookY: -84.4, lookZ: 0.0 },
   { pos: 4.0, camX: -0.4, camY: -85.0, camZ: 6.9, lookX: 0.0, lookY: -85.5, lookZ: -1.0 },
   // State 08: the Möbius structure.
   { pos: 4.5, camX: 0.2, camY: -94.6, camZ: 6.6, lookX: 0.8, lookY: -95.0, lookZ: -1.8 },
@@ -409,10 +418,11 @@ const MORPH_STATES: { until: number; label: string }[] = [
   { until: 0.42, label: 'STATE 01 · THE ORGANISM' },
   { until: 1.3, label: 'STATE 02 · THE DNA' },
   { until: 2.3, label: 'STATE 03 · ANATOMICAL STRUCTURE' },
-  { until: 3.38, label: 'STATE 04 · BOTANICAL STRUCTURE' },
-  { until: 4.3, label: 'STATE 05 · OCEANIC ENVIRONMENT' },
-  { until: 4.78, label: 'STATE 06 · MÖBIUS STRUCTURE' },
-  { until: Infinity, label: 'STATE 07 · THE SINGULARITY' },
+  { until: 3.08, label: 'STATE 04 · BOTANICAL STRUCTURE' },
+  { until: 3.47, label: 'STATE 05 · THE MOUNTAIN' },
+  { until: 4.3, label: 'STATE 06 · OCEANIC ENVIRONMENT' },
+  { until: 4.78, label: 'STATE 07 · MÖBIUS STRUCTURE' },
+  { until: Infinity, label: 'STATE 08 · THE SINGULARITY' },
 ];
 const stateForMorph = (m: number) => MORPH_STATES.find((s) => m < s.until)!.label;
 
@@ -767,6 +777,8 @@ function initVenomElevator(): void {
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
   const FLOOR_TINTS = [0x008f65, 0x35d9e8, 0x45d6a0, 0xd54beb, 0x35d9e8, 0x8b5cf6].map((hex) => new Color(hex));
   let spineTree: SpineTree | null = null;
+  let mountainChapter: MountainChapter | null = null;
+  let oceanLife: OceanLife | null = null;
   let waterCrossing: WaterCrossing | null = null;
   let waterState: WaterPostState | undefined;
   let mobius: Sculpture | null = null;
@@ -906,6 +918,10 @@ function initVenomElevator(): void {
       // ════════════════════════════════════════════════════════════════════
       spineTree = createSpineTree(isMobile, disposables);
       scene.add(spineTree.root);
+      mountainChapter = createMountain(isMobile, disposables);
+      scene.add(mountainChapter.root);
+      oceanLife = createOceanLife(isMobile, disposables);
+      scene.add(oceanLife.root);
       waterCrossing = createWaterCrossing(isMobile, disposables);
       scene.add(waterCrossing.root);
 
@@ -2088,7 +2104,8 @@ function initVenomElevator(): void {
       const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph, focusCam.mix);
       const flyMix = dnaCamFly.mix;
       let px = camPosX;
-      let py = camPosY;
+      // v4: never let the camera dip into the mountain's slopes.
+      let py = smoothMorph > 3.0 && smoothMorph < 3.47 ? Math.max(camPosY, mountainSurfaceY(camPosX, camPosZ) + 1.4) : camPosY;
       let pz = camPosZ;
       let lx = kf.lookX * xScale;
       let ly = kf.lookY + l00PortraitOffset;
@@ -2163,6 +2180,8 @@ function initVenomElevator(): void {
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
       spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
+      mountainChapter?.update(dt, elapsed, smoothMorph, camY, pixels);
+      oceanLife?.update(dt, elapsed, smoothMorph, camY, pixels);
       if (waterCrossing && camera) waterState = waterCrossing.update(Math.min(dt, 0.1), elapsed, camera, pixels);
       evolution?.update(elapsed, camY, pixels, ptrX);
       if (zoneMobius && mobius) {
