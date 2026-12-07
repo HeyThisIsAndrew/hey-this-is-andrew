@@ -304,10 +304,12 @@ function drawModuleGlassHud(
   ctx.lineWidth = 2;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
-  // Header embedded telemetry
+  // Header embedded telemetry + delicate oxblood threshold bar
   ctx.font = '600 17px monospace';
   ctx.fillStyle = '#00D990';
   ctx.fillText(`${cfg.code || '00'} // ${cfg.motorId || 'AXIS_001'}`, 34, 54);
+  ctx.fillStyle = '#652B35';
+  ctx.fillRect(34, 64, 56, 3);
   ctx.fillStyle = 'rgba(229, 225, 214, 0.72)';
   ctx.textAlign = 'right';
   ctx.fillText(`BP_${cfg.basePair || '006'} · A/B`, w - 34, 54);
@@ -573,7 +575,7 @@ export function createDnaNavigationRig(
   const encoderIvoryMat = new MeshStandardMaterial({
     color: 0xe5e1d6,
     emissive: 0x652b35,
-    emissiveIntensity: 0.32,
+    emissiveIntensity: 0.52,
     roughness: 0.25,
     metalness: 0.8,
   });

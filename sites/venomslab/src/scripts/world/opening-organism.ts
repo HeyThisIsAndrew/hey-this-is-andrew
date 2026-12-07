@@ -181,10 +181,15 @@ const LEAF_FRAG = /* glsl */ `
     float lat = smoothstep(0.1, 0.0, abs(fract(v * 7.0 - abs(u) * 2.4) - 0.5) - 0.38) * step(vRegion, 1.5);
     float veins = max(mid, lat * 0.7);
     float pulse = smoothstep(0.12, 0.0, abs(fract(v * 1.4 + abs(u) * 0.6 - uTime * 0.45 - vSeed * 3.0) - 0.5) - 0.38);
-    // Colour comes from the organism itself and drifts across its surface.
-    float x = uEvo + vShade * 0.9 + vSeed * 0.5 + (vRegion - 1.0) * 0.35;
+    // Colour comes from the organism itself and spans multiple Dec 4 fluorescents from morph=0:
+    // forests mix emerald/lime/acid/cyan, tissue shifts cyan/blue/UV, mechanical plates carry UV/orchid + oxblood anchor grooves.
+    float x = vRegion < 0.5
+      ? (uEvo * 0.45 + vShade * 1.15 + vSeed * 1.35)
+      : vRegion < 1.5
+        ? (2.1 + uEvo * 0.45 + vShade * 0.9 + vSeed * 2.15)
+        : (4.15 + uEvo * 0.38 + vShade * 0.65 + vSeed * 1.65);
     vec3 base = evoColor(x);
-    vec3 alt = evoColor(x + 1.4);
+    vec3 alt = evoColor(x + 1.65);
     vec3 N = normalize(vN);
     if (!gl_FrontFacing) N = -N;
     vec3 V = normalize(vView);
@@ -205,13 +210,16 @@ const LEAF_FRAG = /* glsl */ `
     col += iri * (0.006 + 0.85 * catchL + 0.4 * through);
     col += iri * fres * fres * 0.28 * (0.3 + catchL);
     if (vRegion > 1.5) {
-      // Machined plate: a studio-strip reflection.
+      // Machined plate: a studio-strip reflection + deliberate oxblood encoder groove anchor.
       vec3 R = reflect(-V, N);
       float strip = exp(-pow((dot(R, L) - 0.55) / 0.06, 2.0));
-      col += vec3(0.898, 0.8824, 0.8392) * strip * 0.35 + base * edge * 0.22;
+      float hPlate = hexMask(vec2(u, (v - 0.5) * 2.0));
+      float oxGroove = smoothstep(0.038, 0.0, abs(hPlate - 0.34)) + smoothstep(0.84, 0.98, hPlate) * 0.45;
+      col += vec3(0.898, 0.8824, 0.8392) * strip * 0.35 + base * edge * 0.24;
+      col += vec3(0.3961, 0.1686, 0.2078) * oxGroove * (0.45 + 0.65 * day);
     } else {
-      col += base * veins * (0.05 + 0.9 * pulse) * (0.25 + 0.75 * day) + mix(base, vec3(1.0), 0.25) * veins * pulse * 0.25;
-      col += alt * edge * 0.12;
+      col += base * veins * (0.08 + 0.9 * pulse) * (0.28 + 0.72 * day) + mix(base, vec3(1.0), 0.25) * veins * pulse * 0.25;
+      col += alt * edge * 0.16;
     }
     // Molecular beads (unravelled) glow a little brighter.
     col += base * vUnr * 0.3;
@@ -253,8 +261,9 @@ const FIBRE_FRAG = /* glsl */ `
   ${GLSL_EVOLUTION}
   void main() {
     float pulse = smoothstep(0.1, 0.0, abs(fract(vT - uTime * 0.35 - vIdx * 7.0) - 0.5) - 0.4);
-    vec3 c = evoColor(uEvo + 1.0 + vIdx * 1.5);
-    float a = (0.04 + 0.55 * pulse) * (0.3 + 0.7 * vK) * uFade;
+    vec3 c = evoColor(1.75 + uEvo * 0.6 + vIdx * 3.85);
+    c += vec3(0.3961, 0.1686, 0.2078) * 0.22 * (1.0 - vT);
+    float a = (0.05 + 0.55 * pulse) * (0.35 + 0.65 * vK) * uFade;
     gl_FragColor = vec4(c * a, 1.0);
   }
 `;
@@ -293,7 +302,7 @@ const DUST_FRAG = /* glsl */ `
     float d = dot(c, c);
     if (d > 0.25) discard;
     float g = exp(-d * 18.0);
-    vec3 col = evoColor(uEvo + vS * 3.0);
+    vec3 col = evoColor(1.25 + uEvo * 0.65 + vS * 4.5);
     gl_FragColor = vec4(col * g * (0.35 + 0.65 * vA) * uFade, 1.0);
   }
 `;
@@ -314,8 +323,8 @@ const ATMO_FRAG = /* glsl */ `
   ${GLSL_EVOLUTION}
   void main() {
     float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
-    vec3 c = evoColor(uEvo + 0.6);
-    gl_FragColor = vec4(c * f * 0.3 * uFade, 1.0);
+    vec3 c = mix(evoColor(2.15 + uEvo * 0.45), evoColor(4.55 + uEvo * 0.45), smoothstep(-0.35, 0.75, vN.y));
+    gl_FragColor = vec4(c * f * 0.34 * uFade, 1.0);
   }
 `;
 
