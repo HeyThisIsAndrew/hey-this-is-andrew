@@ -782,6 +782,7 @@ function initVenomElevator(): void {
   // Per-floor transition glow: L-00 … L-05 (Venom emerald → biolum → oxblood → cyan → ultraviolet).
   const FLOOR_TINTS = [0x008f65, 0x00f5ff, 0x00d990, 0xf34dff, 0x00f5ff, 0x9747ff].map((hex) => new Color(hex));
   let spineTree: SpineTree | null = null;
+  let lastHoverSerial = 0;
   let mountainChapter: MountainChapter | null = null;
   let oceanLife: OceanLife | null = null;
   let spaceChapter: SpaceChapter | null = null;
@@ -1110,6 +1111,7 @@ function initVenomElevator(): void {
           disposables,
         });
         dnaNavRig.rootGroup.visible = false;
+        dnaNavRig.setAutoIndex(!motionQuery.matches);
         scene.add(dnaNavRig.rootGroup);
       }
 
@@ -1617,6 +1619,16 @@ function initVenomElevator(): void {
     if (wasActive) syncDnaTelemetryUi(true);
   };
 
+  // Procedural system-access fragments, one voice per category (examples).
+  const ACCESS_FRAGMENTS: Record<string, [string[], string[], string[]]> = {
+    experiments: [['> chamber.pressure = nominal'], ['> specimen.trace(EXP_*)', '> mutation.log.unseal()'], ['> containment.release()']],
+    'venom-theory': [['> synapse.handshake()'], ['> hypothesis.graph.load()', '> theory.weights.decrypt()'], ['> neural.route.open()']],
+    'lab-notes': [['> notebook.spine.scan()'], ['> ink.layer.restore()', '> margin.notes.decode()'], ['> archive.page.turn()']],
+    archive: [['> index.cold_storage.wake()'], ['> record.hash.verify()', '> catalogue.reassemble()'], ['> vault.door.cycle()']],
+    'the-subject': [['> biometric.sample.read()'], ['> identity.helix.match()', '> subject.file.unseal()'], ['> observation.window.clear()']],
+    acquisitions: [['> preservation.temp = -80C'], ['> specimen.jar.label()', '> provenance.chain.verify()'], ['> chamber.seal.release()']],
+  };
+
   const launchDnaFlythrough = (modIdx: number) => {
     const cfg = dnaNavRig?.getModuleByIndex(modIdx);
     if (!dnaNavRig || !cfg?.href) return;
@@ -1627,6 +1639,8 @@ function initVenomElevator(): void {
 
     abortDnaTransition();
     dnaTransitionActive = true;
+    const frag = ACCESS_FRAGMENTS[cfg.id];
+    spineTree?.kick(elapsed);
     const lines: string[] = [];
     const pushStage = (stageLabel: string, nextLines: string[]) => {
       if (!dnaTransitionActive) return;
@@ -1652,7 +1666,8 @@ function initVenomElevator(): void {
       dnaNavRig?.alignModuleForEntry(modIdx);
       pushStage('STAGE_02 // AXIS ALIGNMENT', [
         '> neural.connection.establish()',
-        '> motor.axis.align()',
+        `> motor.${cfg.motorId.toLowerCase()}.align()`,
+        ...(frag?.[0] ?? []),
       ]);
     }, [], 0.18);
 
@@ -1662,7 +1677,7 @@ function initVenomElevator(): void {
       dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: false });
       pushStage('STAGE_03 // DECRYPTION', [
         '> rotation.lock()',
-        '> archive.decrypt()',
+        ...(frag?.[1] ?? ['> archive.decrypt()']),
       ]);
     }, [], 0.42);
 
@@ -1670,7 +1685,7 @@ function initVenomElevator(): void {
     tl.call(() => {
       dnaNavRig?.setDecryptionProgress(modIdx, 1.0);
       dnaNavRig?.setModuleStatusOverride('GRANTED');
-      pushStage('STAGE_04 // MATERIAL TRANSFORMATION', ['> access.granted = true']);
+      pushStage('STAGE_04 // MATERIAL TRANSFORMATION', [...(frag?.[2] ?? []), `> ${cfg.envName.toLowerCase().replace(/[^a-z]+/g, '_')}.access = GRANTED`]);
     }, [], 0.78);
 
     // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the unlocked glass panel)
@@ -2187,6 +2202,13 @@ function initVenomElevator(): void {
       const ptrX = 0.5 + (smoothPtrX - 0.5) * smoothInteract;
       const ptrY = 0.5 + (smoothPtrY - 0.5) * smoothInteract;
       const pixels = renderer.domElement.height;
+      if (dnaNavRig && spineTree) {
+        const serial = dnaNavRig.getHoverSerial();
+        if (serial !== lastHoverSerial) {
+          lastHoverSerial = serial;
+          if (!motionQuery.matches) spineTree.kick(elapsed);
+        }
+      }
       spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
       mountainChapter?.update(dt, elapsed, smoothMorph, camY, pixels);
       oceanLife?.update(dt, elapsed, smoothMorph, camY, pixels);

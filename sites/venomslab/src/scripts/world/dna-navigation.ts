@@ -280,6 +280,10 @@ export interface DnaNavigationController {
   getTelemetry: () => DnaTelemetrySnapshot;
   /** Current Y rotation of the helix axis (the State 05 spine continues it). */
   getAxisSpin: () => number;
+  /** Increments on every new module hover/focus: drives the spine pulse. */
+  getHoverSerial: () => number;
+  /** Idle motor indexing: the helix steps one detent after a quiet spell. */
+  setAutoIndex: (enabled: boolean) => void;
 }
 
 // Keep the navigation and the continuous spine on the same world axis.
@@ -610,6 +614,9 @@ export function createDnaNavigationRig(
   let statusOverride: DnaTelemetrySnapshot['status'] | null = null;
   let pulseUv = 0.5;
   let pulseAmp = 0;
+  let hoverSerial = 0;
+  let idleTime = 0;
+  let autoIndex = true;
 
   const getSelectedIndex = () => {
     let best = 0;
@@ -634,6 +641,8 @@ export function createDnaNavigationRig(
     targetAngle = currentAngle + delta;
     pulseUv = 1.0 - (safeIdx / Math.max(1, count));
     pulseAmp = 1.0;
+    idleTime = 0;
+    hoverSerial += 1;
   };
 
   const triggerModuleHover = (index: number) => {
@@ -649,6 +658,8 @@ export function createDnaNavigationRig(
         pulseAmp = 1.0;
       }
     }
+    idleTime = 0;
+    if (index >= 0) hoverSerial += 1;
   };
 
   const clearModuleHover = () => {
@@ -662,12 +673,14 @@ export function createDnaNavigationRig(
     const stepAngle = (Math.PI * 2) / count;
     targetAngle -= deltaSteps * stepAngle;
     pulseAmp = 0.85;
+    idleTime = 0;
   };
 
   const onDragDelta = (deltaPxX: number) => {
     clearModuleHover();
     isDragging = true;
     targetAngle += deltaPxX * 0.0085;
+    idleTime = 0;
   };
 
   const onDragEnd = () => {
@@ -692,6 +705,21 @@ export function createDnaNavigationRig(
     axisGroup.rotation.y = currentAngle * 0.45 + elapsed * 0.14;
 
     pulseAmp = Math.max(0, pulseAmp - dt * 1.65);
+    // Motor drive: after a quiet spell the carriage indexes one detent, the
+    // drive rings spin up and a pulse runs the backbone.
+    const parked = scrollMorph > 0.86 && scrollMorph < 1.2;
+    if (autoIndex && parked && !isDragging && hoveredIndex < 0 && statusOverride === null) {
+      idleTime += dt;
+      if (idleTime > 6.5) {
+        idleTime = 0;
+        targetAngle -= (Math.PI * 2) / count;
+        pulseUv = 1.0;
+        pulseAmp = 0.8;
+        for (const m of internals) m.ringVelocity = Math.max(m.ringVelocity, 1.6);
+      }
+    } else {
+      idleTime = 0;
+    }
     // Scroll-driven assembly: the swarm arrives over States 03→04 and writes
     // the helix; leaving State 04 it rains down into the spine.
     const assemble = MathUtils.smoothstep(scrollMorph, 0.4, 0.97);
@@ -723,8 +751,9 @@ export function createDnaNavigationRig(
       const glitchVal = m.glitchTimeLeft > 0 ? Math.sin((m.glitchTimeLeft / m.glitchDuration) * Math.PI) : 0;
 
       m.ringVelocity *= Math.exp(-3.2 * dt);
-      m.ringOuter.rotation.z += (0.22 + m.ringVelocity) * dt;
-      m.ringInner.rotation.z -= (0.34 + m.ringVelocity * 0.7) * dt;
+      const drive = Math.min(3, Math.abs(angularVelocity) * 2.2);
+      m.ringOuter.rotation.z += (0.22 + m.ringVelocity + drive) * dt;
+      m.ringInner.rotation.z -= (0.34 + (m.ringVelocity + drive) * 0.7) * dt;
 
       const worldTheta = m.phi + currentAngle;
       const frontWeight = MathUtils.smoothstep(Math.cos(worldTheta), 0.35, 0.98);
@@ -804,6 +833,11 @@ export function createDnaNavigationRig(
       }
     },
     triggerModuleHover,
+    getHoverSerial: () => hoverSerial,
+    setAutoIndex: (enabled: boolean) => {
+      autoIndex = enabled;
+      idleTime = 0;
+    },
     clearModuleHover,
     setDimOthers: (selectedIndex: number | null, amount: number) => {
       for (const m of internals) {

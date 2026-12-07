@@ -142,6 +142,8 @@ const BONE_FRAG = /* glsl */ `
   uniform float uDisc;
   uniform float uMarrow;
   uniform float uGain;
+  uniform float uKickY;
+  uniform float uKickAmp;
   varying vec3 vN, vEye, vLocal;
   varying float vWorldY;
   ${GLSL_SNOISE}
@@ -191,6 +193,9 @@ const BONE_FRAG = /* glsl */ `
       col += ivory * pow(max(dot(reflect(-L, N), V), 0.0), 60.0) * 0.35;
       col += hue * pulse * (0.25 + fres * 0.6);
     }
+    // Hover kick: a fast surge of light dropping from the helix down the column.
+    float kick = exp(-pow(vWorldY - uKickY, 2.0) * 0.8) * uKickAmp;
+    col += mix(cyan, orchid, 0.35) * kick * (0.35 + fres * 1.1);
     col *= back * uGain * (1.0 - fogFactor());
     // Soft-limit so the neon glows under bloom instead of clipping to white.
     col = col / (1.0 + col * 0.6);
@@ -609,6 +614,8 @@ export interface SpineTree {
   layout(opts: { mobile: boolean }): void;
   /** axisSpin: the L-01 helix rotation, so the transition strands stay attached. */
   update(time: number, cameraY: number, pixels: number, axisSpin: number): void;
+  /** Send a pulse down the spine (DNA module hover). */
+  kick(time: number): void;
 }
 
 export function createSpineTree(isMobile: boolean, disposables: Disposables): SpineTree {
@@ -704,7 +711,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   }
 
   // 3. Vertebrae: one merged bone shape, instanced down the column.
-  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uMarrow: { value: 0 }, uGain: { value: isMobile ? 0.62 : 0.92 }, uFogDensity: { value: FOG_DENSITY } });
+  const boneUniforms = () => ({ uTime: { value: 0 }, uDisc: { value: 0 }, uMarrow: { value: 0 }, uGain: { value: isMobile ? 0.62 : 0.92 }, uKickY: { value: 0 }, uKickAmp: { value: 0 }, uFogDensity: { value: FOG_DENSITY } });
   const glassBone = () => new ShaderMaterial({
     vertexShader: BONE_VERT,
     fragmentShader: BONE_FRAG,
@@ -1246,6 +1253,8 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   };
   placeEnergy(0);
 
+  let kickStart = -100;
+  const boneMats = [vertebraMat, discMat, marrowMat];
   const animated = [nerveMat, cordMat, vertebraMat, discMat, marrowMat, anemoneMat, barkMat, leafMat, glowMat];
 
   return {
@@ -1258,7 +1267,16 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
       // Phones keep the crown inside the narrow frustum.
       void mobile;
     },
+    kick(time) {
+      kickStart = time;
+    },
     update(time, cameraY, pixels, axisSpin) {
+      const kt = time - kickStart;
+      const kAmp = kt >= 0 && kt < 2.2 ? 1 - kt / 2.2 : 0;
+      for (const m of boneMats) {
+        m.uniforms.uKickY.value = -20 - kt * 24;
+        m.uniforms.uKickAmp.value = kAmp;
+      }
       spine.visible = cameraY < -24 && cameraY > -68;
       tree.visible = cameraY < -46 && cameraY > -97;
       if (spine.visible || tree.visible) {
