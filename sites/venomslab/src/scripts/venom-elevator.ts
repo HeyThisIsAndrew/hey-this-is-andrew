@@ -429,6 +429,9 @@ const MORPH_STATES: { until: number; label: string }[] = [
   { until: 4.8, label: 'STATE 07 · DEEP SPACE' },
   { until: Infinity, label: 'STATE 08 · THE GALAXY' },
 ];
+// Camera height where STATE 02 (the DNA) hands over to the spinal column
+// (morph 1.3): spine navigation never responds above it.
+const NAV_STAGE_TOP = -35.2;
 const stateForMorph = (m: number) => MORPH_STATES.find((s) => m < s.until)!.label;
 
 const FLOOR_META = [
@@ -1307,6 +1310,10 @@ function initVenomElevator(): void {
   let dnaTransitionTl: gsap.core.Timeline | null = null;
   const dnaCamFly = { mix: 0, depth: 3.4, x: 0, y: -29, z: 4, lookX: 0, lookY: -29, lookZ: -2 };
   let dnaFlyIdx = -1;
+  // Navigation lives on the spine stage only; the DNA stage above it is not a control.
+  const inNavStage = () => Boolean(camera && camera.position.y < NAV_STAGE_TOP && camera.position.y > -64);
+  let lastPointerType = '';
+  let touchFocusIdx = -1;
   const navLeanVec = new Vector3();
   // Camera pose before the access flight: the carriage rides this, so a flight never drags it.
   const navBaseCam = new Vector3();
@@ -1787,17 +1794,25 @@ function initVenomElevator(): void {
       syncDnaTelemetryUi(true);
     });
   }
+  // Keyboard: tabbing onto a category brings its panel to the front (the
+  // panel itself shows focus: it turns, lights and scrambles); Enter or Space
+  // runs the same system-access sequence as a click.
+  const keyFocusModule = (idx: number) => {
+    if (dnaTransitionActive) abortDnaTransition();
+    if (!inNavStage()) jumpToFloor('floor-02');
+    dnaNavRig?.focusModule(idx);
+    dnaNavRig?.triggerModuleHover(idx);
+    syncDnaTelemetryUi(true);
+    const cfg = dnaNavRig?.getModuleByIndex(idx);
+    if (cfg) dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: motionQuery.matches });
+  };
   for (const pill of dnaPillBtns) {
+    const idx = Number(pill.dataset.dnaPill ?? 0);
+    scope.on(pill, 'focus', () => keyFocusModule(idx));
     scope.on(pill, 'click', () => {
-      if (dnaTransitionActive) abortDnaTransition();
-      const idx = Number(pill.dataset.dnaPill ?? 0);
+      if (dnaTransitionActive) return;
       dnaNavRig?.focusModule(idx);
-      dnaNavRig?.triggerModuleHover(idx);
-      syncDnaTelemetryUi(true);
-      const cfg = dnaNavRig?.getModuleByIndex(idx);
-      if (cfg) {
-        dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: motionQuery.matches });
-      }
+      launchDnaFlythrough(idx);
     });
   }
   if (dnaPanel) {
@@ -1844,7 +1859,7 @@ function initVenomElevator(): void {
     const overInteractiveDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav'));
 
     let hitModIdx = -1;
-    if (camera && dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
+    if (camera && dnaNavRig && inNavStage()) {
       hitModIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
       if (hitModIdx >= 0 && !overInteractiveDom) {
         dnaNavRig.triggerModuleHover(hitModIdx);
@@ -1870,10 +1885,11 @@ function initVenomElevator(): void {
 
   scope.on(window, 'pointermove', onPointerMove, { passive: true });
   scope.on(window, 'pointerdown', (e) => {
+    lastPointerType = e.pointerType;
     onPointerMove(e);
     const targetEl = e.target as HTMLElement | null;
     const overDom = Boolean(targetEl?.closest('a, button, input, dialog, #venom-elevator-hud, #site-header, #v-dna-a11y-nav'));
-    if (!overDom && camera && dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
+    if (!overDom && camera && dnaNavRig && inNavStage()) {
       dnaDragActive = true;
       dnaDragStartX = e.clientX;
       dnaLastDragX = e.clientX;
@@ -1911,17 +1927,23 @@ function initVenomElevator(): void {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     pointerNdc.set((e.clientX / w) * 2 - 1, -((e.clientY / h) * 2 - 1));
-    if (dnaNavRig && camera.position.y < -24 && camera.position.y > -64) {
+    if (dnaNavRig && inNavStage()) {
       const modIdx = dnaNavRig.raycastPointer(raycaster, pointerNdc, camera);
       const modCfg = modIdx >= 0 ? dnaNavRig.getModuleByIndex(modIdx) : undefined;
+      if (!modCfg) touchFocusIdx = -1;
       if (modCfg?.href) {
-        const isTouch = window.matchMedia('(hover: none)').matches;
-        if (isTouch && dnaNavRig.getTelemetry().hoveredIndex !== modIdx) {
+        // Touch: the first tap brings the panel round and wakes it; a second
+        // tap on that same panel enters. (Pointer-down hover can't be used to
+        // tell them apart, so the tapped-to-focus panel is tracked here.)
+        const isTouch = lastPointerType === 'touch' || window.matchMedia('(hover: none)').matches;
+        if (isTouch && touchFocusIdx !== modIdx) {
+          touchFocusIdx = modIdx;
           dnaNavRig.focusModule(modIdx);
           dnaNavRig.triggerModuleHover(modIdx);
           syncDnaTelemetryUi(true);
           dnaScramble.decode(dnaVisualLabel, modCfg.label, { reducedMotion: motionQuery.matches });
         } else {
+          touchFocusIdx = -1;
           launchDnaFlythrough(modIdx);
         }
         return;

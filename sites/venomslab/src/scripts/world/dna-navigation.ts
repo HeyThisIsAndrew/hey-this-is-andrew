@@ -999,7 +999,9 @@ export function createDnaNavigationRig(
     // spine's length), so all six modules stay framed through the stage.
     const carriageY = MathUtils.clamp(cameraPos.y - (isMobile ? 0.7 : 1.1), -55.5, -41.5) - rootGroup.position.y;
     modulesOrbitGroup.position.y += (carriageY - modulesOrbitGroup.position.y) * (1 - Math.exp(-4.0 * dt));
-    axisGroup.rotation.y = currentAngle * 0.45 + elapsed * 0.14;
+    // The DNA turns on its own clock: it is a stage of the journey, not a dial,
+    // so dragging or focusing the navigation never spins it.
+    axisGroup.rotation.y = elapsed * 0.14;
 
     pulseAmp = Math.max(0, pulseAmp - dt * 1.65);
     ledMat.opacity = 0.35 + Math.min(0.65, Math.abs(angularVelocity) * 0.8);
