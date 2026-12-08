@@ -910,10 +910,14 @@ export function createDnaNavigationRig(
   };
 
   let cameraYaw = 0;
+  // The module in focus is carried along the spine to eye level.
+  let liftIndex = -1;
+  let liftCurrent = 0;
   const focusModule = (index: number) => {
     const safeIdx = ((index % count) + count) % count;
     const mod = internals[safeIdx];
     if (!mod) return;
+    liftIndex = safeIdx;
     // Align to the camera's bearing, not world +z: the camera sits off-axis.
     const desired = cameraYaw - mod.phi;
     const twoPi = Math.PI * 2;
@@ -966,6 +970,7 @@ export function createDnaNavigationRig(
   const onDragDelta = (deltaPxX: number) => {
     clearModuleHover();
     isDragging = true;
+    liftIndex = -1;
     targetAngle += deltaPxX * 0.0085;
     idleTime = 0;
   };
@@ -998,7 +1003,9 @@ export function createDnaNavigationRig(
     // The carriage rides down the spine with the visitor (clamped to the
     // spine's length), so all six modules stay framed through the stage.
     const carriageY = MathUtils.clamp(cameraPos.y - (isMobile ? 0.7 : 1.1), -55.5, -41.5) - rootGroup.position.y;
-    modulesOrbitGroup.position.y += (carriageY - modulesOrbitGroup.position.y) * (1 - Math.exp(-4.0 * dt));
+    const liftGoal = liftIndex >= 0 && !isDragging ? -internals[liftIndex].baseY : 0;
+    liftCurrent += (liftGoal - liftCurrent) * (1 - Math.exp(-2.6 * dt));
+    modulesOrbitGroup.position.y += (carriageY + liftCurrent - modulesOrbitGroup.position.y) * (1 - Math.exp(-4.0 * dt));
     // The DNA turns on its own clock: it is a stage of the journey, not a dial,
     // so dragging or focusing the navigation never spins it.
     axisGroup.rotation.y = elapsed * 0.14;
