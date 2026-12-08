@@ -306,6 +306,8 @@ void main() {
   col *= mix(1.0, 0.42, uDim);
   float centerAlpha = mix(mix(0.5, 0.94, mirror), 0.16, uDecrypt);
   float alpha = mix(centerAlpha, 0.96, band) * mix(1.0, 0.42, uDim) * shardMask;
+  // The text stays embedded and legible while the surface around it clears.
+  alpha = max(alpha, hudA * 0.95 * shardMask);
   if (alpha < 0.01) discard;
 
   gl_FragColor = vec4(col, alpha);
@@ -907,11 +909,13 @@ export function createDnaNavigationRig(
     return best;
   };
 
+  let cameraYaw = 0;
   const focusModule = (index: number) => {
     const safeIdx = ((index % count) + count) % count;
     const mod = internals[safeIdx];
     if (!mod) return;
-    const desired = -mod.phi;
+    // Align to the camera's bearing, not world +z: the camera sits off-axis.
+    const desired = cameraYaw - mod.phi;
     const twoPi = Math.PI * 2;
     const delta = ((((desired - currentAngle) % twoPi) + twoPi + Math.PI) % twoPi) - Math.PI;
     targetAngle = currentAngle + delta;
@@ -1098,6 +1102,7 @@ export function createDnaNavigationRig(
 
       // Gently turn front-facing module toward camera view
       const lookYaw = Math.atan2(cameraPos.x - rootGroup.position.x, cameraPos.z - rootGroup.position.z);
+      cameraYaw = lookYaw;
       const deltaYaw = lookYaw - worldTheta;
       const turn = Math.max(frontWeight * 0.45, m.index === leanIndex ? leanAmt * 0.95 : 0, m.hoverCurrent * 0.6);
       const targetRotY = m.phi + Math.atan2(Math.sin(deltaYaw), Math.cos(deltaYaw)) * turn;

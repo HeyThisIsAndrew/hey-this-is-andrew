@@ -1305,8 +1305,11 @@ function initVenomElevator(): void {
   let dnaDragDistance = 0;
   let dnaTransitionActive = false;
   let dnaTransitionTl: gsap.core.Timeline | null = null;
-  const dnaCamFly = { mix: 0, x: 0, y: -29, z: 4, lookX: 0, lookY: -29, lookZ: -2 };
+  const dnaCamFly = { mix: 0, depth: 3.4, x: 0, y: -29, z: 4, lookX: 0, lookY: -29, lookZ: -2 };
+  let dnaFlyIdx = -1;
   const navLeanVec = new Vector3();
+  // Camera pose before the access flight: the carriage rides this, so a flight never drags it.
+  const navBaseCam = new Vector3();
   const dnaTargetVec = new Vector3();
 
   // ── Object focus camera: eased dolly in/out when a sculpture or artwork is selected ──
@@ -1640,20 +1643,22 @@ function initVenomElevator(): void {
       }
     }
     if (dnaCamFly.mix > 0.001) {
-      gsap.to(dnaCamFly, { mix: 0, duration: 0.35, ease: 'power2.out', overwrite: true });
+      gsap.to(dnaCamFly, { mix: 0, onComplete: () => { dnaFlyIdx = -1; }, duration: 0.35, ease: 'power2.out', overwrite: true });
     }
-    if (wasActive) syncDnaTelemetryUi(true);
+    if (wasActive) {
+      if (!document.documentElement.classList.contains('v-view-open')) glassCards?.setDissolve(0);
+      syncDnaTelemetryUi(true);
+    }
   };
 
-  // Procedural system-access fragments, one voice per category (examples).
-  const ACCESS_FRAGMENTS: Record<string, [string[], string[], string[]]> = {
-    experiments: [['> chamber.pressure = nominal'], ['> specimen.trace(EXP_*)', '> mutation.log.unseal()'], ['> containment.release()']],
-    'venom-theory': [['> synapse.handshake()'], ['> hypothesis.graph.load()', '> theory.weights.decrypt()'], ['> neural.route.open()']],
-    'lab-notes': [['> notebook.spine.scan()'], ['> ink.layer.restore()', '> margin.notes.decode()'], ['> archive.page.turn()']],
-    archive: [['> index.cold_storage.wake()'], ['> record.hash.verify()', '> catalogue.reassemble()'], ['> vault.door.cycle()']],
-    'the-subject': [['> biometric.sample.read()'], ['> identity.helix.match()', '> subject.file.unseal()'], ['> observation.window.clear()']],
-    acquisitions: [['> preservation.temp = -80C'], ['> specimen.jar.label()', '> provenance.chain.verify()'], ['> chamber.seal.release()']],
-  };
+  // Her exact system-access fragments (Dec 4), the category substituted into the first.
+  const accessFragments = (label: string) => [
+    `module.request(${label})`,
+    'neural.connection.establish()',
+    'motor.axis.align()',
+    'archive.decode()',
+    'access.granted = true',
+  ];
 
   const launchDnaFlythrough = (modIdx: number) => {
     const cfg = dnaNavRig?.getModuleByIndex(modIdx);
@@ -1665,76 +1670,82 @@ function initVenomElevator(): void {
 
     abortDnaTransition();
     dnaTransitionActive = true;
-    const frag = ACCESS_FRAGMENTS[cfg.id];
-    const lines: string[] = [];
-    const pushStage = (stageLabel: string, nextLines: string[]) => {
+    const frags = accessFragments(cfg.label);
+    const totalChars = frags.reduce((n, f) => n + f.length, 0);
+    // Typed progressively inside the glass; the DOM log only mirrors it for screen readers.
+    const typer = { chars: 0 };
+    let lastTyped = -1;
+    const renderTyped = () => {
+      if (!dnaTransitionActive || !dnaNavRig) return;
+      const n = Math.floor(typer.chars);
+      if (n === lastTyped) return;
+      lastTyped = n;
+      const out: string[] = [];
+      let left = n;
+      for (const f of frags) {
+        if (left <= 0) break;
+        if (left >= f.length) { out.push(f); left -= f.length; }
+        else { out.push(`${f.slice(0, left)}_`); left = 0; }
+      }
+      dnaNavRig.setAccessLogLines(modIdx, out);
+    };
+    const setStage = (stageLabel: string, upTo: number) => {
       if (!dnaTransitionActive) return;
       if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = stageLabel;
-      lines.push(...nextLines);
-      if (dnaDecryptLogEl) dnaDecryptLogEl.textContent = lines.join('\n');
-      dnaNavRig?.setAccessLogLines(modIdx, lines);
+      if (dnaDecryptLogEl) dnaDecryptLogEl.textContent = frags.slice(0, upTo).join('\n');
       syncDnaTelemetryUi(true);
     };
 
     if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = false;
+    // The surrounding structure makes way: content cards step back while the panel opens.
+    glassCards?.setDissolve(1);
 
-    // STAGE 01: REQUEST RECEIVED (immediate synchronous feedback on click)
-    dnaNavRig?.setModuleStatusOverride('ALIGNING');
-    dnaNavRig?.setDimOthers(modIdx, 1.0);
-    dnaNavRig?.triggerModuleHover(modIdx);
-    dnaNavRig?.setModuleExtend(modIdx, 0.35);
-    pushStage('STAGE_01 // REQUEST RECEIVED', [`> module.request(${cfg.label})`]);
+    // Request received: immediate feedback on click; the panel extends from its bearing.
+    dnaNavRig.setModuleStatusOverride('ALIGNING');
+    dnaNavRig.setDimOthers(modIdx, 1.0);
+    dnaNavRig.triggerModuleHover(modIdx);
+    dnaNavRig.setModuleExtend(modIdx, 0.35);
+    setStage('ACCESS // REQUEST', 1);
 
     const tl = gsap.timeline();
     dnaTransitionTl = tl;
+    tl.to(typer, { chars: totalChars, duration: 0.95, ease: 'none', onUpdate: renderTyped }, 0.02);
 
-    // STAGE 02: AXIS ALIGNMENT + OUTWARD RADIAL ARM EXTENSION
+    // The panel aligns to the camera; the arm extends fully.
     tl.call(() => {
       dnaNavRig?.alignModuleForEntry(modIdx);
       dnaNavRig?.setModuleExtend(modIdx, 1.0);
-      pushStage('STAGE_02 // AXIS ALIGNMENT', [
-        '> neural.connection.establish()',
-        `> motor.${cfg.motorId.toLowerCase()}.align()`,
-        ...(frag?.[0] ?? []),
-      ]);
+      setStage('ACCESS // ALIGN', 3);
     }, [], 0.18);
 
-    // STAGE 03: DECRYPTION
     tl.call(() => {
       dnaNavRig?.setModuleStatusOverride('DECRYPTING');
       dnaScramble.decode(dnaVisualLabel, cfg.label, { reducedMotion: false });
-      pushStage('STAGE_03 // DECRYPTION', [
-        '> rotation.lock()',
-        ...(frag?.[1] ?? ['> archive.decrypt()']),
-      ]);
-    }, [], 0.42);
+      setStage('ACCESS // DECODE', 4);
+    }, [], 0.5);
 
-    // STAGE 04: MATERIAL TRANSFORMATION
+    // The surface turns transparent, revealing the preview behind the text.
     tl.call(() => {
       dnaNavRig?.setDecryptionProgress(modIdx, 1.0);
       dnaNavRig?.setModuleStatusOverride('GRANTED');
-      pushStage('STAGE_04 // MATERIAL TRANSFORMATION', [...(frag?.[2] ?? []), `> ${cfg.envName.toLowerCase().replace(/[^a-z]+/g, '_')}.access = GRANTED`]);
+      setStage('ACCESS // GRANTED', 5);
     }, [], 0.78);
 
-    // STAGE 05: ENVIRONMENTAL TRANSITION (camera dives through the dissolving glass shards)
+    // The camera travels toward the panel while the sequence types, then
+    // through the dissolving glass.
+    dnaFlyIdx = modIdx;
+    dnaCamFly.depth = 3.4;
+    tl.to(dnaCamFly, { mix: 0.82, duration: 0.75, ease: 'power2.inOut' }, 0.2);
     tl.call(() => {
       if (!dnaTransitionActive || !dnaNavRig) return;
       dnaNavRig.setDissolveProgress(modIdx, 1.0);
-      dnaNavRig.getWorldTargetForModule(modIdx, dnaTargetVec);
-      dnaCamFly.x = dnaTargetVec.x;
-      dnaCamFly.y = dnaTargetVec.y;
-      dnaCamFly.z = dnaTargetVec.z + 0.55;
-      dnaCamFly.lookX = dnaTargetVec.x;
-      dnaCamFly.lookY = dnaTargetVec.y;
-      dnaCamFly.lookZ = dnaTargetVec.z - 2.2;
-      if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = 'STAGE_05 // ENVIRONMENTAL TRANSITION';
     }, [], 1.0);
-    tl.to(dnaCamFly, { mix: 1, duration: 0.55, ease: 'power3.inOut' }, 1.0);
+    tl.to(dnaCamFly, { mix: 1, depth: 0.45, duration: 0.55, ease: 'power3.inOut' }, 1.0);
 
-    // STAGE 06: CONTENT RECONSTRUCTION
+    // The view opens in place (hash route only, never a page load).
     tl.call(() => {
       if (!dnaTransitionActive || scope.signal.aborted) return;
-      if (dnaDecryptStageEl) dnaDecryptStageEl.textContent = 'STAGE_06 // CONTENT RECONSTRUCTION';
+      if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = true;
       openView(cfg.href);
     }, [], 1.58);
   };
@@ -2154,7 +2165,18 @@ function initVenomElevator(): void {
       const camPosX = kf.camX * xScale + (smoothPtrX - 0.5) * 1.1 * smoothInteract;
       const camPosY = kf.camY + l00PortraitOffset - (smoothPtrY - 0.5) * 0.65 * smoothInteract;
       const camPosZ = kf.camZ + portraitPullback + frameDnaAxis(camera, window.innerWidth, smoothMorph, focusCam.mix);
+      // The access flight tracks the panel as it aligns and extends.
+      if (dnaFlyIdx >= 0 && dnaNavRig && dnaCamFly.mix > 0.001) {
+        dnaNavRig.getWorldTargetForModule(dnaFlyIdx, dnaTargetVec);
+        dnaCamFly.x = dnaTargetVec.x;
+        dnaCamFly.y = dnaTargetVec.y;
+        dnaCamFly.z = dnaTargetVec.z + dnaCamFly.depth;
+        dnaCamFly.lookX = dnaTargetVec.x;
+        dnaCamFly.lookY = dnaTargetVec.y;
+        dnaCamFly.lookZ = dnaTargetVec.z - 2.2;
+      }
       const flyMix = dnaCamFly.mix;
+      navBaseCam.set(camPosX, camPosY, camPosZ);
       let px = camPosX;
       // v4: never let the camera dip into the mountain's slopes.
       let py = smoothMorph > 3.0 && smoothMorph < 3.47 ? Math.max(camPosY, mountainSurfaceY(camPosX, camPosZ) + 1.4) : camPosY;
@@ -2329,7 +2351,7 @@ function initVenomElevator(): void {
         const dnaInView = camera.position.y < -6 && camera.position.y > -66;
         dnaNavRig.rootGroup.visible = dnaInView;
         if (dnaInView) {
-          dnaNavRig.update(dt, elapsed, smoothMorph, camera.position);
+          dnaNavRig.update(dt, elapsed, smoothMorph, dnaCamFly.mix > 0.001 ? navBaseCam : camera.position);
           syncDnaTelemetryUi(false);
         }
       }
