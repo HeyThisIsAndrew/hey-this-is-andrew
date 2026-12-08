@@ -627,7 +627,7 @@ export interface SpineTree {
   /** axisSpin: the L-01 helix rotation, so the transition strands stay attached. */
   update(time: number, cameraY: number, pixels: number, axisSpin: number): void;
   /** Send a pulse down the spine (DNA module hover). */
-  kick(time: number): void;
+  kick(time: number, targetY?: number): void;
 }
 
 export function createSpineTree(isMobile: boolean, disposables: Disposables): SpineTree {
@@ -1317,6 +1317,7 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
   placeEnergy(0);
 
   let kickStart = -100;
+  let kickTo = -72;
   const boneMats = [vertebraMat, discMat, marrowMat];
   const animated = [nerveMat, cordMat, vertebraMat, discMat, marrowMat, motesMat, anemoneMat, barkMat, leafMat, glowMat];
 
@@ -1330,14 +1331,19 @@ export function createSpineTree(isMobile: boolean, disposables: Disposables): Sp
       // Phones keep the crown inside the narrow frustum.
       void mobile;
     },
-    kick(time) {
+    kick(time, targetY) {
       kickStart = time;
+      kickTo = targetY ?? -72;
     },
     update(time, cameraY, pixels, axisSpin) {
       const kt = time - kickStart;
-      const kAmp = kt >= 0 && kt < 2.2 ? 1 - kt / 2.2 : 0;
+      // The pulse runs down the spine to the module that called it, flares
+      // there as it crosses into the arm, then fades.
+      const travel = MathUtils.clamp(kt / 0.55, 0, 1);
+      const eased = travel * travel * (3 - 2 * travel);
+      const kAmp = kt >= 0 && kt < 1.6 ? (kt < 0.55 ? 0.85 : 1 - (kt - 0.55) / 1.05) : 0;
       for (const m of boneMats) {
-        m.uniforms.uKickY.value = -20 - kt * 24;
+        m.uniforms.uKickY.value = MathUtils.lerp(kickTo + 7, kickTo, eased);
         m.uniforms.uKickAmp.value = kAmp;
       }
       spine.visible = cameraY < -24 && cameraY > -68;

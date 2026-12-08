@@ -249,7 +249,8 @@ void main() {
   envCol += vec3(0.898, 0.882, 0.839) * (stripH * 0.85 + stripV * 0.55);
   float sweep = 0.5 + 0.5 * sin(vUv.x * 4.5 - vUv.y * 2.5 + uTime * 0.7);
 
-  float previewWeight = mix(0.42, 0.96, clamp(uHover * 1.12 + uDecrypt * 0.92, 0.0, 1.0));
+  // The preview stays a faint ghost in the glass until access is granted.
+  float previewWeight = mix(0.26, 0.96, clamp(uHover * 0.22 + uDecrypt * 1.05, 0.0, 1.0));
   vec3 baseGlass = mix(carbon, smoked, 0.65 + 0.25 * sweep);
   vec3 col = mix(baseGlass, texCol, previewWeight);
 
@@ -265,11 +266,13 @@ void main() {
 
   // Embedded in-glass typography, technical markers & live access log lines
   // Mirror U on the back side so text never reads backwards through double-sided glass
+  float hudA = 0.0;
   if (uHasHud > 0.5) {
     vec2 hudUv = vec2(gl_FrontFacing ? vUv.x : 1.0 - vUv.x, vUv.y);
     float sideFade = gl_FrontFacing ? 1.0 : 0.42;
     vec4 hud = texture2D(uHudTex, clamp(hudUv + vec2(sliceShift * 0.45, 0.0), 0.01, 0.99));
-    col = mix(col, hud.rgb, hud.a * sideFade * (1.0 - uDissolve * 0.85));
+    hudA = hud.a * sideFade * (1.0 - uDissolve * 0.85);
+    col = mix(col, hud.rgb, hudA);
   }
 
   // Geometric hexagonal shard dissolve as the camera passes through the glass
@@ -285,7 +288,7 @@ void main() {
     shardMask = 1.0 - vanish;
   }
 
-  col = mix(col, envCol, mirror * 0.8 * (1.0 - uDecrypt * 0.8));
+  col = mix(col, envCol, mirror * 0.8 * (1.0 - uDecrypt * 0.8) * (1.0 - uHover * 0.35) * (1.0 - hudA * 0.85));
   col += vec3(0.898, 0.882, 0.839) * (stripH + stripV) * (1.0 - mirror) * 0.22;
   col *= mix(1.0, 0.42, uDim);
   float centerAlpha = mix(mix(0.5, 0.94, mirror), 0.16, uDecrypt);
@@ -410,6 +413,10 @@ export interface DnaNavigationController {
   getAxisSpin: () => number;
   /** Increments on every new module hover/focus: drives the spine pulse. */
   getHoverSerial: () => number;
+  /** World Y of the module the last pulse was sent to (the spine pulse stops there). */
+  getPulseTargetY: () => number;
+  /** Subtle camera lean toward the module in focus: amount 0..1 and its world position. */
+  getFocusLean: (out: Vector3) => number;
   /** Idle motor indexing: the helix steps one detent after a quiet spell. */
   setAutoIndex: (enabled: boolean) => void;
 }
@@ -629,6 +636,8 @@ export function createDnaNavigationRig(
     baseY: number;
     holder: Group;
     arm: Mesh;
+    armMat: MeshStandardMaterial;
+    leds: Mesh[];
     armJoint: Mesh;
     mechPivot: Group;
     ringOuter: Mesh;
@@ -661,6 +670,9 @@ export function createDnaNavigationRig(
   }
 
   const helixStep = isMobile ? 0.84 : 0.96;
+  const ledGeo = new SphereGeometry(0.03, 8, 6);
+  const ledMat = new MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.5 });
+  disposables.push(ledGeo, ledMat);
   const internals: InternalModule[] = [];
   const interactiveMeshes: Mesh[] = [];
   const jointGeo = new TorusGeometry(0.055, 0.012, 8, 20);
@@ -686,7 +698,10 @@ export function createDnaNavigationRig(
     suspensionRing.rotation.x = Math.PI / 2;
     holder.add(suspensionRing);
 
-    const arm = new Mesh(armGeo, encoderIvoryMat);
+    // Each arm has its own material so a pulse can light the arm it reaches.
+    const armMat = encoderIvoryMat.clone();
+    disposables.push(armMat);
+    const arm = new Mesh(armGeo, armMat);
     arm.scale.set(1, orbitRadius, 1);
     arm.position.set(Math.sin(phi) * (orbitRadius * 0.5), 0, Math.cos(phi) * (orbitRadius * 0.5));
     arm.quaternion.setFromUnitVectors(
@@ -695,6 +710,16 @@ export function createDnaNavigationRig(
     );
     holder.add(arm);
 
+    // Bearing lights set into the collar; they turn with the carriage and
+    // brighten with the drive.
+    const leds: Mesh[] = [];
+    for (let k = 0; k < 4; k += 1) {
+      const a = phi + (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const led = new Mesh(ledGeo, ledMat);
+      led.position.set(Math.sin(a) * 0.66, 0, Math.cos(a) * 0.66);
+      holder.add(led);
+      leds.push(led);
+    }
     const armJoint = new Mesh(jointGeo, chromeMat);
     armJoint.position.set(Math.sin(phi) * (orbitRadius * 0.72), 0, Math.cos(phi) * (orbitRadius * 0.72));
     armJoint.rotation.y = phi;
@@ -780,6 +805,8 @@ export function createDnaNavigationRig(
       baseY,
       holder,
       arm,
+      armMat,
+      leds,
       armJoint,
       mechPivot,
       ringOuter,
@@ -824,6 +851,22 @@ export function createDnaNavigationRig(
   let hoverSerial = 0;
   let idleTime = 0;
   let autoIndex = true;
+  // The module the drive last sent a pulse to, and when.
+  let pulseModule = -1;
+  let pulseStart = -100;
+  let lastElapsed = 0;
+  // Camera lean toward the module in focus (0..1).
+  let leanIndex = -1;
+  let leanTarget = 0;
+  let leanAmt = 0;
+  let leanHold = 0;
+  const sendPulse = (index: number) => {
+    pulseModule = index;
+    pulseStart = lastElapsed;
+    leanIndex = index;
+    leanTarget = 1;
+    leanHold = 2.6;
+  };
 
   const getSelectedIndex = () => {
     let best = 0;
@@ -850,6 +893,7 @@ export function createDnaNavigationRig(
     pulseAmp = 1.0;
     idleTime = 0;
     hoverSerial += 1;
+    sendPulse(safeIdx);
   };
 
   const triggerModuleHover = (index: number) => {
@@ -869,7 +913,10 @@ export function createDnaNavigationRig(
       }
     }
     idleTime = 0;
-    if (index >= 0) hoverSerial += 1;
+    if (index >= 0) {
+      hoverSerial += 1;
+      sendPulse(index);
+    }
   };
 
   const clearModuleHover = () => {
@@ -908,8 +955,11 @@ export function createDnaNavigationRig(
     const scrollPhase = (scrollMorph - 1.85) * 3.6;
     const goalAngle = targetAngle + (isDragging ? 0 : scrollPhase);
 
-    const stiffness = 42.0;
-    const damping = 11.5;
+    // A weighted carriage: eases in, carries a little momentum past the
+    // detent and settles back (slightly under-damped, ~1.3 s to rest).
+    const stiffness = 16.0;
+    const damping = 6.2;
+    lastElapsed = elapsed;
     const force = (goalAngle - currentAngle) * stiffness;
     angularVelocity += (force - angularVelocity * damping) * dt;
     currentAngle += angularVelocity * dt;
@@ -922,6 +972,14 @@ export function createDnaNavigationRig(
     axisGroup.rotation.y = currentAngle * 0.45 + elapsed * 0.14;
 
     pulseAmp = Math.max(0, pulseAmp - dt * 1.65);
+    ledMat.opacity = 0.35 + Math.min(0.65, Math.abs(angularVelocity) * 0.8);
+    chromeMat.emissiveIntensity = 0.4 + Math.min(1.1, Math.abs(angularVelocity) * 0.9);
+    // Camera lean decays once the focus has been held a moment.
+    if (hoveredIndex < 0) {
+      leanHold -= dt;
+      if (leanHold <= 0) leanTarget = 0;
+    }
+    leanAmt += (leanTarget - leanAmt) * (1 - Math.exp(-3.0 * dt));
     // Motor drive: after a quiet spell the carriage indexes one detent around the spine,
     // the drive rings spin up and a pulse runs the backbone.
     const parked = scrollMorph > 1.38 && scrollMorph < 2.28;
@@ -990,7 +1048,22 @@ export function createDnaNavigationRig(
 
       const worldTheta = m.phi + currentAngle;
       const frontWeight = MathUtils.smoothstep(Math.cos(worldTheta), 0.35, 0.98);
-      m.radialBoost += ((m.hoverTarget * 0.28 + frontWeight * 0.12) - m.radialBoost) * damp;
+      // Neighbours of the module in focus make room for it.
+      const sel = leanIndex >= 0 ? leanIndex : -1;
+      const ring = sel >= 0 ? Math.min((m.index - sel + count) % count, (sel - m.index + count) % count) : 0;
+      const neighbour = sel >= 0 && ring === 1 ? leanAmt : 0;
+      m.radialBoost += ((m.hoverTarget * 0.28 + frontWeight * 0.12 + neighbour * 0.16) - m.radialBoost) * damp;
+      // Inertia: panels trail the carriage as it accelerates and swing
+      // through as it brakes.
+      m.mechPivot.rotation.z += ((-angularVelocity * 0.09) - m.mechPivot.rotation.z) * damp;
+      m.holder.rotation.x += ((neighbour * (m.index < sel ? -0.05 : 0.05)) - m.holder.rotation.x) * damp;
+      // Pulse arrival: the arm lights from the collar out to the module.
+      const pt = elapsed - pulseStart;
+      const armGlow = m.index === pulseModule && pt > 0.45 && pt < 1.6 ? Math.sin(MathUtils.clamp((pt - 0.45) / 1.15, 0, 1) * Math.PI) : 0;
+      m.armMat.emissive.setHex(armGlow > 0.01 ? 0x00f5ff : 0x652b35);
+      m.armMat.emissiveIntensity = 0.52 + armGlow * 2.2;
+      const driveGlow = Math.min(1, Math.abs(angularVelocity) * 0.9);
+      for (const led of m.leds) led.scale.setScalar(1 + driveGlow * 0.6 + armGlow * 0.8);
       const rad = orbitRadius + m.radialBoost + m.extendCurrent * 0.85;
       m.mechPivot.position.set(Math.sin(m.phi) * rad, Math.sin(elapsed * 1.1 + m.phi) * 0.04, Math.cos(m.phi) * rad);
       m.arm.scale.set(1, rad, 1);
@@ -1000,7 +1073,8 @@ export function createDnaNavigationRig(
       // Gently turn front-facing module toward camera view
       const lookYaw = Math.atan2(cameraPos.x - rootGroup.position.x, cameraPos.z - rootGroup.position.z);
       const deltaYaw = lookYaw - worldTheta;
-      const targetRotY = m.phi + Math.atan2(Math.sin(deltaYaw), Math.cos(deltaYaw)) * frontWeight * 0.45;
+      const turn = Math.max(frontWeight * 0.45, m.index === leanIndex ? leanAmt * 0.95 : 0, m.hoverCurrent * 0.6);
+      const targetRotY = m.phi + Math.atan2(Math.sin(deltaYaw), Math.cos(deltaYaw)) * turn;
       m.mechPivot.rotation.y += (targetRotY - m.mechPivot.rotation.y) * damp;
 
       m.glassMat.uniforms.uTime.value = elapsed;
@@ -1071,6 +1145,18 @@ export function createDnaNavigationRig(
     },
     triggerModuleHover,
     getHoverSerial: () => hoverSerial,
+    getPulseTargetY: () => {
+      const m = internals[pulseModule] ?? internals[0];
+      const wp = new Vector3();
+      m.mechPivot.getWorldPosition(wp);
+      return wp.y;
+    },
+    getFocusLean: (out: Vector3) => {
+      const m = internals[leanIndex];
+      if (!m || leanAmt < 0.001) return 0;
+      m.glassMesh.getWorldPosition(out);
+      return leanAmt;
+    },
     setAutoIndex: (enabled: boolean) => {
       autoIndex = enabled;
       idleTime = 0;

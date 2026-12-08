@@ -1306,6 +1306,7 @@ function initVenomElevator(): void {
   let dnaTransitionActive = false;
   let dnaTransitionTl: gsap.core.Timeline | null = null;
   const dnaCamFly = { mix: 0, x: 0, y: -29, z: 4, lookX: 0, lookY: -29, lookZ: -2 };
+  const navLeanVec = new Vector3();
   const dnaTargetVec = new Vector3();
 
   // ── Object focus camera: eased dolly in/out when a sculpture or artwork is selected ──
@@ -1665,7 +1666,6 @@ function initVenomElevator(): void {
     abortDnaTransition();
     dnaTransitionActive = true;
     const frag = ACCESS_FRAGMENTS[cfg.id];
-    spineTree?.kick(elapsed);
     const lines: string[] = [];
     const pushStage = (stageLabel: string, nextLines: string[]) => {
       if (!dnaTransitionActive) return;
@@ -2170,6 +2170,18 @@ function initVenomElevator(): void {
         ly = MathUtils.lerp(ly, dnaCamFly.lookY, flyMix);
         lz = MathUtils.lerp(lz, dnaCamFly.lookZ, flyMix);
       }
+      // Navigation focus: the camera leans a little toward the module in focus
+      // to show its depth and curvature.
+      if (dnaNavRig && !motionQuery.matches && flyMix < 0.5) {
+        const lean = dnaNavRig.getFocusLean(navLeanVec);
+        if (lean > 0.001) {
+          px = MathUtils.lerp(px, navLeanVec.x, 0.08 * lean);
+          py = MathUtils.lerp(py, navLeanVec.y, 0.1 * lean);
+          pz -= 0.45 * lean;
+          lx = MathUtils.lerp(lx, navLeanVec.x, 0.12 * lean);
+          ly = MathUtils.lerp(ly, navLeanVec.y, 0.12 * lean);
+        }
+      }
       // Selected-object focus: ease-in/ease-out dolly layered over the scroll camera.
       if (focusedRoot && !focusNavigating && Math.abs(window.scrollY - focusScrollY) > 60) releaseFocus();
       const focusMix = focusCam.mix;
@@ -2235,7 +2247,7 @@ function initVenomElevator(): void {
         const serial = dnaNavRig.getHoverSerial();
         if (serial !== lastHoverSerial) {
           lastHoverSerial = serial;
-          if (!motionQuery.matches) spineTree.kick(elapsed);
+          if (!motionQuery.matches) spineTree.kick(elapsed, dnaNavRig.getPulseTargetY());
         }
       }
       spineTree?.update(elapsed, camY, pixels, dnaNavRig?.getAxisSpin() ?? 0);
