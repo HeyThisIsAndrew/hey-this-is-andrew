@@ -203,10 +203,13 @@ function initVenomViews() {
   /** Apply a route: fly to its floor, project a record or document if it has one. */
   const apply = (r: ViewRoute | null, opts: { fly?: boolean } = {}) => {
     const fly = opts.fly ?? true;
+    const wasSection = Boolean(current && !current.id && panel.hidden);
     current = r;
     setNavState(r);
     if (!r) {
       hidePanel();
+      // Leaving a section environment (BACK): the camera flies back to the axis.
+      if (wasSection && fly) window.dispatchEvent(new CustomEvent('venom:return-axis'));
       return;
     }
     const hasPanel = isPanelRoute(r);
@@ -247,10 +250,12 @@ function initVenomViews() {
     applyToken += 1;
     // Closing a record returns to its section environment; Archive/Subject return to the axis.
     const section: ViewRoute | null = current.id ? { view: current.view } : null;
+    const leavingSection = !current.id && panel.hidden;
     writeHash(section, 'replace');
     current = section;
     setNavState(current);
     hidePanel();
+    if (leavingSection) window.dispatchEvent(new CustomEvent('venom:return-axis'));
   };
 
   // Warm the library as soon as a visitor reaches for a view.
@@ -291,9 +296,13 @@ function initVenomViews() {
 
   if (returnBtn) on(returnBtn, 'click', () => close());
   on(window, 'keydown', (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !panel.hidden) {
+    // Esc closes a projected record, or leaves a section environment for the axis.
+    if (e.key !== 'Escape') return;
+    if (!panel.hidden) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      close();
+    } else if (current && !document.querySelector('dialog[open]')) {
       close();
     }
   }, { capture: true });

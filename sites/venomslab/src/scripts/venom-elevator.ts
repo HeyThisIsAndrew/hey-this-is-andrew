@@ -1313,6 +1313,8 @@ function initVenomElevator(): void {
   // Navigation lives on the spine stage only; the DNA stage above it is not a control.
   const inNavStage = () => Boolean(camera && camera.position.y < NAV_STAGE_TOP && camera.position.y > -64);
   let lastPointerType = '';
+  // Where the visitor stood on the axis when they entered a category.
+  let navReturnY = -1;
   let touchFocusIdx = -1;
   const navLeanVec = new Vector3();
   // Camera pose before the access flight: the carriage rides this, so a flight never drags it.
@@ -1510,8 +1512,24 @@ function initVenomElevator(): void {
     if (glassCards?.focused) releaseFocus(true);
     if (dnaDecryptOverlay) dnaDecryptOverlay.hidden = true;
   });
+  // Esc / BACK / RETURN TO THE AXIS from a section: fly back to the overview.
+  scope.on(window, 'venom:return-axis', () => {
+    abortDnaTransition();
+    if (navReturnY >= 0) {
+      const y = navReturnY;
+      navReturnY = -1;
+      if (lenis && !motionQuery.matches && !isMotionPaused) lenis.scrollTo(y, { duration: 1.05, force: true });
+      else window.scrollTo({ top: y, behavior: 'auto' });
+    } else {
+      jumpToFloor('floor-02');
+    }
+  });
   scope.on(window, 'venom:view-closed', () => {
     lenis?.start();
+    // A record entered from the axis (Archive, Subject) returns to the axis.
+    if (navReturnY >= 0 && !document.documentElement.dataset.view) {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('venom:return-axis')), 0);
+    }
     // ...and reform from particles on return.
     if (glassCards && particleFx && !motionQuery.matches) {
       for (const c of glassCards.cards) {
@@ -1677,6 +1695,7 @@ function initVenomElevator(): void {
 
     abortDnaTransition();
     dnaTransitionActive = true;
+    navReturnY = window.scrollY;
     const frags = accessFragments(cfg.label);
     const totalChars = frags.reduce((n, f) => n + f.length, 0);
     // Typed progressively inside the glass; the DOM log only mirrors it for screen readers.
