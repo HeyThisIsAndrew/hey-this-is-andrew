@@ -82,12 +82,15 @@ const GLSL_SURFACE = /* glsl */ `
     float x = mod(c + uShift, 12.0);
     return 6.0 - abs(x - 6.0);
   }
-  // Light leaving the central node: packets that travel outward along the
-  // network (d = path length from the node).
+  // Light leaving the central node: discrete packets that travel outward
+  // along the network (d = path length from the node). Every branch carries
+  // the seed of its trunk, so one packet runs the whole way from the node
+  // through its twigs and membranes; trunks fire out of step, about once
+  // every six seconds each. The packet has a bright head and a soft tail.
   uniform float uTime;
   float flowPulse(float d, float seed) {
-    float w = fract(d * 1.35 - uTime * 0.42 + seed * 0.35);
-    return smoothstep(0.0, 0.05, w) * (1.0 - smoothstep(0.05, 0.3, w));
+    float w = fract(d * 0.5 - uTime * 0.16 + seed);
+    return smoothstep(0.0, 0.15, w) * (1.0 - smoothstep(0.15, 0.17, w));
   }
 `;
 
@@ -168,7 +171,7 @@ const VEIN_FRAG = /* glsl */ `
     vec3 c = mix(evoColor(surfX(5.35 + vSeed * 0.6)), evoColor(surfX(vC)), smoothstep(0.06, 0.26, vDist));
     // Brighter toward the node: the light originates in the centre.
     float source = mix(1.0, 0.55, smoothstep(0.0, 1.6, vDist));
-    vec3 col = c * (0.32 + 1.5 * pulse) * source + vec3(1.0) * pulse * core * 0.35;
+    vec3 col = c * (0.38 + 3.2 * pulse) * source + vec3(1.0) * pulse * core * 1.0;
     float a = core * vVis * uFade * vDepth;
     gl_FragColor = vec4(col * a, 1.0);
   }
@@ -180,10 +183,11 @@ const LEAF_VERT = /* glsl */ `
   attribute vec3 aDir;     // outward normal at the anchor
   attribute vec4 aSeed;    // x rand, y rosette angle, z size, w rosette rank (0 inner..1 outer)
   attribute vec4 aInfo;    // x zone (0 forest, 1 tissue, 2 mechanical), y unravel order, z colour coord, w path dist
+  attribute float aLin;    // pulse seed of the trunk it grows from
   uniform float uOpen, uUnravel, uScale;
   varying vec2 vLeaf;      // x across (-1..1), y along (0..1)
   varying vec3 vN, vView, vWorld;
-  varying float vRegion, vUnr, vSeed, vC, vDist, vDepth, vRank;
+  varying float vRegion, vUnr, vSeed, vC, vDist, vDepth, vRank, vLin;
   ${GLSL_HELIX}
   ${GLSL_DEPTH}
   void main() {
@@ -191,6 +195,7 @@ const LEAF_VERT = /* glsl */ `
     vLeaf = vec2(uv.x * 2.0, uv.y);
     vRegion = aInfo.x;
     vSeed = aSeed.x;
+    vLin = aLin;
     vC = aInfo.z;
     vDist = aInfo.w;
     vRank = aSeed.w;
@@ -247,7 +252,7 @@ const LEAF_FRAG = /* glsl */ `
   uniform vec3 uLightDir;
   varying vec2 vLeaf;
   varying vec3 vN, vView, vWorld;
-  varying float vRegion, vUnr, vSeed, vC, vDist, vDepth, vRank;
+  varying float vRegion, vUnr, vSeed, vC, vDist, vDepth, vRank, vLin;
   ${GLSL_EVOLUTION}
   ${GLSL_SURFACE}
   float hexMask(vec2 p) {
@@ -308,7 +313,7 @@ const LEAF_FRAG = /* glsl */ `
     vec3 base = evoColor(x);
     // Light arriving from the twig continues up the membrane's veins.
     float len = vRegion < 0.5 ? 0.2 : 0.15;
-    float pulse = flowPulse(vDist + v * len, vSeed);
+    float pulse = 0.15 + 0.45 * flowPulse(vDist + v * len, vLin);
     float mid = exp(-pow(u / 0.045, 2.0)) * smoothstep(1.0, 0.75, v);
     float lat = 0.0;
     if (vRegion < 0.5) {
@@ -418,7 +423,7 @@ const CRYSTAL_FRAG = /* glsl */ `
     vec3 env = evoColor(mod(x + 1.5 + R.y * 2.2, 6.0));
     float glint = pow(max(dot(R, L), 0.0), 40.0);
     // Light from the vein rises through the crystal from its root.
-    float pulse = flowPulse(vDist + vH * 0.25, vSeed);
+    float pulse = 0.15 + 0.6 * flowPulse(vDist + vH * 0.25, vSeed);
     float inner = (1.0 - vH) * 0.25 + pulse * 0.9 * (1.0 - 0.5 * vH);
     vec3 col = base * (0.05 + inner) + env * fres * 0.85 + vec3(1.0) * glint * 0.9;
     // Bright facet edges.
@@ -544,6 +549,8 @@ interface VNode {
   dist: number;
   c: number;
   order: number;
+  /** Pulse seed shared by everything grown from the same trunk. */
+  lin: number;
 }
 
 export function createOpeningOrganism(isMobile: boolean, disposables: Disposables): OpeningOrganism {
@@ -605,7 +612,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     const from = parent ? parent.p : dir.clone().multiplyScalar(coreR);
     const dist = (parent ? parent.dist : 0) + p.distanceTo(from) * 1.06;
     const c = colourAt(dir);
-    return { p, dir, dist, c, order: orderAt(dir) };
+    return { p, dir, dist, c, order: orderAt(dir), lin: parent ? parent.lin : MathUtils.euclideanModulo(dir.x * 12.9898 + dir.y * 78.233 + dir.z * 37.719, 1) };
   };
   const L1: VNode[] = [];
   for (let i = 0; i < N1; i += 1) L1.push(mk(fib(N1, i, 0.4), 0.58, null));
@@ -639,8 +646,8 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   const vB: number[] = [];
   const vInfo: number[] = [];
   const vCol: number[] = [];
-  const pushCurve = (from: Vector3, to: Vector3, d0: number, d1: number, width0: number, width1: number, c: number, order: number, segs: number, bow: number) => {
-    const seed = rand();
+  const pushCurve = (from: Vector3, to: Vector3, d0: number, d1: number, width0: number, width1: number, c: number, order: number, segs: number, bow: number, seed: number) => {
+    rand(); // keeps the layout's random sequence as it was before lineage seeds
     const mid = from.clone().add(to).multiplyScalar(0.5);
     const radial = mid.length() > 1e-4 ? mid.clone().normalize() : new Vector3(0, 1, 0);
     // Bow outward and a little sideways, like a vessel finding its way.
@@ -665,17 +672,17 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   };
   const S = isMobile ? 0.8 : 1;
   for (const n of L1) {
-    pushCurve(n.dir.clone().multiplyScalar(coreR), n.p, 0, n.dist, 4.2 * S, 3.0 * S, n.c, n.order, isMobile ? 5 : 7, 0.15);
+    pushCurve(n.dir.clone().multiplyScalar(coreR), n.p, 0, n.dist, 4.2 * S, 3.0 * S, n.c, n.order, isMobile ? 5 : 7, 0.15, n.lin);
   }
   for (let i = 0; i < L2.length; i += 1) {
     const n = L2[i];
     const par = L2parent[i];
-    pushCurve(par.p, n.p, par.dist, n.dist, 2.8 * S, 1.9 * S, n.c, n.order, isMobile ? 4 : 6, 0.22);
+    pushCurve(par.p, n.p, par.dist, n.dist, 2.8 * S, 1.9 * S, n.c, n.order, isMobile ? 4 : 6, 0.22, n.lin);
   }
   for (let i = 0; i < tips.length; i += 1) {
     const n = tips[i];
     const par = tipParent[i];
-    pushCurve(par.p, n.p, par.dist, n.dist, 1.7 * S, 1.1 * S, n.c, n.order, isMobile ? 3 : 5, 0.3);
+    pushCurve(par.p, n.p, par.dist, n.dist, 1.7 * S, 1.1 * S, n.c, n.order, isMobile ? 3 : 5, 0.3, n.lin);
   }
   // Lateral veins: each tip joins its two nearest neighbours along the
   // surface, so membrane is wired to membrane, not just back to the node.
@@ -698,7 +705,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       linked.add(key);
       const b = tips[j];
       // Ride just inside the membrane bases.
-      pushCurve(a.p.clone().multiplyScalar(0.985), b.p.clone().multiplyScalar(0.985), a.dist, a.dist + a.p.distanceTo(b.p), 0.9 * S, 0.9 * S, (a.c + b.c) / 2, Math.min(a.order, b.order), 3, -0.05);
+      pushCurve(a.p.clone().multiplyScalar(0.985), b.p.clone().multiplyScalar(0.985), a.dist, a.dist + a.p.distanceTo(b.p), 0.9 * S, 0.9 * S, (a.c + b.c) / 2, Math.min(a.order, b.order), 3, -0.05, a.lin);
     }
   }
   // Tethers: every membrane tip is moored to the outer shell by a fine
@@ -707,7 +714,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     const n = tips[i];
     if (tipZone[i] === 2) continue;
     const to = n.dir.clone().multiplyScalar(1.7);
-    pushCurve(n.p, to, n.dist, n.dist + to.distanceTo(n.p), 0.75 * S, 0.45 * S, n.c, n.order, 3, 0.05);
+    pushCurve(n.p, to, n.dist, n.dist + to.distanceTo(n.p), 0.75 * S, 0.45 * S, n.c, n.order, 3, 0.05, n.lin);
   }
   // Micro-fibres: hair-fine branchlets off each twig.
   if (!isMobile) {
@@ -721,7 +728,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
         const off = new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(twig).normalize().multiplyScalar(0.035 + rand() * 0.035);
         const to = at.clone().add(off).add(n.dir.clone().multiplyScalar(0.04));
         const d0 = par.dist + (n.dist - par.dist) * 0.6;
-        pushCurve(at, to, d0, d0 + 0.08, 0.7, 0.4, n.c, n.order, 2, 0.25);
+        pushCurve(at, to, d0, d0 + 0.08, 0.7, 0.4, n.c, n.order, 2, 0.25, n.lin);
       }
     }
   }
@@ -764,6 +771,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   const mDir: number[] = [];
   const mSeed: number[] = [];
   const mInfo: number[] = [];
+  const mLin: number[] = [];
   for (let i = 0; i < tips.length; i += 1) {
     const n = tips[i];
     const z = tipZone[i];
@@ -778,6 +786,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       mDir.push(n.dir.x, n.dir.y, n.dir.z);
       mSeed.push(rand(), rot + k * golden, size, rank);
       mInfo.push(z, order, n.c, n.dist);
+      mLin.push(n.lin);
     }
   }
   const nMem = mTip.length / 3;
@@ -790,6 +799,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   leafGeo.setAttribute('aDir', new InstancedBufferAttribute(new Float32Array(mDir), 3));
   leafGeo.setAttribute('aSeed', new InstancedBufferAttribute(new Float32Array(mSeed), 4));
   leafGeo.setAttribute('aInfo', new InstancedBufferAttribute(new Float32Array(mInfo), 4));
+  leafGeo.setAttribute('aLin', new InstancedBufferAttribute(new Float32Array(mLin), 1));
   leafGeo.instanceCount = nMem;
   const leafMat = new ShaderMaterial({
     vertexShader: LEAF_VERT,
@@ -837,11 +847,12 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   const cAxis: number[] = [];
   const cShape: number[] = [];
   const cInfo: number[] = [];
-  const addCrystal = (at: Vector3, axis: Vector3, len: number, rad: number, c: number, dist: number, order: number) => {
+  const addCrystal = (at: Vector3, axis: Vector3, len: number, rad: number, c: number, dist: number, order: number, lin: number) => {
     cBase.push(at.x, at.y, at.z);
     cAxis.push(axis.x, axis.y, axis.z);
     cShape.push(len, rad, rand() * Math.PI, order);
-    cInfo.push(c, dist, rand());
+    rand();
+    cInfo.push(c, dist, lin);
   };
   const jitter = (d: Vector3, amt: number) =>
     d.clone().add(new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(amt)).normalize();
@@ -857,13 +868,13 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       // Lone crystals outside the crown stay small and sit inside the
       // membranes, so they never poke out of the rim as spikes.
       const len = (0.12 + rand() * 0.16) * cs * (z === 2 ? (q === 0 ? 1.2 : 0.8) : 0.55);
-      addCrystal(at, jitter(n.dir, 0.7), len, len * (0.16 + rand() * 0.08), n.c, n.dist, n.order);
+      addCrystal(at, jitter(n.dir, 0.7), len, len * (0.16 + rand() * 0.08), n.c, n.dist, n.order, n.lin);
     }
   }
   // Deeper mineral growth on the branch nodes, seen through the membranes.
   for (const n of L2) {
     const len = (0.14 + rand() * 0.12) * cs;
-    addCrystal(n.p, jitter(n.dir, 0.5), len, len * 0.2, n.c, n.dist, n.order);
+    addCrystal(n.p, jitter(n.dir, 0.5), len, len * 0.2, n.c, n.dist, n.order, n.lin);
   }
   const nCry = cBase.length / 3;
   const crystalBase = new BufferGeometry();
