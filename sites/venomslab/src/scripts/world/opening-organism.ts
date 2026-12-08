@@ -208,16 +208,16 @@ const LEAF_VERT = /* glsl */ `
     // Elevation: forests stand up, tissue spreads, plates sit flush. Inner
     // ranks stand taller (a succulent rosette). Scrolling opens them out.
     float open = mix(0.0, 1.0, uOpen);
-    float elev = vRegion < 0.5 ? mix(1.32, 0.78, vRank) : (vRegion < 1.5 ? mix(0.72, 0.2, vRank) : 0.06);
+    float elev = vRegion < 0.5 ? mix(0.95, 0.38, vRank) : (vRegion < 1.5 ? mix(0.72, 0.2, vRank) : 0.06);
     elev -= open * (vRegion < 1.5 ? 0.32 : 0.0);
     vec3 along = cos(elev) * out1 + sin(elev) * N;
     vec3 nrmL = normalize(cross(side, along));
     // Membrane shape: cupped across, curled along; folds shut as it unravels.
     float size = aSeed.z * (1.0 - 0.78 * k) * (1.0 + 0.18 * open);
-    float x = uv.x * (vRegion > 1.5 ? 1.0 : (vRegion < 0.5 ? 0.5 : 0.82));
+    float x = uv.x * (vRegion > 1.5 ? 1.0 : (vRegion < 0.5 ? 0.72 : 0.82));
     float y = uv.y;
     float cup = (0.22 + 0.9 * k) * x * x * 2.0;
-    float curl = (vRegion < 0.5 ? -0.18 : 0.12) * y * y * (1.0 - k);
+    float curl = 0.14 * y * y * (1.0 - k);
     vec3 anchor = aTip * uScale;
     vec3 pSphere = anchor + (side * x + along * y + nrmL * (cup + curl)) * size;
     // Unravelled: a molecular bead on the helix, aligned along it.
@@ -271,7 +271,7 @@ const LEAF_FRAG = /* glsl */ `
   }
   void main() {
     float u = vLeaf.x, v = vLeaf.y;
-    float edge, w = 1.0;
+    float edge, w = 1.0, feather = 1.0;
     float plate = 0.0;
     if (vRegion > 1.5) {
       // Mechanical plate: honeycomb hexagon with precision encoder grooves.
@@ -283,13 +283,18 @@ const LEAF_FRAG = /* glsl */ `
       edge = smoothstep(0.82, 0.98, h);
       plate = ringA + 0.7 * ringB * (0.4 + 0.6 * ticks);
     } else {
-      // Membrane outline: lanceolate in the forest, broad ovate in tissue.
-      w = vRegion < 0.5
-        ? pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.8)
-        : pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.55) * 0.95;
+      // Membrane outline: rounded and irregularly lobed, never a pointed
+      // blade. The tip is blunt (an ellipse) and the margin ripples.
+      float vv = clamp(v, 0.0, 1.0);
+      float env = sqrt(max(0.0, 1.0 - pow(2.0 * vv - 1.0, 2.0)));
+      env = pow(env, vRegion < 0.5 ? 0.75 : 0.6);
+      float lob = 0.8 + 0.2 * sin(vv * 11.0 + vSeed * 23.0 + sign(u) * 1.7) * sin(vv * 5.0 + vSeed * 7.0);
+      w = env * lob;
       float a = abs(u);
       if (a > w) discard;
       edge = smoothstep(w - 0.14, w, a);
+      // The margin feathers out, so it merges with what is behind it.
+      feather = 1.0 - smoothstep(w * 0.6, w, a) * 0.55 - smoothstep(0.72, 1.0, vv) * 0.35;
     }
     vec3 N = normalize(vN);
     if (!gl_FrontFacing) N = -N;
@@ -307,7 +312,7 @@ const LEAF_FRAG = /* glsl */ `
     if (vRegion < 0.5) {
       // Paired lateral veins sweeping toward the tip.
       float l = fract(v * 6.0 - abs(u) * 1.6 + 0.2);
-      lat = smoothstep(0.06, 0.0, abs(l - 0.5) - 0.44) * smoothstep(w, w * 0.3, abs(u));
+      lat = smoothstep(0.06, 0.0, abs(l - 0.5) - 0.44) * smoothstep(w * 1.02, w * 0.2, abs(u));
     }
     float veins = max(mid, lat * 0.6);
     vec3 col = vec3(0.0);
@@ -335,8 +340,12 @@ const LEAF_FRAG = /* glsl */ `
       body += base * wall * 0.45 * cellAmt + mix(base, vec3(1.0), 0.35) * nucleus * 0.9 * cellAmt * (0.5 + 0.5 * sin(uTime * 1.3 + vSeed * 40.0));
       col += body;
       col += base * veins * (0.25 + 1.6 * pulse) + vec3(1.0) * veins * pulse * 0.25;
-      col += mix(base, film, 0.5) * edge * 0.7;
-      alpha = (iri ? 0.46 : 0.26) + 0.38 * fres + 0.45 * edge + 0.35 * veins + 0.4 * nucleus * cellAmt + 0.25 * wall * cellAmt;
+      col += mix(base, film, 0.5) * edge * 0.35;
+      alpha = (iri ? 0.5 : 0.3) + 0.12 * fres + 0.2 * edge + 0.35 * veins + 0.4 * nucleus * cellAmt + 0.25 * wall * cellAmt;
+      // Seen edge-on a membrane is a sliver; at the limb those slivers would
+      // read as pointed blades, so they dissolve into the glow instead.
+      alpha *= feather * mix(0.12, 1.0, smoothstep(0.06, 0.42, ndv));
+      col *= mix(0.35, 1.0, smoothstep(0.06, 0.42, ndv));
     }
     // Molecular beads (unravelled) glow a little brighter.
     col += base * vUnr * 0.3;
@@ -678,6 +687,14 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       pushCurve(a.p.clone().multiplyScalar(0.985), b.p.clone().multiplyScalar(0.985), a.dist, a.dist + a.p.distanceTo(b.p), 0.9 * S, 0.9 * S, (a.c + b.c) / 2, Math.min(a.order, b.order), 3, -0.05);
     }
   }
+  // Tethers: every membrane tip is moored to the outer shell by a fine
+  // filament, so at the rim the membranes read as attached, not loose.
+  for (let i = 0; i < tips.length; i += 1) {
+    const n = tips[i];
+    if (tipZone[i] === 2) continue;
+    const to = n.dir.clone().multiplyScalar(1.7);
+    pushCurve(n.p, to, n.dist, n.dist + to.distanceTo(n.p), 0.75 * S, 0.45 * S, n.c, n.order, 3, 0.05);
+  }
   // Micro-fibres: hair-fine branchlets off each twig.
   if (!isMobile) {
     for (let i = 0; i < tips.length; i += 1) {
@@ -823,7 +840,9 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     const count = z === 2 ? (i % 2 === 0 ? 3 : 1) : i % 5 === 0 ? 1 : 0;
     for (let q = 0; q < count; q += 1) {
       const at = par.p.clone().lerp(n.p, 0.85 + q * 0.05);
-      const len = (0.12 + rand() * 0.16) * cs * (q === 0 ? 1.2 : 0.8);
+      // Lone crystals outside the crown stay small and sit inside the
+      // membranes, so they never poke out of the rim as spikes.
+      const len = (0.12 + rand() * 0.16) * cs * (z === 2 ? (q === 0 ? 1.2 : 0.8) : 0.55);
       addCrystal(at, jitter(n.dir, 0.7), len, len * (0.16 + rand() * 0.08), n.c, n.dist, n.order);
     }
   }
