@@ -189,6 +189,7 @@ uniform float uHasMap;
 uniform float uHasHud;
 uniform float uTime;
 uniform float uHover;
+uniform float uHot;
 uniform float uGlitch;
 uniform float uDecrypt;
 uniform float uDissolve;
@@ -242,6 +243,9 @@ void main() {
   // reflection is of the lab itself (dark floor, emerald / UV haze above, a
   // studio light strip), so it slides across the glass as the carriage turns.
   vec3 R = reflect(-V, N);
+  // The panel's reflections shift as it detects the visitor.
+  R.x += uHot * 0.22;
+  R.y += uHot * 0.08;
   float mirror = smoothstep(0.04, 0.62, 1.0 - ndv);
   vec3 envCol = mix(vec3(0.02, 0.03, 0.03), mix(vec3(0.0, 0.851, 0.5647), vec3(0.5922, 0.2784, 1.0), smoothstep(-0.2, 0.7, R.x)), smoothstep(-0.35, 0.6, R.y) * 0.8);
   float stripH = exp(-pow((R.y - 0.12) / 0.11, 2.0));
@@ -257,7 +261,11 @@ void main() {
   // Subtle iridescent edges + localized RGB separation during glitch
   vec3 edgeCol = mix(biolum, mix(brightRim, ultraviolet, fres), clamp(uHover * 0.65 + uGlitch * 0.85, 0.0, 1.0));
   col += edgeCol * fres * (0.42 + uHover * 0.45 + uGlitch * 0.55);
-  col += edgeCol * band * (0.35 + uHover * 0.36);
+  col += edgeCol * band * (0.35 + uHover * 0.2 + uHot * 1.1);
+  col += edgeCol * fres * uHot * 0.35;
+  // Interference lines through the material while it processes the visitor.
+  float interference = step(0.55, fract(vUv.y * 70.0 + uTime * 9.0)) * step(0.35, hash(floor(vUv.y * 9.0) + floor(uTime * 14.0)));
+  col += mix(brightRim, ultraviolet, vUv.x) * interference * uGlitch * 0.22;
 
   if (uGlitch > 0.02 && gate > 0.5) {
     col.g += 0.14 * uGlitch;
@@ -270,7 +278,12 @@ void main() {
   if (uHasHud > 0.5) {
     vec2 hudUv = vec2(gl_FrontFacing ? vUv.x : 1.0 - vUv.x, vUv.y);
     float sideFade = gl_FrontFacing ? 1.0 : 0.42;
-    vec4 hud = texture2D(uHudTex, clamp(hudUv + vec2(sliceShift * 0.45, 0.0), 0.01, 0.99));
+    // Text fragments with the material: the same slices, plus a channel split.
+    vec2 tUv = clamp(hudUv + vec2(sliceShift, 0.0), 0.01, 0.99);
+    vec4 hud = texture2D(uHudTex, tUv);
+    float hudR = texture2D(uHudTex, clamp(tUv + vec2(split * 1.4, 0.0), 0.01, 0.99)).a;
+    float hudB = texture2D(uHudTex, clamp(tUv - vec2(split * 1.4, 0.0), 0.01, 0.99)).a;
+    hud.rgb += vec3(hudR - hud.a, 0.0, hudB - hud.a) * uGlitch * 0.9;
     hudA = hud.a * sideFade * (1.0 - uDissolve * 0.85);
     col = mix(col, hud.rgb, hudA);
   }
@@ -299,19 +312,31 @@ void main() {
 }
 `;
 
-const SCRAMBLE_GLYPHS = '0123456789ABCDEF#%*=+ΣΔΩ';
+// Alphanumerics, hexadecimal, mathematical symbols and procedural marks.
+const SCRAMBLE_GLYPHS = '0123456789ABCDEFXZ#%&*=+/<>{}[]ΣΔΩλπ∂∇∫√∞≈≠±';
+const HEX_TOKENS = ['0x', '3F', 'A9', 'E7', '1C', 'FF', '0b', '7D'];
 
-function scrambleLabel(target: string, progress: number): string {
+function scrambleLabel(target: string, progress: number, seed = 0): string {
   if (progress >= 1) return target;
-  const locked = Math.floor(progress * target.length);
+  // The name resolves left to right, after a moment of pure noise.
+  const resolve = Math.max(0, (progress - 0.3) / 0.7);
+  const locked = Math.floor(resolve * resolve * target.length);
+  const frame = Math.floor(progress * 40) + seed * 13;
   let out = '';
   for (let i = 0; i < target.length; i += 1) {
     const ch = target[i];
-    if (ch === ' ' || ch === '_' || i < locked) {
+    if (i < locked) {
       out += ch;
+    } else if (ch === ' ' && progress > 0.3) {
+      out += ' ';
     } else {
-      const idx = Math.abs((i * 17 + Math.floor(progress * 37) * 7) % SCRAMBLE_GLYPHS.length);
-      out += SCRAMBLE_GLYPHS[idx];
+      const h = Math.abs(Math.sin((i + 1) * 12.9898 + frame * 78.233) * 43758.5453) % 1;
+      if (h > 0.86 && i + 1 < target.length && progress < 0.6) {
+        out += HEX_TOKENS[Math.floor(h * 997) % HEX_TOKENS.length];
+        i += 1;
+      } else {
+        out += SCRAMBLE_GLYPHS[Math.floor(h * SCRAMBLE_GLYPHS.length)];
+      }
     }
   }
   return out;
@@ -345,13 +370,13 @@ function drawModuleGlassHud(
 
   // Category title & environment name embedded into the lower glass
   const baseY = accessLines.length > 0 ? 118 : h - 98;
-  ctx.font = '700 32px sans-serif';
+  ctx.font = '700 42px sans-serif';
   ctx.fillStyle = '#E5E1D6';
   ctx.fillText(displayLabel, 34, baseY);
 
   ctx.font = '500 18px monospace';
   ctx.fillStyle = '#00F5FF';
-  ctx.fillText(cfg.envName || 'CHAMBER', 34, baseY + 32);
+  ctx.fillText(cfg.envName || 'CHAMBER', 34, baseY + 36);
 
   // In-glass procedural system access sequence lines
   if (accessLines.length > 0) {
@@ -767,6 +792,7 @@ export function createDnaNavigationRig(
         uHasHud: { value: hudTex ? 1 : 0 },
         uTime: { value: 0 },
         uHover: { value: 0 },
+        uHot: { value: 0 },
         uGlitch: { value: 0 },
         uDecrypt: { value: 0 },
         uDissolve: { value: 0 },
@@ -820,7 +846,7 @@ export function createDnaNavigationRig(
       displayedLabel: cfg.label,
       scrambleActive: false,
       scrambleElapsed: 0,
-      scrambleDuration: 0.14,
+      scrambleDuration: 0.65,
       lastScrambleStep: -1,
       hoverTarget: 0,
       hoverCurrent: 0,
@@ -829,7 +855,7 @@ export function createDnaNavigationRig(
       extendCurrent: 0,
       ringVelocity: 0,
       glitchTimeLeft: 0,
-      glitchDuration: 0.28,
+      glitchDuration: 0.42,
       dimTarget: 0,
       dimCurrent: 0,
       decryptTarget: 0,
@@ -1031,10 +1057,10 @@ export function createDnaNavigationRig(
       if (m.scrambleActive && m.hudCtx && m.hudCanvas && m.hudTex) {
         m.scrambleElapsed += dt;
         const p = Math.min(1, m.scrambleElapsed / m.scrambleDuration);
-        const step = p >= 1 ? 8 : Math.floor(p * 8);
+        const step = p >= 1 ? 999 : Math.floor(p * 24);
         if (step !== m.lastScrambleStep) {
           m.lastScrambleStep = step;
-          m.displayedLabel = scrambleLabel(m.cfg.label, p);
+          m.displayedLabel = scrambleLabel(m.cfg.label, p, m.index);
           drawModuleGlassHud(m.hudCtx, m.hudCanvas.width, m.hudCanvas.height, m.cfg, m.accessLines, m.displayedLabel);
           m.hudTex.needsUpdate = true;
           if (p >= 1) m.scrambleActive = false;
@@ -1079,6 +1105,7 @@ export function createDnaNavigationRig(
 
       m.glassMat.uniforms.uTime.value = elapsed;
       m.glassMat.uniforms.uHover.value = Math.max(m.hoverCurrent, frontWeight * 0.72);
+      m.glassMat.uniforms.uHot.value = m.hoverCurrent;
       m.glassMat.uniforms.uGlitch.value = glitchVal;
       m.glassMat.uniforms.uDecrypt.value = m.decryptCurrent;
       m.glassMat.uniforms.uDissolve.value = m.dissolveCurrent;
@@ -1090,8 +1117,27 @@ export function createDnaNavigationRig(
     if (!interactiveMeshes.length) return -1;
     raycaster.setFromCamera(pointerNdc, cam);
     const hits = raycaster.intersectObjects(interactiveMeshes, false);
-    const idx = hits[0]?.object?.userData?.dnaModuleIndex;
-    return typeof idx === 'number' ? idx : -1;
+    const hit = hits[0];
+    const idx = hit?.object?.userData?.dnaModuleIndex;
+    if (typeof idx !== 'number') return -1;
+    // A module behind the spine cannot be touched through it.
+    const o = raycaster.ray.origin;
+    const d = raycaster.ray.direction;
+    const cx = rootGroup.position.x;
+    const cz = rootGroup.position.z;
+    const r = 0.42;
+    const ox = o.x - cx;
+    const oz = o.z - cz;
+    const a = d.x * d.x + d.z * d.z;
+    const b = 2 * (ox * d.x + oz * d.z);
+    const c = ox * ox + oz * oz - r * r;
+    const disc = b * b - 4 * a * c;
+    if (a > 1e-6 && disc > 0) {
+      const t = (-b - Math.sqrt(disc)) / (2 * a);
+      const y = o.y + d.y * t;
+      if (t > 0 && t < hit.distance && y < -36.5 && y > -58) return -1;
+    }
+    return idx;
   };
 
   const getWorldTargetForModule = (index: number, outPos: Vector3) => {
