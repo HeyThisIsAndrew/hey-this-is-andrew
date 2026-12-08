@@ -233,7 +233,20 @@ void main() {
   vec3 brightRim = vec3(0.0, 0.9608, 1.0);
   vec3 ultraviolet = vec3(0.5922, 0.2784, 1.0);
 
-  float fres = pow(1.0 - clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0), 2.3);
+  vec3 N = normalize(vNormalDir);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(vViewVec);
+  float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+  float fres = pow(1.0 - ndv, 2.3);
+  // Optical glass: near-clear face-on, a mirror as it turns edge-on. The
+  // reflection is of the lab itself (dark floor, emerald / UV haze above, a
+  // studio light strip), so it slides across the glass as the carriage turns.
+  vec3 R = reflect(-V, N);
+  float mirror = smoothstep(0.04, 0.62, 1.0 - ndv);
+  vec3 envCol = mix(vec3(0.02, 0.03, 0.03), mix(vec3(0.0, 0.851, 0.5647), vec3(0.5922, 0.2784, 1.0), smoothstep(-0.2, 0.7, R.x)), smoothstep(-0.35, 0.6, R.y) * 0.8);
+  float stripH = exp(-pow((R.y - 0.12) / 0.11, 2.0));
+  float stripV = exp(-pow((R.x + 0.22) / 0.07, 2.0)) * smoothstep(-0.6, 0.2, R.y);
+  envCol += vec3(0.898, 0.882, 0.839) * (stripH * 0.85 + stripV * 0.55);
   float sweep = 0.5 + 0.5 * sin(vUv.x * 4.5 - vUv.y * 2.5 + uTime * 0.7);
 
   float previewWeight = mix(0.42, 0.96, clamp(uHover * 1.12 + uDecrypt * 0.92, 0.0, 1.0));
@@ -272,8 +285,10 @@ void main() {
     shardMask = 1.0 - vanish;
   }
 
+  col = mix(col, envCol, mirror * 0.8 * (1.0 - uDecrypt * 0.8));
+  col += vec3(0.898, 0.882, 0.839) * (stripH + stripV) * (1.0 - mirror) * 0.22;
   col *= mix(1.0, 0.42, uDim);
-  float centerAlpha = mix(0.68, 0.20, uDecrypt);
+  float centerAlpha = mix(mix(0.5, 0.94, mirror), 0.16, uDecrypt);
   float alpha = mix(centerAlpha, 0.96, band) * mix(1.0, 0.42, uDim) * shardMask;
   if (alpha < 0.01) discard;
 
@@ -597,14 +612,14 @@ export function createDnaNavigationRig(
     roughness: 0.25,
     metalness: 0.8,
   });
-  const glassGeo = createCurvedGlassGeometry(isMobile ? 1.12 : 1.56, isMobile ? 1.44 : 1.98, 2.95);
+  const glassGeo = createCurvedGlassGeometry(isMobile ? 0.86 : 1.36, isMobile ? 1.08 : 1.68, isMobile ? 1.7 : 2.4);
   const collarGeo = new TorusGeometry(0.64, 0.022, 8, isMobile ? 28 : 40);
-  const outerRingGeo = new TorusGeometry(isMobile ? 0.56 : 0.78, 0.018, 8, isMobile ? 28 : 40);
-  const innerRingGeo = new TorusGeometry(isMobile ? 0.44 : 0.62, 0.014, 8, isMobile ? 24 : 36);
+  const outerRingGeo = new TorusGeometry(isMobile ? 0.44 : 0.68, 0.016, 8, isMobile ? 28 : 40);
+  const innerRingGeo = new TorusGeometry(isMobile ? 0.35 : 0.55, 0.012, 8, isMobile ? 24 : 36);
   const armGeo = new CylinderGeometry(0.016, 0.016, 1, 8, 1);
   disposables.push(chromeMat, encoderIvoryMat, glassGeo, collarGeo, outerRingGeo, innerRingGeo, armGeo);
 
-  const orbitRadius = isMobile ? 2.15 : 2.65;
+  const orbitRadius = isMobile ? 1.5 : 2.65;
   const texLoader = new TextureLoader();
 
   interface InternalModule {
@@ -645,6 +660,7 @@ export function createDnaNavigationRig(
     dissolveCurrent: number;
   }
 
+  const helixStep = isMobile ? 0.84 : 0.96;
   const internals: InternalModule[] = [];
   const interactiveMeshes: Mesh[] = [];
   const jointGeo = new TorusGeometry(0.055, 0.012, 8, 20);
@@ -654,7 +670,9 @@ export function createDnaNavigationRig(
   for (let i = 0; i < count; i += 1) {
     const cfg = modules[i];
     const phi = (i / count) * Math.PI * 2;
-    const baseY = 4.2 - i * 1.68;
+    // A compact helix centred on the spine stage: one turn, six detents, all
+    // six modules in frame together, each a step lower than the last.
+    const baseY = helixStep * ((count - 1) / 2 - i);
 
     const holder = new Group();
     holder.position.y = baseY;
@@ -884,7 +902,10 @@ export function createDnaNavigationRig(
 
   const update = (dt: number, elapsed: number, scrollMorph: number, cameraPos: Vector3) => {
     // Subtle coupling to vertical scroll as panels wrap around the spine
-    const scrollPhase = (scrollMorph - 1.75) * 1.45;
+    // Scrolling through the spine stage turns the carriage: about a third of
+    // a revolution across the stage, so modules pass in front of and behind
+    // the spine as the visitor descends.
+    const scrollPhase = (scrollMorph - 1.85) * 3.6;
     const goalAngle = targetAngle + (isDragging ? 0 : scrollPhase);
 
     const stiffness = 42.0;
@@ -894,6 +915,10 @@ export function createDnaNavigationRig(
     currentAngle += angularVelocity * dt;
 
     modulesOrbitGroup.rotation.y = currentAngle;
+    // The carriage rides down the spine with the visitor (clamped to the
+    // spine's length), so all six modules stay framed through the stage.
+    const carriageY = MathUtils.clamp(cameraPos.y - (isMobile ? 0.7 : 1.1), -55.5, -41.5) - rootGroup.position.y;
+    modulesOrbitGroup.position.y += (carriageY - modulesOrbitGroup.position.y) * (1 - Math.exp(-4.0 * dt));
     axisGroup.rotation.y = currentAngle * 0.45 + elapsed * 0.14;
 
     pulseAmp = Math.max(0, pulseAmp - dt * 1.65);
