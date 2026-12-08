@@ -163,7 +163,9 @@ const VEIN_FRAG = /* glsl */ `
   void main() {
     float core = exp(-vAcross * vAcross * 3.2);
     float pulse = flowPulse(vDist, vSeed);
-    vec3 c = evoColor(surfX(vC));
+    // The core radiates ultraviolet and orchid; each vein shades into the
+    // colour of the surface it feeds.
+    vec3 c = mix(evoColor(surfX(5.35 + vSeed * 0.6)), evoColor(surfX(vC)), smoothstep(0.06, 0.26, vDist));
     // Brighter toward the node: the light originates in the centre.
     float source = mix(1.0, 0.55, smoothstep(0.0, 1.6, vDist));
     vec3 col = c * (0.32 + 1.5 * pulse) * source + vec3(1.0) * pulse * core * 0.35;
@@ -319,7 +321,7 @@ const LEAF_FRAG = /* glsl */ `
     float alpha;
     // Iridescent thin film on some membranes, near-clear on others.
     bool iri = vSeed > 0.58;
-    vec3 film = evoColor(mod(x + 2.4 * fres + 1.4 * vRank, 6.0));
+    vec3 film = evoColor(mod(x + 1.3 * fres + 0.6 * vRank, 6.0));
     if (vRegion > 1.5) {
       // Machined plate: a studio-strip reflection along its facets.
       vec3 R = reflect(-V, N);
@@ -565,7 +567,19 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   // Colour coordinate: the evolution runs across the planet, emerald low to
   // orchid high, broken into organic patches. The zones follow it.
   const AX = new Vector3(0.42, 0.86, 0.3).normalize();
-  const colourAt = (d: Vector3) => MathUtils.clamp(2.9 + 2.85 * d.dot(AX) + 0.95 * field(d), 0, 6);
+  const baseColourAt = (d: Vector3) => MathUtils.clamp(2.9 + 2.85 * d.dot(AX) + 0.95 * field(d), 0, 6);
+  // The hue drawn from it leans the lower two-thirds back toward emerald and
+  // teal and lets the electric-blue band stay a narrow transition, so the
+  // foundation stays green while the violet end still owns the crown.
+  const hueOf = (c: number) => (c < 4 ? c * 0.72 : 2.88 + (c - 4) * 1.56);
+  // A second ultraviolet / orchid region low on the opposite side, so the
+  // violet end of the evolution is not confined to the crystal crown. It
+  // recolours that side's forest and tissue; it does not change the zones.
+  const AX2 = new Vector3(-0.55, -0.45, 0.7).normalize();
+  const colourAt = (d: Vector3) => {
+    const patch = MathUtils.smoothstep(d.dot(AX2), 0.48, 0.82);
+    return MathUtils.lerp(hueOf(baseColourAt(d)), MathUtils.clamp(5.25 + 0.8 * field(d.clone().multiplyScalar(1.7)), 4.4, 6), patch);
+  };
   const zoneAt = (c: number) => (c < 2.05 ? 0 : c < 3.85 ? 1 : 2);
   const orderAt = (d: Vector3) => MathUtils.clamp((d.y + 1) / 2 + (rand() - 0.5) * 0.06, 0, 1);
 
@@ -610,7 +624,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   for (let i = 0; i < NT; i += 1) {
     const d = fib(NT, i, 2.9);
     const c = colourAt(d);
-    const z = zoneAt(c);
+    const z = zoneAt(baseColourAt(d));
     // Real relief: forests stand proud, tissue mid, mechanical sits low.
     const relief = 1 + 0.06 * field(d.clone().multiplyScalar(2.3));
     const r = (z === 0 ? 1.5 : z === 1 ? 1.44 : 1.38) * relief;
