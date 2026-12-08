@@ -31,7 +31,9 @@
 import {
   AdditiveBlending,
   BackSide,
+  BoxGeometry,
   BufferGeometry,
+  CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
   Group,
@@ -45,6 +47,7 @@ import {
   Points,
   ShaderMaterial,
   SphereGeometry,
+  TorusGeometry,
   Vector3,
 } from 'three';
 
@@ -436,6 +439,85 @@ const CRYSTAL_FRAG = /* glsl */ `
   }
 `;
 
+// ── Machined structure: rings, fins, hex joints and a strut lattice ──────
+// One patch of the body is engineered rather than grown. Same placement
+// rules as the crystals (base, axis, length, radius), opaque gunmetal that
+// reflects the organism's own colours, with a light band in each part that
+// the vein pulse runs through.
+const MECH_VERT = /* glsl */ `
+  attribute vec3 aBase;
+  attribute vec3 aAxis;
+  attribute vec4 aShape;   // x length (along axis), y radius, z twist, w unravel order
+  attribute vec3 aMInfo;   // x colour coord, y path dist, z pulse seed
+  attribute float aPart;   // 0 ring, 1 fin, 2 hex hub, 3 strut
+  uniform float uScale, uUnravel;
+  varying vec3 vView, vWorld, vLocal;
+  varying float vC, vDist, vLin, vPart, vDepth;
+  ${GLSL_DEPTH}
+  void main() {
+    vec3 A = normalize(aAxis);
+    vec3 up = abs(A.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 T = normalize(cross(up, A));
+    vec3 B = cross(A, T);
+    float tw = aShape.z;
+    vec3 T2 = T * cos(tw) + B * sin(tw);
+    vec3 B2 = cross(A, T2);
+    float k = smoothstep(aShape.w * 0.72, aShape.w * 0.72 + 0.2, uUnravel);
+    float grow = 1.0 - k;
+    vec3 p = aBase * uScale * (1.0 - 0.4 * k)
+      + (T2 * position.x + B2 * position.z) * aShape.y * grow
+      + A * position.y * aShape.x * grow;
+    vec4 w = modelMatrix * vec4(p, 1.0);
+    vWorld = w.xyz;
+    vView = cameraPosition - w.xyz;
+    vLocal = position;
+    vC = aMInfo.x;
+    vDist = aMInfo.y;
+    vLin = aMInfo.z;
+    vPart = aPart;
+    vDepth = farSide(w.xyz);
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`;
+
+const MECH_FRAG = /* glsl */ `
+  uniform float uFade;
+  uniform vec3 uLightDir;
+  varying vec3 vView, vWorld, vLocal;
+  varying float vC, vDist, vLin, vPart, vDepth;
+  ${GLSL_EVOLUTION}
+  ${GLSL_SURFACE}
+  void main() {
+    vec3 N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    vec3 V = normalize(vView);
+    if (dot(N, V) < 0.0) N = -N;
+    float ndv = max(dot(N, V), 0.0);
+    float fres = pow(1.0 - ndv, 3.0);
+    vec3 L = normalize(uLightDir);
+    vec3 R = reflect(-V, N);
+    float x = surfX(vC);
+    vec3 base = evoColor(x);
+    // Brushed gunmetal reflecting the organism, with a hard studio strip.
+    vec3 env = evoColor(mod(x + 1.2 + R.y * 1.8, 6.0));
+    float strip = exp(-pow((dot(R, L) - 0.45) / 0.06, 2.0));
+    float diff = 0.35 + 0.65 * max(dot(N, L), 0.0);
+    vec3 metal = vec3(0.1, 0.11, 0.12) * diff + env * (0.16 + 0.6 * fres) + vec3(0.898, 0.8824, 0.8392) * strip * 0.9;
+    // Light channel: the groove round each ring, the fin roots, the hub's
+    // bore and the struts' spine carry the vein pulse.
+    float d = vDist + (vPart > 2.5 ? vLocal.y * 0.12 : 0.0);
+    float pulse = flowPulse(d, vLin);
+    float band;
+    if (vPart < 0.5) band = smoothstep(0.045, 0.0, abs(vLocal.y - 0.32));
+    else if (vPart < 1.5) band = smoothstep(0.25, 0.0, vLocal.y) * 0.6;
+    else if (vPart < 2.5) band = smoothstep(0.5, 0.2, length(vLocal.xz)) * step(0.99, vLocal.y);
+    else band = 0.3;
+    vec3 col = metal + base * band * (0.6 + 2.4 * pulse) + vec3(1.0) * band * pulse * 0.6;
+    // Slightly translucent, like the rest of the body.
+    float a = (0.72 + 0.28 * max(band, fres)) * uFade;
+    gl_FragColor = vec4(col * vDepth * a, a);
+  }
+`;
+
 // ── Fibres: core → shell; they become the two helix backbones ───────────
 const FIBRE_VERT = /* glsl */ `
   attribute vec3 aEnd;      // shell end (start is near the core)
@@ -628,6 +710,11 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   const tips: VNode[] = [];
   const tipParent: VNode[] = [];
   const tipZone: number[] = [];
+  // The machined patch: low on the front-right of the body, facing the
+  // camera at first view, away from the crystal crown and the cellular core.
+  const AXM = new Vector3(0.45, -0.32, 0.83).normalize();
+  const mechAt = (d: Vector3) => d.dot(AXM) > 0.85;
+  const tipMech: boolean[] = [];
   for (let i = 0; i < NT; i += 1) {
     const d = fib(NT, i, 2.9);
     const c = colourAt(d);
@@ -639,6 +726,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     tips.push(mk(d, r, par));
     tipParent.push(par);
     tipZone.push(z);
+    tipMech.push(mechAt(d));
   }
 
   // Ribbon segments.
@@ -774,7 +862,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   const mLin: number[] = [];
   for (let i = 0; i < tips.length; i += 1) {
     const n = tips[i];
-    const z = tipZone[i];
+    const z = tipMech[i] ? 2 : tipZone[i];
     const K = z === 0 ? 5 : z === 1 ? 4 : 2;
     const rot = rand() * Math.PI * 2;
     const order = n.order;
@@ -862,7 +950,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
     const par = tipParent[i];
     const z = tipZone[i];
     // Clusters in the mechanical zone; single crystals interspersed elsewhere.
-    const count = z === 2 ? (i % 2 === 0 ? 3 : 1) : i % 5 === 0 ? 1 : 0;
+    const count = tipMech[i] ? 0 : z === 2 ? (i % 2 === 0 ? 3 : 1) : i % 5 === 0 ? 1 : 0;
     for (let q = 0; q < count; q += 1) {
       const at = par.p.clone().lerp(n.p, 0.85 + q * 0.05);
       // Lone crystals outside the crown stay small and sit inside the
@@ -874,6 +962,7 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   // Deeper mineral growth on the branch nodes, seen through the membranes.
   for (const n of L2) {
     const len = (0.14 + rand() * 0.12) * cs;
+    if (mechAt(n.dir)) continue; // the machined patch gets joints instead
     addCrystal(n.p, jitter(n.dir, 0.5), len, len * 0.2, n.c, n.dist, n.order, n.lin);
   }
   const nCry = cBase.length / 3;
@@ -909,6 +998,135 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
   crystals.renderOrder = 1;
   root.add(crystals);
   disposables.push(crystalBase, crystalGeo, crystalMat);
+
+  // ── Machined patch ──────────────────────────────────────────────────────
+  // Part geometry in a unit frame, Y along the outward axis, tagged per part.
+  const partPos: number[] = [];
+  const partTag: number[] = [];
+  const addPart = (g: BufferGeometry, tag: number) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    const a = ng.getAttribute('position');
+    for (let v = 0; v < a.count; v += 1) {
+      partPos.push(a.getX(v), a.getY(v), a.getZ(v));
+      partTag.push(tag);
+    }
+    g.dispose();
+    if (ng !== g) ng.dispose();
+  };
+  // Squared ring standing just proud of the surface.
+  addPart(new TorusGeometry(0.82, 0.1, 4, 28).rotateX(Math.PI / 2).rotateY(Math.PI / 4).translate(0, 0.32, 0), 0);
+  // Six radial fins from the hub out to the ring.
+  for (let f = 0; f < 6; f += 1) {
+    addPart(new BoxGeometry(0.5, 0.42, 0.05).translate(0.55, 0.21, 0).rotateY((f / 6) * Math.PI * 2), 1);
+  }
+  // Hex hub (the joint the twig plugs into).
+  addPart(new CylinderGeometry(0.26, 0.3, 0.5, 6).translate(0, 0.25, 0), 2);
+  const strutPos: number[] = [];
+  const strutTag: number[] = [];
+  {
+    const g = new BoxGeometry(1, 1, 1, 1, 1, 1).translate(0, 0.5, 0).toNonIndexed();
+    const a = g.getAttribute('position');
+    for (let v = 0; v < a.count; v += 1) {
+      strutPos.push(a.getX(v), a.getY(v), a.getZ(v));
+      strutTag.push(3);
+    }
+    g.dispose();
+  }
+  const mpBase: number[] = [];
+  const mpAxis: number[] = [];
+  const mpShape: number[] = [];
+  const mpInfo: number[] = [];
+  const msBase: number[] = [];
+  const msAxis: number[] = [];
+  const msShape: number[] = [];
+  const msInfo: number[] = [];
+  const ms = isMobile ? 1.3 : 1;
+  const mechTips: number[] = [];
+  for (let i = 0; i < tips.length; i += 1) {
+    if (!tipMech[i]) continue;
+    mechTips.push(i);
+    const n = tips[i];
+    const size = (0.085 + rand() * 0.025) * ms;
+    mpBase.push(n.p.x, n.p.y, n.p.z);
+    mpAxis.push(n.dir.x, n.dir.y, n.dir.z);
+    mpShape.push(size * 0.9, size, rand() * Math.PI, n.order);
+    mpInfo.push(n.c, n.dist, n.lin);
+  }
+  // Joints on the forks that feed the patch: a heavier hub and collar.
+  for (let i = 0; i < L2.length; i += 1) {
+    const n = L2[i];
+    if (!mechAt(n.dir)) continue;
+    const size = 0.1 * ms;
+    mpBase.push(n.p.x, n.p.y, n.p.z);
+    mpAxis.push(n.dir.x, n.dir.y, n.dir.z);
+    mpShape.push(size * 1.2, size, rand() * Math.PI, n.order);
+    mpInfo.push(n.c, n.dist, n.lin);
+  }
+  // Lattice: each machined tip is braced to its two nearest machined
+  // neighbours, at the surface and again at ring height.
+  const braced = new Set<string>();
+  const pushStrut = (a: Vector3, b: Vector3, thick: number, c: number, dist: number, lin: number, order: number) => {
+    const ax = b.clone().sub(a);
+    msBase.push(a.x, a.y, a.z);
+    msAxis.push(ax.x, ax.y, ax.z);
+    msShape.push(ax.length(), thick, 0, order);
+    msInfo.push(c, dist, lin);
+  };
+  for (const i of mechTips) {
+    const a = tips[i];
+    let b1 = -1, b2 = -1, v1 = -2, v2 = -2;
+    for (const j of mechTips) {
+      if (j === i) continue;
+      const v = a.dir.dot(tips[j].dir);
+      if (v > v1) { v2 = v1; b2 = b1; v1 = v; b1 = j; } else if (v > v2) { v2 = v; b2 = j; }
+    }
+    for (const j of [b1, b2]) {
+      if (j < 0) continue;
+      const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+      if (braced.has(key)) continue;
+      braced.add(key);
+      const b = tips[j];
+      const order = Math.min(a.order, b.order);
+      pushStrut(a.p, b.p, 0.006 * ms, (a.c + b.c) / 2, a.dist, a.lin, order);
+      const lift = 0.075 * ms;
+      pushStrut(a.p.clone().addScaledVector(a.dir, lift), b.p.clone().addScaledVector(b.dir, lift), 0.004 * ms, (a.c + b.c) / 2, a.dist, a.lin, order);
+    }
+  }
+  const mechMat = new ShaderMaterial({
+    vertexShader: MECH_VERT,
+    fragmentShader: MECH_FRAG,
+    transparent: true,
+    depthWrite: true,
+    side: DoubleSide,
+    blending: NormalBlending,
+    premultipliedAlpha: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uScale: { value: 1 },
+      uUnravel: { value: 0 },
+      uFade: { value: 1 },
+      uShift: { value: 0 },
+      uLightDir: { value: [0.6, 0.7, 0.4] },
+    },
+  });
+  const makeMech = (pos: number[], tag: number[], base: number[], axis: number[], shape: number[], info: number[]) => {
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('aPart', new Float32BufferAttribute(tag, 1));
+    g.setAttribute('aBase', new InstancedBufferAttribute(new Float32Array(base), 3));
+    g.setAttribute('aAxis', new InstancedBufferAttribute(new Float32Array(axis), 3));
+    g.setAttribute('aShape', new InstancedBufferAttribute(new Float32Array(shape), 4));
+    g.setAttribute('aMInfo', new InstancedBufferAttribute(new Float32Array(info), 3));
+    g.instanceCount = base.length / 3;
+    const m = new Mesh(g, mechMat);
+    m.frustumCulled = false;
+    m.renderOrder = 0;
+    root.add(m);
+    disposables.push(g);
+  };
+  makeMech(partPos, partTag, mpBase, mpAxis, mpShape, mpInfo);
+  makeMech(strutPos, strutTag, msBase, msAxis, msShape, msInfo);
+  disposables.push(mechMat);
 
   // ── Fibres (the node's radiating filaments; they become the backbones) ─
   const FIB = isMobile ? 96 : 240;
@@ -1018,14 +1236,15 @@ export function createOpeningOrganism(isMobile: boolean, disposables: Disposable
       light[0] = Math.sin(la) * 0.95;
       light[1] = 0.45 + 0.3 * Math.sin(time * 0.11);
       light[2] = -0.45 + 0.3 * Math.cos(la);
-      for (const m of [leafMat, fMat, dMat, veinMat, crystalMat]) {
+      for (const m of [leafMat, fMat, dMat, veinMat, crystalMat, mechMat]) {
         m.uniforms.uTime.value = time;
         m.uniforms.uUnravel.value = unravel;
         m.uniforms.uFade.value = fade;
       }
       for (const m of [leafMat, fMat, dMat]) m.uniforms.uSpin.value = spin;
-      for (const m of [leafMat, veinMat, crystalMat]) m.uniforms.uShift.value = shift;
-      for (const m of [leafMat, veinMat, crystalMat, dMat]) m.uniforms.uScale.value = scale;
+      for (const m of [leafMat, veinMat, crystalMat, mechMat]) m.uniforms.uShift.value = shift;
+      for (const m of [leafMat, veinMat, crystalMat, dMat, mechMat]) m.uniforms.uScale.value = scale;
+      mechMat.uniforms.uLightDir.value = light;
       fMat.uniforms.uEvo.value = evo;
       dMat.uniforms.uEvo.value = evo;
       leafMat.uniforms.uOpen.value = open;
