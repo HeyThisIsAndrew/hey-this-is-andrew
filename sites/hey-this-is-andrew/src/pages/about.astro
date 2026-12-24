@@ -5,6 +5,19 @@ import QuoteBand from '@andrew/ui/QuoteBand.astro';
 import SectionHeader from '@andrew/ui/SectionHeader.astro';
 import StorefrontCTA from '../components/StorefrontCTA.astro';
 import PressSection from '../components/PressSection.astro';
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import type { RemoteImage } from '@andrew/ui/types';
+import { childBrands } from '../data/brands';
+import { homeUrl } from '../data/nav';
+
+const sources = (image: ImageMetadata | RemoteImage) =>
+  'remote' in image ? { src: image.src, width: image.width, height: image.height } : { src: image };
+const brands = childBrands.map((brand) => ({
+  ...brand,
+  href: brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.id === 'sip-the-magic' ? `${homeUrl}brands/sip-the-magic/` : brand.url,
+  visual: brand.mediaSrc ?? brand.logoSrc,
+}));
 ---
 <BaseLayout
   title="About · HEY_THISISANDREW"
@@ -25,6 +38,16 @@ import PressSection from '../components/PressSection.astro';
     />
 
     <div id="story"><AboutSection full /></div>
+
+    <nav class="about-brands" aria-label="The three brands">
+      {brands.map((brand) => (
+        <a class="about-brand" href={brand.href} data-brand-id={brand.id}>
+          {brand.visual && <Image {...sources(brand.visual)} alt="" widths={[480, 720, 960]} sizes="(max-width: 767px) 100vw, 34vw" loading="lazy" />}
+          <span class="about-brand-name">{brand.name}</span>
+          <span class="about-brand-kicker">{brand.comingSoon ? 'Coming soon' : brand.kicker}</span>
+        </a>
+      ))}
+    </nav>
 
     <section class="about-referrals" aria-labelledby="referrals-heading">
       <div class="container shop-wrap">
@@ -107,4 +130,44 @@ import PressSection from '../components/PressSection.astro';
   .about-page :global(.press-section) {
     border-top: 1px solid var(--line);
   }
+
+  /* The opening quote fills the first screen's width. */
+  .about-page :global(.quote-band--cinematic .quote-band-inner) { max-width: min(92vw, 1500px); }
+  .about-page :global(.quote-band--cinematic blockquote p) { max-width: 26ch; margin-inline: auto; font-size: clamp(24px, 3.7vw, 76px); line-height: 1.22; }
+  .about-page > :global(.quote-band--cinematic) { padding-block: clamp(56px, 7vw, 140px); }
+
+  /* The story at reading size, beside a portrait worth looking at. */
+  .about-page :global(.about-section) { padding-block: clamp(56px, 6.5vw, 130px); }
+  .about-page :global(.about-body) { max-width: 62ch; font-size: clamp(17px, 1.25vw, 23px); line-height: 1.62; color: rgba(255, 255, 255, 0.84); }
+  .about-page :global(.about-body:first-child) { max-width: none; font-size: clamp(21px, 1.95vw, 38px); line-height: 1.42; color: #fff; }
+  .about-page :global(.about-body:first-child + .about-body) { margin-top: clamp(24px, 2.2vw, 44px); }
+  .about-page :global(.about-punchline) { margin-top: clamp(28px, 3vw, 56px); font-size: clamp(44px, 6.2vw, 128px); line-height: 0.92; letter-spacing: 0; }
+  .about-page :global(.about-portrait figcaption strong) { font-size: clamp(16px, 1.2vw, 22px); letter-spacing: 0.02em; }
+  .about-page :global(.about-portrait figcaption span) { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 400; color: rgba(255, 255, 255, 0.76); }
+  @media (min-width: 768px) {
+    .about-page :global(.about-grid) { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: clamp(36px, 5vw, 100px); }
+    .about-page :global(.about-portrait) { max-width: none; }
+    .about-page :global(.headshot-crop) { aspect-ratio: 4 / 5; }
+  }
+
+  .about-brands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
+  .about-brand { position: relative; display: grid; align-content: end; gap: 4px; min-height: clamp(260px, 27vw, 560px); padding: clamp(18px, 2vw, 40px); overflow: hidden; background: #0a0a0a; color: #fff; text-decoration: none; }
+  .about-brand :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* HQ's banner carries words: all of it shows, never a slice. */
+  .about-brand[data-brand-id='be'] :global(img) { height: auto; bottom: auto; object-fit: contain; }
+  .about-brand::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.62) 34%, rgba(0, 0, 0, 0.12) 75%); }
+  .about-brand > span { position: relative; z-index: 1; }
+  .about-brand-name { font: 700 clamp(26px, 2.5vw, 54px) / 1 var(--font-display); text-wrap: balance; }
+  .about-brand-kicker { font-size: clamp(14px, 1vw, 18px); color: rgba(255, 255, 255, 0.86); }
+  .about-brand:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
+  @media (hover: hover) { .about-brand:hover :global(img) { transform: scale(1.04); } }
+  @media (max-width: 767px) { .about-brands { grid-template-columns: 1fr; } .about-brand { min-height: 210px; } }
+  @media (prefers-reduced-motion: reduce) { .about-brand :global(img) { transition: none; } }
+
+  /* Follower counts as the numbers they are. */
+  .about-page :global(.stat-row) { display: block; padding: clamp(20px, 2.4vw, 44px) 0; }
+  .about-page :global(.stat-value) { font-size: clamp(72px, 10vw, 210px); line-height: 0.86; font-variant-numeric: tabular-nums; }
+  .about-page :global(.stat-label) { margin-top: 14px; font-size: clamp(18px, 1.4vw, 26px); letter-spacing: 0; text-transform: none; }
+  .about-page :global(:is(.stat-note, .stats-footnote, .assets-footnote)) { font-family: var(--font-body); font-size: clamp(14px, 1vw, 17px); letter-spacing: 0; text-transform: none; color: rgba(255, 255, 255, 0.76); }
+  .about-page :global(.contact-copy) { font-size: clamp(17px, 1.25vw, 23px); color: rgba(255, 255, 255, 0.84); }
 </style>

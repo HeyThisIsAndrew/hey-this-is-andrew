@@ -1,95 +1,53 @@
-import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
 
 /*
- * /gear: two views over one toolbar. The carousel (HQ featured deck, one
- * section open at a time) is the default; Show all lists every product as a
- * small tile, grouped by category. Data: sites/hey-this-is-andrew/src/data/gear.json.
+ * /gear: the whole kit on open shelves, one per category, under one search and
+ * category toolbar. Data: sites/hey-this-is-andrew/src/data/gear.json.
  */
 
+const GEAR = '/hey-this-is-andrew/gear/';
 const IDS = ['gear-bodies', 'gear-lenses', 'gear-lighting', 'gear-tools', 'gear-audio', 'gear-desk', 'brew', 'gear-gaming'];
 const CHIPS = ['cameras', 'lenses', 'lighting', 'support', 'audio', 'desk', 'cafe', 'gaming'];
+const TITLES = ['Cameras', 'Lenses', 'Lighting', 'Tools and Support', 'Audio', 'Command Station Desk', 'Cafe Bar', 'Gaming'];
 const COUNTS: Record<string, number> = { cameras: 5, lenses: 9, lighting: 2, support: 10, audio: 9, desk: 8, cafe: 13, gaming: 3 };
-const count = (page: Page) => page.locator('[data-grid-count]');
-const toggle = (page: Page) => page.locator('[data-all-toggle]');
-const showAll = async (page: Page) => {
-  await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('#gear-all-products')).toBeVisible();
-};
+
+/** Every product's short name by its full name, wherever it sits in the file. */
+const SHORT = new Map<string, string>();
+JSON.parse(readFileSync('sites/hey-this-is-andrew/src/data/gear.json', 'utf8'), (_key, value) => {
+  if (value?.name && value.shortName) SHORT.set(value.name, value.shortName);
+  return value;
+});
 
 test.describe('Gear page', () => {
-  test('carousel is the default view: the deck with one section open', async ({ page }) => {
-    await page.goto('/hey-this-is-andrew/gear/');
+  test('every shelf is open, in order, with every product on it', async ({ page }) => {
+    await page.goto(GEAR);
     await expect(page).toHaveTitle(/Gear · HEY_THISISANDREW/);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator('.gear-lede')).toHaveText('Behind the work. Updated as it evolves.');
     await expect(page.locator('[data-affiliate-disclosure]')).toContainText('As an Amazon Associate');
+    await expect(page.locator('[data-grid-count]')).toHaveText('59 products');
 
-    await expect(toggle(page)).toHaveText('Show all products');
-    await expect(page.locator('#gear-all-products')).toBeHidden();
-    await expect(page.locator('.box-idx')).toHaveCount(0);
-    await expect(page.locator('.box-title')).toHaveText(['Cameras', 'Lenses', 'Lighting', 'Tools and Support', 'Audio', 'Command Station Desk', 'Cafe Bar', 'Gaming']);
-    const sections = page.locator('.gear-accordion-section');
-    await expect(sections).toHaveCount(IDS.length);
-    for (let i = 0; i < IDS.length; i++) await expect(sections.nth(i)).toHaveId(IDS[i]);
-    await expect(page.locator('.gear-accordion-section.is-expanded')).toHaveCount(1);
-    await expect(page.locator('#gear-bodies')).toHaveClass(/is-expanded/);
-    await expect(page.locator('#gear-bodies .deck-card.active .card-title')).toHaveText('Sony a7IV');
-    await expect(count(page)).toHaveText('59 products');
-
-    // The active thumbnail: a white outline; the rest dimmed.
-    const active = page.locator('#gear-bodies .deck-thumb-tile.is-active');
-    await expect(active).toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
-    const dim = await page.locator('#gear-bodies .deck-thumb-tile:not(.is-active)').first().evaluate((el) => parseFloat(getComputedStyle(el).opacity));
-    expect(dim).toBeLessThan(0.7);
-
-    // Next and previous rotate the deck.
-    await page.locator('#gear-bodies [data-deck-next]').click();
-    await expect(page.locator('#gear-bodies .deck-card.active .card-title')).not.toHaveText('Sony a7IV');
-    await page.locator('#gear-bodies [data-deck-prev]').click();
-    await expect(page.locator('#gear-bodies .deck-card.active .card-title')).toHaveText('Sony a7IV');
-  });
-
-  test('carousel front card has the locked HQ hover', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium-desktop', 'hover needs a fine pointer');
-    await page.goto('/hey-this-is-andrew/gear/');
-    const card = page.locator('#gear-bodies .deck-card.active');
-    const img = card.locator('.card-img');
-    await expect(img).toHaveCSS('transition-duration', /0\.8s/);
-    await card.hover();
-    await expect(img).toHaveCSS('transform', 'matrix(1.03, 0, 0, 1.03, 0, 0)');
-    await expect(page.locator('#gear-bodies .deck-glow-layer.active')).toHaveCSS('opacity', '1');
-  });
-
-  test('Show all: small tiles grouped by category, every section open', async ({ page }) => {
-    await page.goto('/hey-this-is-andrew/gear/');
-    await showAll(page);
-    await expect(toggle(page)).toHaveText('Deck view');
-    await expect(page.locator('#gear-decks-view')).toBeHidden();
-
-    const sections = page.locator('.all-grid-section');
-    await expect(sections).toHaveCount(CHIPS.length);
+    const shelves = page.locator('.gear-shelf');
+    await expect(shelves).toHaveCount(IDS.length);
+    await expect(page.locator('.shelf-title')).toHaveText(TITLES);
     for (const [i, chip] of CHIPS.entries()) {
-      await expect(sections.nth(i)).toHaveAttribute('data-chip', chip);
-      await expect(sections.nth(i).locator('.all-grid-card')).toHaveCount(COUNTS[chip]);
+      await expect(shelves.nth(i)).toHaveId(IDS[i]);
+      await expect(shelves.nth(i)).toHaveAttribute('data-chip', chip);
+      await expect(shelves.nth(i).locator('[data-gear-item]:visible')).toHaveCount(COUNTS[chip]);
     }
-    await expect(page.locator('.all-grid-section-title')).toHaveText(['Cameras', 'Lenses', 'Lighting', 'Tools and Support', 'Audio', 'Command Station Desk', 'Cafe Bar', 'Gaming']);
     for (const hidden of ['Amaran PT1c', 'Light Dome Mini II', 'Weebill 3']) {
-      await expect(page.locator('.all-grid-card', { hasText: hidden })).toHaveCount(0);
+      await expect(page.locator('[data-gear-item]', { hasText: hidden })).toHaveCount(0);
     }
+  });
 
-    // Small tiles, never full-bleed panels.
-    const vw = page.viewportSize()!.width;
-    const tile = await page.locator('.all-grid-card').first().boundingBox();
-    expect(tile!.height).toBeLessThan(400);
-    if (vw >= 1100) expect(tile!.width).toBeLessThan(vw * 0.5);
-
-    // Short store labels, unchanged links.
-    for (const l of await page.locator('.all-card-cta').allTextContents()) expect(l.trim()).toMatch(/^View on [A-Za-z. ]+$/);
-    const viltrox = page.locator('.all-grid-card', { hasText: 'Viltrox AF 85mm f/2.0 EVO' });
-    await expect(viltrox.locator('.all-card-cta', { hasText: 'View on Amazon' })).toHaveAttribute('href', 'https://link.amazon/B03iIx6Ml');
-    await expect(viltrox.locator('.all-card-cta', { hasText: 'View on Viltrox' })).toHaveAttribute('href', 'https://viltrox.com/products/af-85mm-f2-0-fe?ref=thisisviltrox');
+  test('store buttons: short labels, unchanged links', async ({ page }) => {
+    await page.goto(GEAR);
+    for (const l of await page.locator('[data-gear-item] .store-cta').allTextContents()) expect(l.trim()).toMatch(/^(View on [A-Za-z. ]+|Watch my video)$/);
+    const viltrox = page.locator('[data-gear-item]', { hasText: 'Viltrox AF 85mm f/2.0 EVO' });
+    await expect(viltrox.locator('.store-cta', { hasText: 'View on Amazon' })).toHaveAttribute('href', 'https://link.amazon/B03iIx6Ml');
+    await expect(viltrox.locator('.store-cta', { hasText: 'View on Viltrox' })).toHaveAttribute('href', 'https://viltrox.com/products/af-85mm-f2-0-fe?ref=thisisviltrox');
 
     const expectedLinks: [string, string][] = [
       ['Sony a7IV', 'https://link.amazon/B0ikMLJoW'],
@@ -111,59 +69,57 @@ test.describe('Gear page', () => {
       ['Logitech C920x HD Pro PC Webcam with Microphone, Full HD 1080p/30fps Video', 'https://link.amazon/B03btRHL5'],
     ];
     for (const [name, href] of expectedLinks) {
-      const card = page.locator('.all-grid-card').filter({
-        has: page.locator('.all-card-name', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }),
-      });
-      await expect(card.locator('.all-card-cta', { hasText: 'View on Amazon' })).toHaveAttribute('href', href);
+      // A button's spoken label carries the product's short name when it has one.
+      const short = SHORT.get(name) ?? name;
+      await expect(page.getByRole('link', { name: `View on Amazon: ${short}`, exact: true })).toHaveAttribute('href', href);
     }
-
-    // Back to the carousel.
-    await toggle(page).click();
-    await expect(page.locator('#gear-decks-view')).toBeVisible();
-    await expect(toggle(page)).toHaveText('Show all products');
   });
 
-  test('search and category filter both views and hide empty sections', async ({ page }) => {
-    await page.goto('/hey-this-is-andrew/gear/');
+  test('the picture index goes to each shelf, clear of the masthead', async ({ page }) => {
+    await page.goto(GEAR);
+    const tiles = page.locator('.gear-index a');
+    await expect(tiles).toHaveCount(IDS.length);
+    for (const [i, id] of IDS.entries()) await expect(tiles.nth(i)).toHaveAttribute('href', `#${id}`);
+    await tiles.nth(4).click();
+    const title = page.locator('#gear-audio .shelf-title');
+    await expect(title).toBeInViewport();
+    await expect.poll(() => page.evaluate(() =>
+      document.querySelector('#gear-audio .shelf-title')!.getBoundingClientRect().top
+      - document.querySelector('.site-nav')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+  });
+
+  test('search and category narrow the shelves and hide the empty ones', async ({ page }) => {
+    await page.goto(GEAR);
     const input = page.locator('#gear-search-input');
     const select = page.locator('#gear-category-select');
+    const count = page.locator('[data-grid-count]');
     await expect(select.locator('option')).toHaveCount(9);
 
-    // Carousel: the matching section opens; the rest hide.
     await input.fill('90mm');
-    await expect(page.locator('.gear-accordion-section:visible')).toHaveCount(1);
-    await expect(page.locator('#gear-lenses')).toHaveClass(/is-expanded/);
-    await expect(page.locator('#gear-lenses .deck-card.active .card-title')).toContainText('90mm');
-    await expect(count(page)).toHaveText('1 product');
-
-    // Show all follows the same filter.
-    await showAll(page);
-    await expect(page.locator('.all-grid-section:visible')).toHaveCount(1);
-    await expect(page.locator('.all-grid-card:visible')).toHaveCount(1);
+    await expect(page.locator('.gear-shelf:visible')).toHaveCount(1);
+    await expect(page.locator('#gear-lenses [data-gear-item]:visible')).toHaveCount(1);
+    await expect(page.locator('#gear-lenses [data-gear-item]:visible')).toContainText('90mm');
+    await expect(count).toHaveText('1 product');
 
     await input.fill('zzzz');
     await expect(page.locator('#gear-empty-state')).toBeVisible();
-    await expect(page.locator('.all-grid-section:visible')).toHaveCount(0);
+    await expect(page.locator('.gear-shelf:visible')).toHaveCount(0);
     await page.locator('#gear-reset-btn').click();
-    await expect(count(page)).toHaveText('59 products');
-    await expect(page.locator('.all-grid-section:visible')).toHaveCount(CHIPS.length);
+    await expect(count).toHaveText('59 products');
+    await expect(page.locator('.gear-shelf:visible')).toHaveCount(CHIPS.length);
 
     await select.selectOption('cafe');
-    await expect(page.locator('.all-grid-section:visible')).toHaveCount(1);
-    await expect(page.locator('.all-grid-section[data-chip="cafe"] .all-grid-card:visible')).toHaveCount(13);
-    await expect(count(page)).toHaveText('13 products');
+    await expect(page.locator('.gear-shelf:visible')).toHaveCount(1);
+    await expect(page.locator('#brew [data-gear-item]:visible')).toHaveCount(13);
+    await expect(count).toHaveText('13 products');
   });
 
-  test('toolbar is one tight row on desktop', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium-desktop', 'desktop layout');
-    await page.goto('/hey-this-is-andrew/gear/');
-    const boxes = await page.locator('.gear-filter-toolbar > *').evaluateAll((els) =>
-      els.map((e) => e.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, h: r.height })));
-    for (let i = 1; i < boxes.length; i++) expect(boxes[i].left - boxes[i - 1].right).toBeLessThanOrEqual(24);
-    const mids = boxes.map((b) => (b.top + b.bottom) / 2);
-    expect(Math.max(...mids) - Math.min(...mids)).toBeLessThanOrEqual(2);
-    // The search, category and toggle controls share one height.
-    expect(new Set(boxes.slice(0, 3).map((b) => Math.round(b.h))).size).toBe(1);
+  test('the toolbar controls share one row and one height', async ({ page }) => {
+    await page.goto(GEAR);
+    const boxes = await page.locator('#gear-search-input, #gear-category-select').evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect()).map((r) => ({ mid: (r.top + r.bottom) / 2, h: r.height })));
+    expect(Math.abs(boxes[0].mid - boxes[1].mid)).toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes[0].h - boxes[1].h)).toBeLessThanOrEqual(2);
   });
 
   test('Shop the lists: three collection tiles, unchanged destinations', async ({ page }) => {
@@ -177,77 +133,16 @@ test.describe('Gear page', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('section and item links open their section in the carousel', async ({ page }) => {
-    await page.goto('/hey-this-is-andrew/gear/#brew');
-    await expect(page.locator('#brew')).toHaveClass(/is-expanded/);
-    await page.goto('/hey-this-is-andrew/gear/#gear-item-aputure-amaran-200d');
-    await expect(page.locator('#gear-lighting')).toHaveClass(/is-expanded/);
-    await expect(page.locator('#gear-lighting .deck-card.active')).toHaveAttribute('aria-label', 'Aputure Amaran 200d');
-  });
+  test('a link to one item lands on it, and a shelf link clears a filter hiding it', async ({ page }) => {
+    await page.goto(`${GEAR}#gear-item-aputure-amaran-200d`);
+    const item = page.locator('#gear-item-aputure-amaran-200d');
+    await expect(item).toBeInViewport();
+    await expect(item).toContainText('Aputure Amaran 200d');
 
-  test('expanding a section below Cameras never forcefully scrolls the user down and keeps the section in view', async ({ page }) => {
-    await page.goto('/hey-this-is-andrew/gear/');
-    await expect(page.locator('#gear-bodies')).toHaveClass(/is-expanded/);
-
-    // Case A: position Lenses cleanly in view (without Playwright's own pre-click scroll skewing scrollY),
-    // then expand Lenses below Cameras and assert the browser never forcefully scrolls down.
-    const lensesBar = page.locator('#gear-lenses .gear-accordion-header-bar');
-    await lensesBar.scrollIntoViewIfNeeded();
-    const scrollBeforeA = await page.evaluate(() => window.scrollY);
-    await lensesBar.click();
-    await expect(page.locator('#gear-lenses')).toHaveClass(/is-settled/);
-
-    const caseA = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>('.site-nav');
-      const headerBar = document.querySelector<HTMLElement>('#gear-lenses .gear-accordion-header-bar');
-      const activeCard = document.querySelector<HTMLElement>('#gear-lenses .deck-card.active');
-      const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
-      const barRect = headerBar?.getBoundingClientRect();
-      const cardRect = activeCard?.getBoundingClientRect();
-      return {
-        scrollY: window.scrollY,
-        barTop: barRect?.top ?? -1,
-        barBottom: barRect?.bottom ?? -1,
-        cardTop: cardRect?.top ?? -1,
-        navBottom,
-        vh: window.innerHeight,
-      };
-    });
-    expect(caseA.scrollY).toBeLessThanOrEqual(scrollBeforeA + 2);
-    expect(caseA.barTop).toBeGreaterThanOrEqual(caseA.navBottom - 2);
-    expect(caseA.barBottom).toBeLessThan(caseA.vh);
-    expect(caseA.cardTop).toBeLessThan(caseA.vh);
-
-    // Case B: scrolled down with Lenses open above, clicking Audio must never scroll down or pull Audio above the header.
-    await page.evaluate(() => {
-      const audio = document.getElementById('gear-audio');
-      const nav = document.querySelector<HTMLElement>('.site-nav');
-      const navBottom = nav ? nav.getBoundingClientRect().bottom : 80;
-      if (audio) {
-        const y = window.scrollY + audio.getBoundingClientRect().top - (navBottom + 24);
-        window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
-      }
-    });
-    const scrollBeforeB = await page.evaluate(() => window.scrollY);
-    expect(scrollBeforeB).toBeGreaterThan(0);
-    await page.locator('#gear-audio .gear-accordion-header-bar').click();
-    await expect(page.locator('#gear-audio')).toHaveClass(/is-settled/);
-
-    const caseB = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>('.site-nav');
-      const headerBar = document.querySelector<HTMLElement>('#gear-audio .gear-accordion-header-bar');
-      const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
-      const barRect = headerBar?.getBoundingClientRect();
-      return {
-        scrollY: window.scrollY,
-        barTop: barRect?.top ?? -1,
-        barBottom: barRect?.bottom ?? -1,
-        navBottom,
-        vh: window.innerHeight,
-      };
-    });
-    expect(caseB.scrollY).toBeLessThanOrEqual(scrollBeforeB + 2);
-    expect(caseB.barTop).toBeGreaterThanOrEqual(caseB.navBottom - 2);
-    expect(caseB.barBottom).toBeLessThan(caseB.vh);
+    await page.locator('#gear-search-input').fill('90mm');
+    await expect(item).toBeHidden();
+    await page.evaluate(() => { location.hash = '#brew'; });
+    await expect(page.locator('#brew .shelf-title')).toBeInViewport();
+    await expect(page.locator('[data-grid-count]')).toHaveText('59 products');
   });
 });

@@ -167,26 +167,31 @@ test.describe('Global QA', () => {
     await assertCloseBtnWorks();
   });
 
-  test('Latest filters: Video and Writing toggle, equal widths, deep links', async ({ page }) => {
+  test('All Updates: a full wall, four filters that toggle, and deep links', async ({ page }) => {
     await page.goto('./latest/');
+    await expect(page.getByRole('heading', { level: 1, name: 'All Updates' })).toBeVisible();
+    expect(await page.locator('#latest-list > li').count()).toBeGreaterThan(40);
     const tabs = page.locator('#latest .filter-tab');
-    await expect(tabs).toHaveText(['Video', 'Writing']);
-    const [a, b] = await tabs.evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().width));
-    expect(Math.abs(a - b)).toBeLessThan(1);
-    const unfiltered = (kind: string) => page.locator(`#latest-list [data-kind="${kind}"]:not([hidden])`).count();
-    await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'false');
-    await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'false');
-    const writingCount = await unfiltered('writing');
-    expect(writingCount).toBeGreaterThan(0);
+    await expect(tabs).toHaveText(['Video', 'Shorts', 'Writing', 'Photos']);
+    const widths = await tabs.evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().width));
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+    const shown = (kind: string) => page.locator(`#latest-list [data-kind="${kind}"]:not([hidden])`).count();
+    const before: Record<string, number> = {};
+    for (const kind of ['video', 'short', 'writing', 'photos']) {
+      before[kind] = await shown(kind);
+      expect(before[kind]).toBeGreaterThan(0);
+    }
+    for (const tab of await tabs.all()) await expect(tab).toHaveAttribute('aria-pressed', 'false');
     await tabs.nth(0).click();
     await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'true');
-    expect(await unfiltered('writing')).toBe(0);
+    expect(await shown('writing')).toBe(0);
     await tabs.nth(0).click();
     await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'false');
-    expect(await unfiltered('writing')).toBe(writingCount);
+    expect(await shown('writing')).toBe(before.writing);
     await page.goto('./latest/?filter=writing#latest');
-    await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
-    expect(await unfiltered('video')).toBe(0);
+    await expect(tabs.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    expect(await shown('writing')).toBe(before.writing);
+    expect(await shown('video')).toBe(0);
   });
 
   test('/build redirects to /writing/#goals and /writing goals modal works', async ({ page }) => {
