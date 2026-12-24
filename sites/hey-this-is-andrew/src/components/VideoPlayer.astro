@@ -38,6 +38,7 @@
 
 <script>
   import { flipZoomOpen, lockBody, trapFocus, prefersReducedMotion } from '../lib/spatial.ts';
+  import { inertOthers } from '@andrew/ui/scripts/inert-others.ts';
   import { playWhenReady } from '../lib/youtube-start.ts';
 
   const player = document.getElementById('video-player');
@@ -86,7 +87,9 @@
       player.hidden = false;
 
       unlock = lockBody();
-      untrap = trapFocus(player);
+      const releaseKeys = trapFocus(player);
+      const releasePage = inertOthers(player);
+      untrap = () => { releaseKeys(); releasePage(); };
 
       // FLIP zoom: the tapped card/slide expands into the player.
       closeZoom = flipZoomOpen({
@@ -171,7 +174,7 @@
       if (e.key === 'Escape') {
         e.preventDefault();
         close();
-      } else if (e.key === ' ' && e.target !== iframe && !['input', 'textarea'].includes((e.target as HTMLElement)?.tagName?.toLowerCase())) {
+      } else if (e.key === ' ' && e.target !== iframe && !['input', 'textarea', 'button', 'a'].includes((e.target as HTMLElement)?.tagName?.toLowerCase())) {
         e.preventDefault();
         isPaused = !isPaused;
         const cmd = isPaused ? 'pauseVideo' : 'playVideo';

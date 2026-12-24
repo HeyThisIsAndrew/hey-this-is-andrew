@@ -235,6 +235,16 @@ export function flipZoomOpen(opts: {
 
   const startInset = insetOf(rectOf(source));
   let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    overlay.style.transition = "";
+    opts.onDone?.();
+  };
+  // Before the reduced-motion return below: closing reads it either way.
+  const onEnd = (e: TransitionEvent) => {
+    if (e.propertyName === "clip-path") finish();
+  };
 
   // Start state: clipped to the source.
   overlay.style.visibility = "visible";
@@ -243,7 +253,8 @@ export function flipZoomOpen(opts: {
 
   if (reduced) {
     overlay.style.clipPath = "inset(0px 0px 0px 0px)";
-    opts.onDone?.();
+    // Two frames on: only then is it visible, and able to take the focus.
+    requestAnimationFrame(() => requestAnimationFrame(finish));
     return closeFn;
   }
 
@@ -253,15 +264,6 @@ export function flipZoomOpen(opts: {
   overlay.style.transition = `clip-path ${duration}ms ${easing}`;
   overlay.style.clipPath = "inset(0px 0px 0px 0px)";
 
-  const finish = () => {
-    if (done) return;
-    done = true;
-    overlay.style.transition = "";
-    opts.onDone?.();
-  };
-  const onEnd = (e: TransitionEvent) => {
-    if (e.propertyName === "clip-path") finish();
-  };
   overlay.addEventListener("transitionend", onEnd, { once: true });
   window.setTimeout(finish, duration + 120);
 
