@@ -108,6 +108,21 @@ that touches the site redeploys it. Details: `CLOUDFLARE.md`.
 
 Preview any site locally first: `corepack pnpm --filter my-new-site dev`.
 
+## Cookies and accessibility (every site)
+
+Every site has the shared cookie bar, "Cookie settings" and an Accessibility
+page, and a new site gets them from the starter.
+
+- **Trackers.** Each site lists its own in `src/data/trackers.ts`. Nothing on
+  the list loads until a visitor taps Accept. An empty list means the bar never
+  shows. Never paste a tracking script anywhere else. When you add one, update
+  the site's Privacy page too.
+- **Videos and embeds** that would start by themselves wait for the answer with
+  `whenAllowed()` from `@andrew/ui/consent/consent`.
+- **The check.** `pnpm build:sites`, then `pnpm test:sites`, opens every page of
+  every site at phone and desktop size. It fails if anything tracks before
+  Accept or breaks WCAG 2.2 AA. It runs on every pull request.
+
 ## pnpm commands (whole workspace)
 
 These need pnpm: put `corepack ` in front if `pnpm` alone is not found.
@@ -118,6 +133,8 @@ These need pnpm: put `corepack ` in front if `pnpm` alone is not found.
 | `pnpm build` | builds every site and the starter (a quick "is anything broken?") |
 | `pnpm test` | runs every site's checks |
 | `pnpm new-site <name>` | makes a new site from the starter |
+| `pnpm build:sites` | builds every site the way it is served |
+| `pnpm test:sites` | checks tracking and accessibility on every page |
 | `pnpm cf list` / `pnpm cf deploy <site>` | Cloudflare sites, and deploying one by hand (`CLOUDFLARE.md`) |
 | `pnpm --filter <site> dev` | runs one site locally |
 

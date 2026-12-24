@@ -89,3 +89,39 @@ jobs:
           fi
       - name: Run Playwright E2E tests
         run: pnpm exec playwright test
+
+  sites:
+    name: Every site, consent & accessibility
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build every site
+        run: pnpm build:sites
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
+      - name: Verify Chromium runtime
+        # Hosted runners already include Chromium's shared libraries. Avoid
+        # package-mirror downloads unless a browser launch needs them.
+        run: |
+          if ! pnpm exec node --input-type=module -e "import { chromium } from '@playwright/test'; const browser = await chromium.launch(); await browser.close();"; then
+            timeout 180s pnpm exec playwright install-deps chromium
+          fi
+      - name: No tracking before Accept, and WCAG 2.2 AA on every page
+        run: pnpm test:sites
