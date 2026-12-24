@@ -1,7 +1,18 @@
 ---
-/** UGC: three tall frames side by side, edge to edge, one for each group. */
+/** UGC: three tall pictures side by side, edge to edge, one for each group.
+ *  A group uses its own photo when it has one here, else its first video's still. */
+import { Image } from 'astro:assets';
+import camera from '../../assets/ugc/sony-ecm-m1.jpg';
+import carajillo from '../../assets/ugc/ccc-carajillo.webp';
+import wallet from '../../assets/ugc/double-oak-wallet.jpg';
 import { UGC_GROUPS } from '../../data/ugc';
 import { UGC_HREF } from '../../data/nav';
+
+const PHOTOS: Record<string, { src: ImageMetadata; at: string }> = {
+  'camera-gear': { src: camera, at: '50% 30%' },
+  'coffee-and-bar': { src: carajillo, at: '50% 55%' },
+  lifestyle: { src: wallet, at: '60% 18%' },
+};
 ---
 <section id="ugc" class="hu h-beat" aria-labelledby="ugc-title" data-pn-entry data-pn-label="UGC">
   <div class="hu-head h-wrap">
@@ -13,7 +24,11 @@ import { UGC_HREF } from '../../data/nav';
     {UGC_GROUPS.map((group) => (
       <li>
         <a class="hu-shot" href={`${UGC_HREF}#${group.id}`}>
-          <img src={group.videos[0].src} alt="" width="1080" height="1920" loading="lazy" decoding="async" />
+          {PHOTOS[group.id] ? (
+            <Image src={PHOTOS[group.id].src} alt="" widths={[480, 800, PHOTOS[group.id].src.width]} sizes="(max-width: 767px) 60vw, 34vw" quality={88} style={`object-position: ${PHOTOS[group.id].at}`} loading="lazy" decoding="async" />
+          ) : (
+            <img src={group.videos[0].src} alt="" width="1080" height="1920" loading="lazy" decoding="async" />
+          )}
           <span class="hu-name">{group.name}</span>
         </a>
       </li>
