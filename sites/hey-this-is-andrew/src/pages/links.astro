@@ -11,10 +11,11 @@ import cccPour from '../assets/hero-media/ccc-pour.jpg';
 import hqLogo from '../assets/brand-logos/be-hq-crown.png';
 import cccLogo from '../assets/brand-logos/ccc-logo.png';
 import { PERSONAL_BRAND } from '../data/brand';
-import { SOCIALS, WORK_WITH_ME_HREF, PRIVACY_HREF, homeUrl } from '../data/nav';
+import { RESUME_HREF, SOCIALS, WORK_WITH_ME_HREF, PRIVACY_HREF, homeUrl } from '../data/nav';
 import { CONTACT } from '../data/contact';
 import { formatFeedDate } from '../lib/dates';
-import { getLatestArticles, getLatestVideos } from '../lib/latest-content';
+import { getLatestArticles } from '../lib/latest-content';
+import { getVideos } from '../lib/videos';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const linksUrl = Astro.site ? new URL(`${base}/links/`, Astro.site).href : PERSONAL_BRAND.linksUrl;
@@ -31,13 +32,14 @@ const [logo, cccArt, hqMark, cccMark] = await Promise.all([
 ]);
 
 const date = (iso: string) => formatFeedDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' });
-const [videos, articles] = await Promise.all([getLatestVideos(3), getLatestArticles(2)]);
+const videos = getVideos(3);
+const articles = await getLatestArticles(2);
 const tiles: LinksHubTile[] = [
   ...videos.map((v) => ({
-    iso: v.date,
-    title: v.title, href: v.url, external: true, format: 'Video', playerUrl: v.url,
-    meta: v.dateEstimated ? undefined : date(v.date),
-    art: v.image ? { src: v.image, srcset: v.imageSrcset } : null,
+    iso: v.iso,
+    title: v.title, href: v.href, external: true, format: 'Video', playerUrl: v.href,
+    meta: v.date,
+    art: { src: v.image, srcset: v.srcset },
   })),
   ...articles.map((a) => ({
     iso: a.date,
@@ -63,6 +65,7 @@ const youtube = accounts.find((s) => s.label === 'YouTube');
     tagline="Creator. Photographer. Coffee drinker."
     logo={{ src: logo.src, width: Number(logo.attributes.width), height: Number(logo.attributes.height) }}
     primary={{ label: 'Explore the full site', href: homeUrl }}
+    hire={{ label: 'Work with me', href: WORK_WITH_ME_HREF }}
     channel={youtube && { ...youtube, label: 'Subscribe on YouTube', href: `${youtube.href}?sub_confirmation=1` }}
     socials={accounts.filter((s) => s !== youtube)}
     brands={[
@@ -73,7 +76,7 @@ const youtube = accounts.find((s) => s.label === 'YouTube');
     tiles={tiles}
     tilesMore={{ label: 'All updates', href: `${homeUrl}latest/` }}
     utility={[
-      { label: 'Work with me', href: WORK_WITH_ME_HREF },
+      { label: 'Résumé', href: RESUME_HREF },
       { label: 'My gear', href: `${base}/gear/` },
       { label: 'Press kit', href: `${base}/about/#press` },
     ]}

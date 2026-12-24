@@ -1,0 +1,149 @@
+---
+/**
+ * The résumé. Every fact comes from src/data/resume.json, which the homepage
+ * reads too. No phone number, email address or city belongs in that file.
+ * The PDF button shows only when public/resume.pdf is there at build time.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import resume from '../data/resume.json';
+import { WORK_WITH_ME_HREF } from '../data/nav';
+import { sitePath } from '../lib/site-path';
+
+const hasPdf = fs.existsSync(path.join(process.cwd(), 'public/resume.pdf'));
+---
+<BaseLayout
+  title="Andrew Baxter résumé | HEY_THISISANDREW"
+  description="Résumé of Andrew Baxter: test automation engineer, PlayStation 2015 to 2024, now building apps, websites and AI agents."
+>
+  <article class="cv">
+    <header class="cv-head">
+      <h1 class="cv-title">Résumé</h1>
+      <p class="cv-who">Andrew Baxter, {resume.place}. {resume.title}.</p>
+      <p class="cv-actions">
+        {hasPdf && <a class="cv-btn cv-btn--main" href={sitePath('/resume.pdf')}>Download PDF</a>}
+        <a class:list={['cv-btn', { 'cv-btn--main': !hasPdf }]} href={resume.linkedin} target="_blank" rel="noopener">LinkedIn</a>
+      </p>
+    </header>
+
+    <section class="cv-row" aria-labelledby="cv-summary">
+      <h2 id="cv-summary">Summary</h2>
+      <p class="cv-summary">{resume.summary}</p>
+    </section>
+
+    <section class="cv-row" aria-labelledby="cv-experience">
+      <h2 id="cv-experience">Experience</h2>
+      <div>
+        <ol class="cv-jobs">
+          {resume.jobs.map((job) => (
+            <li class="cv-job">
+              <p class="cv-when">{job.when}</p>
+              <div>
+                <h3>{job.role}</h3>
+                <p class="cv-where">{job.where}</p>
+                <ul>{job.points.map((point) => <li>{point}</li>)}</ul>
+              </div>
+            </li>
+          ))}
+          <li class="cv-job">
+            <p class="cv-when">Earlier</p>
+            <ul class="cv-earlier">
+              {resume.earlier.map((job) => <li><strong>{job.where}</strong>, {job.role}, {job.when}</li>)}
+            </ul>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="cv-row" aria-labelledby="cv-games">
+      <h2 id="cv-games">Shipped games</h2>
+      <ul class="cv-games">
+        {resume.games.map((game) => <li><strong>{game.title}</strong><span>{game.platforms}</span></li>)}
+      </ul>
+    </section>
+
+    <section class="cv-row" aria-labelledby="cv-skills">
+      <h2 id="cv-skills">Skills</h2>
+      <dl class="cv-skills">
+        {resume.skills.map((skill) => <div><dt>{skill.group}</dt><dd>{skill.items}</dd></div>)}
+      </dl>
+    </section>
+
+    <section class="cv-row" aria-labelledby="cv-certificates">
+      <h2 id="cv-certificates">Certificates</h2>
+      <ul class="cv-certs">
+        {resume.certificates.map((c) => <li><strong>{c.name}</strong><span>{[c.from, c.when].filter(Boolean).join(', ')}</span></li>)}
+      </ul>
+    </section>
+
+    <aside class="cv-end">
+      <p>Want to work together?</p>
+      <a class="cv-btn" href={WORK_WITH_ME_HREF}>Work with me</a>
+    </aside>
+  </article>
+</BaseLayout>
+
+<style>
+  .cv { width: min(100% - 2 * clamp(16px, 4vw, 72px), 1280px); margin-inline: auto; padding-block: clamp(20px, 3vw, 56px) clamp(24px, 4vw, 64px); font: 400 clamp(16px, 1.1vw, 19px) / 1.55 var(--font-body); color: rgba(255, 255, 255, 0.8); }
+  .cv :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; }
+  .cv :is(ul, ol) { padding: 0; list-style: none; }
+  .cv strong { font-weight: 600; color: #fff; }
+  .cv section { padding-block: clamp(22px, 2.6vw, 44px); }
+
+  .cv-head { padding-bottom: clamp(24px, 3vw, 52px); }
+  .cv-title { font: 700 clamp(84px, 17vw, 280px) / 0.82 var(--font-display); letter-spacing: -0.02em; text-transform: uppercase; color: #fff; }
+  .cv-who { padding-top: clamp(18px, 2vw, 32px); font-size: clamp(17px, 1.5vw, 26px); line-height: 1.4; color: #fff; }
+  .cv-actions { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 18px; }
+  .cv-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 26px; border: 1px solid rgba(255, 255, 255, 0.5); color: #fff; font: 700 15px / 1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; transition: background-color 0.2s ease, color 0.2s ease; }
+  .cv-btn--main, .cv-btn:hover { border-color: #fff; background: #fff; color: #080808; }
+  .cv-btn--main:hover { background: #d8d8d8; }
+  .cv-btn:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+  .cv-row { display: grid; grid-template-columns: clamp(150px, 17vw, 240px) minmax(0, 1fr); gap: 12px clamp(20px, 3vw, 56px); border-top: 1px solid rgba(255, 255, 255, 0.28); }
+  .cv-row > h2 { font: 700 clamp(22px, 1.8vw, 32px) / 1.1 var(--font-display); color: #fff; }
+  .cv-summary { max-width: 62ch; font-size: clamp(17px, 1.45vw, 25px); line-height: 1.5; color: #fff; }
+
+  .cv-job { display: grid; grid-template-columns: clamp(130px, 13vw, 200px) minmax(0, 1fr); gap: 4px clamp(16px, 2vw, 36px); padding-block: clamp(16px, 1.6vw, 28px); border-top: 1px solid rgba(255, 255, 255, 0.13); }
+  .cv-job:first-child { padding-top: 0; border-top: 0; }
+  .cv-job:last-child { padding-bottom: 0; }
+  .cv-when { font-size: 15px; line-height: 1.5; color: rgba(255, 255, 255, 0.66); }
+  .cv-job h3 { font: 700 clamp(22px, 1.8vw, 32px) / 1.12 var(--font-display); color: #fff; }
+  .cv-where { padding-top: 4px; color: #fff; }
+  .cv-job div > ul { display: grid; gap: 6px; max-width: 68ch; padding-top: 10px; }
+  .cv-job div > ul > li { position: relative; padding-left: 18px; }
+  .cv-job div > ul > li::before { content: ''; position: absolute; left: 0; top: 0.74em; width: 8px; height: 1px; background: rgba(255, 255, 255, 0.6); }
+  .cv-earlier { display: grid; gap: 6px; }
+
+  .cv-games, .cv-certs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px clamp(16px, 2vw, 36px); }
+  .cv-games span, .cv-certs span { display: block; }
+  .cv-skills { display: grid; gap: 10px; }
+  .cv-skills > div { display: grid; grid-template-columns: clamp(130px, 13vw, 200px) minmax(0, 1fr); gap: 0 clamp(16px, 2vw, 36px); }
+  .cv-skills dt { font-weight: 600; color: #fff; }
+
+  .cv-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; padding-top: clamp(22px, 2.6vw, 44px); border-top: 1px solid rgba(255, 255, 255, 0.28); }
+  .cv-end p { font: 700 clamp(28px, 3.2vw, 56px) / 1 var(--font-display); color: #fff; }
+
+  @media (max-width: 767px) {
+    .cv-title { font-size: 25vw; }
+    .cv-row, .cv-job { grid-template-columns: minmax(0, 1fr); }
+    .cv-games, .cv-certs { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .cv-skills { gap: 14px; }
+    .cv-skills > div { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media print {
+    :global(html), :global(body) { background: #fff !important; }
+    :global(#site .masthead), :global(.site-footer), :global(#scroll-progress), :global(.page-nav), :global(#command-palette), :global(#video-player), :global(.skip-link), .cv-actions, .cv-end { display: none !important; }
+    :global(body::before), :global(body::after) { display: none !important; }
+    :global(#site main), :global(#site .site-camera-stage) { padding: 0 !important; background: none !important; }
+    .cv { width: 100%; padding: 0; font-size: 10pt; line-height: 1.4; }
+    .cv, .cv :is(h1, h2, h3, p, li, dt, dd, strong, span) { color: #000; }
+    .cv-title { font-size: 34pt; }
+    .cv-who, .cv-summary { font-size: 11pt; }
+    .cv section { padding-block: 10pt; }
+    .cv-row, .cv-job, .cv-end { border-color: #999; }
+    .cv-job { padding-block: 7pt; break-inside: avoid; }
+    .cv-job div > ul > li::before { background: #000; }
+  }
+</style>

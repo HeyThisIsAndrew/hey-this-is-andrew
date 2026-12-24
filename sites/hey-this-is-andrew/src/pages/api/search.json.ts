@@ -1,47 +1,49 @@
 import { getCollection } from 'astro:content';
-import { articleHref, getPublishedArticles } from '../../lib/articles';
-import { cleanFeedText } from '../../lib/feed-text';
+import { RESUME_HREF, WORK_WITH_ME_HREF } from '../../data/nav';
+import { articleHref, getPublishedArticles, resolveLocalRendition } from '../../lib/articles';
+import { getVideos, plainTitle } from '../../lib/videos';
 
 // The search palette's index (@andrew/ui CommandPalette). Every URL carries
 // the site's base: on GitHub Pages the site lives under /hey-this-is-andrew/,
 // and root-relative links from here landed on the domain root.
+// `keywords` are the plain words that bring an entry up first, in this order.
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 
+const PAGES = [
+  { id: 'work-with-me', title: 'Work With Me', kicker: 'Hire Andrew', url: WORK_WITH_ME_HREF, keywords: ['hire', 'ugc', 'price', 'prices', 'pricing', 'rates', 'website', 'websites', 'work', 'services', 'contact', 'brand deal'] },
+  { id: 'resume', title: 'Résumé', kicker: 'Experience', url: RESUME_HREF, keywords: ['resume', 'cv', 'experience', 'qa', 'playstation', 'sony interactive', 'hire', 'jobs', 'skills'] },
+  { id: 'about', title: 'About', kicker: 'My story', url: `${base}/about/`, keywords: ['about', 'andrew', 'bio', 'story'] },
+  { id: 'gear', title: 'Gear', kicker: 'What I use', url: `${base}/gear/`, keywords: ['gear', 'camera', 'kit'] },
+  { id: 'build-in-public', title: 'Build in Public', kicker: 'Notes from the build', url: `${base}/writing/`, keywords: ['build', 'writing', 'notes', 'articles', 'goals', 'reelay'] },
+  { id: 'brands-overview', title: 'Brands', kicker: 'What I run', url: `${base}/brands/`, keywords: ['brands'] },
+  { id: 'ccc', title: 'Capture Create Caffeinate', kicker: 'Drink photography', url: `${base}/ccc/`, keywords: ['ccc', 'capture', 'photography', 'photos', 'cocktail', 'coffee'] },
+  { id: 'press-kit', title: 'Press kit', kicker: 'Numbers and logos', url: `${base}/about/#press`, keywords: ['press', 'media kit', 'logo', 'stats'] },
+  { id: 'latest', title: 'Latest', kicker: 'All updates', url: `${base}/latest/`, keywords: ['latest', 'new', 'videos', 'shorts'] },
+  { id: 'links', title: 'Links', kicker: 'Everywhere to find me', url: `${base}/links/`, keywords: ['links', 'social', 'instagram', 'tiktok', 'youtube'] },
+];
+
 export async function GET() {
-  const projects = await getCollection('projects');
-  const goals = await getCollection('goals');
   const gear = await getCollection('gear');
-  const articles = getPublishedArticles();
 
   const searchData = [
-    { id: 'brands-overview', title: 'Brands', kicker: 'The lanes', url: `${base}/brands/`, type: 'page', excludeFromDefault: false },
-    // Published Coffee Talk articles mirrored on /writing/
-    ...articles.map((a) => ({
+    ...PAGES.map((page) => ({ ...page, type: 'page', excludeFromDefault: false })),
+    ...getVideos().map((v) => ({
+      id: v.id,
+      title: v.title,
+      kicker: v.date,
+      url: v.href,
+      image: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
+      type: 'video',
+      excludeFromDefault: false,
+    })),
+    ...getPublishedArticles().map((a) => ({
       id: `article-${a.slug}`,
-      title: cleanFeedText(a.title),
-      kicker: cleanFeedText(a.tags[0] || 'Writing'),
+      title: plainTitle(a.title),
+      kicker: plainTitle(a.tags[0] || 'Writing'),
       url: articleHref(a),
+      image: resolveLocalRendition(a.image)?.src,
       type: 'article',
-      excludeFromDefault: false,
-    })),
-    // There is no page per project: a project is a row of Selected Work
-    // (it opens in place), or its own external link.
-    ...projects.map((p) => ({
-      id: p.id,
-      title: p.data.title,
-      kicker: p.data.role || 'Project',
-      url: p.data.link || `${base}/#work`,
-      type: 'project',
-      excludeFromDefault: false,
-    })),
-    // Each goal group is a row of the /build accordion, under its own id.
-    ...goals.map((g) => ({
-      id: `goal-${g.id}`,
-      title: g.data.title,
-      kicker: 'Goal',
-      url: `${base}/build/#${g.id}`,
-      type: 'goal',
       excludeFromDefault: false,
     })),
     // The full kit is its own page.

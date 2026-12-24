@@ -13,7 +13,8 @@ export const HOME_SECTIONS: PageSection[] = [
 ];
 
 export const BUILD_SECTIONS: PageSection[] = [
-  { id: 'writing', label: 'Writing' },
+  { id: 'building', label: "What I'm building now" },
+  { id: 'writing', label: 'Notes from the build' },
   { id: 'goals', label: 'Goals' },
 ];
 

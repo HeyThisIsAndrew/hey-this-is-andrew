@@ -1,166 +1,118 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import AboutSection from '../components/AboutSection.astro';
-import QuoteBand from '@andrew/ui/QuoteBand.astro';
-import SectionHeader from '@andrew/ui/SectionHeader.astro';
-import StorefrontCTA from '../components/StorefrontCTA.astro';
-import PressSection from '../components/PressSection.astro';
+/**
+ * About: the story first, beside one straight portrait. Then the brands, a
+ * quote, and the press kit.
+ */
 import { Image } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
 import type { RemoteImage } from '@andrew/ui/types';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PressSection from '../components/PressSection.astro';
+import portrait from '../assets/hero-media/portrait.jpg';
 import { childBrands } from '../data/brands';
-import { homeUrl } from '../data/nav';
+import { RESUME_HREF, WORK_WITH_ME_HREF } from '../data/nav';
 
 const sources = (image: ImageMetadata | RemoteImage) =>
   'remote' in image ? { src: image.src, width: image.width, height: image.height } : { src: image };
-const brands = childBrands.map((brand) => ({
-  ...brand,
-  href: brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.id === 'sip-the-magic' ? `${homeUrl}brands/sip-the-magic/` : brand.url,
-  visual: brand.mediaSrc ?? brand.logoSrc,
-}));
 ---
 <BaseLayout
   title="About · HEY_THISISANDREW"
-  description="HEY_THISISANDREW: Andrew Baxter, creator, photographer, coffee drinker, building in public and figuring it out as I go."
+  description="Andrew Baxter spent 13 years in games, from QA to Junior Software Engineer at PlayStation. Now Andrew tests creator gear, makes videos, and builds apps."
 >
   <div class="about-page">
-    <h1 class="vh">About Andrew Baxter</h1>
-    {/* Flush top cinematic quote band directly below the fixed navbar,
-        followed by story, referrals, and the press kit. Nav anchors stay on
-        the sections' own ids (story, press, contact). */}
-    <QuoteBand
-      variant="cinematic"
-      eyebrow="A quote I live by"
-      label="A quote Andrew lives by"
-      quote="Nothing is ever as good or as bad as it seems, and when you look back on your life, you won't be upset about the thing that happened to you; you'll be upset about how you responded to it."
-      attribution="Scott Galloway"
-      attributionHref="https://www.instagram.com/profgalloway/"
-    />
-
-    <div id="story"><AboutSection full /></div>
-
-    <nav class="about-brands" aria-label="The three brands">
-      {brands.map((brand) => (
-        <a class="about-brand" href={brand.href} data-brand-id={brand.id}>
-          {brand.visual && <Image {...sources(brand.visual)} alt="" widths={[480, 720, 960]} sizes="(max-width: 767px) 100vw, 34vw" loading="lazy" />}
-          <span class="about-brand-name">{brand.name}</span>
-          <span class="about-brand-kicker">{brand.comingSoon ? 'Coming soon' : brand.kicker}</span>
-        </a>
-      ))}
-    </nav>
-
-    <section class="about-referrals" aria-labelledby="referrals-heading">
-      <div class="container shop-wrap">
-        <SectionHeader variant="rule" id="referrals-heading" title="Referrals & Kit" />
-        <StorefrontCTA label="Referrals and kit" />
+    <section id="story" class="ab-story" aria-labelledby="about-title">
+      <div class="ab-photo">
+        <Image src={portrait} alt="Andrew Baxter" widths={[600, 1000, 1600]} sizes="(max-width: 767px) 170vw, 1100px" loading="eager" fetchpriority="high" />
+      </div>
+      <div class="ab-copy">
+        <h1 id="about-title" class="ab-title">Andrew Baxter</h1>
+        <p class="ab-lead">I spent 13 years in games, from QA to Junior Software Engineer at PlayStation. Now I test creator gear, make videos, and build my own apps.</p>
+        <p>I run a few brands in public. HEY_THISISANDREW is my own. BE Unconventional HQ is a small press outlet covering movies, TV, games, and events. Capture Create Caffeinate is photo and video for bars, restaurants, and events. My goal is to turn my passions into my career, and this is where you follow the journey.</p>
+        <p>I shoot on Sony Alpha cameras with professional lighting, and I edit in DaVinci Resolve, Lightroom, and Photoshop. I use AI to teach me how to master my tools, not to create content for me.</p>
+        <p>The through line is simple: be yourself, put the work out there, and show the process, not just the result.</p>
+        <p class="ab-links">
+          <a href={RESUME_HREF}>See my résumé</a>
+          <a href={WORK_WITH_ME_HREF}>Work with me</a>
+        </p>
       </div>
     </section>
+
+    <section class="ab-brands" aria-label="The brands">
+      {childBrands.map((brand) => {
+        const Tag = brand.comingSoon ? 'div' : 'a';
+        const visual = brand.mediaSrc ?? brand.logoSrc;
+        return (
+          <Tag class="ab-brand" href={brand.comingSoon ? undefined : brand.url} data-brand-id={brand.id}>
+            {visual ? (
+              <Image {...sources(visual)} alt="" widths={[480, 720, 960]} sizes="(max-width: 767px) 100vw, 34vw" loading="lazy" class={brand.mediaFit === 'contain' ? 'is-whole' : undefined} />
+            ) : (
+              <span class="ab-cup" aria-hidden="true" set:html={brand.teaserSvg ?? ''} />
+            )}
+            <span class="ab-brand-name">{brand.name}</span>
+            {brand.comingSoon && <span class="ab-brand-soon">Coming soon</span>}
+          </Tag>
+        );
+      })}
+    </section>
+
+    <figure class="ab-quote">
+      <blockquote>Nothing is ever as good or as bad as it seems, and when you look back on your life, you won't be upset about the thing that happened to you; you'll be upset about how you responded to it.</blockquote>
+      <figcaption>A quote I live by, from <a href="https://www.instagram.com/profgalloway/" target="_blank" rel="noopener">Scott Galloway</a></figcaption>
+    </figure>
 
     <PressSection />
   </div>
 </BaseLayout>
 
 <style>
-  :global(html:has(.about-page)) {
-    --about-measure: 1360px;
+  .about-page { --gutter: clamp(16px, 4vw, 72px); --maxw: min(100% - 2 * var(--gutter), 1520px); }
+  :global(body:has(.about-page) .client-work-footer-contact) { display: none; }
+
+  .ab-story { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr); align-items: start; gap: clamp(28px, 5vw, 100px); width: var(--maxw); margin-inline: auto; padding-block: clamp(20px, 3vw, 56px) clamp(40px, 5vw, 96px); }
+  .ab-photo { aspect-ratio: 4 / 5; overflow: hidden; background: #060606; }
+  .ab-photo :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 45.5% 0; }
+  .ab-title { margin: 0; font: 700 clamp(56px, 8vw, 150px) / 0.86 var(--font-display); letter-spacing: -0.012em; text-transform: uppercase; color: #fff; }
+  .ab-copy p { margin: clamp(14px, 1.3vw, 24px) 0 0; max-width: 60ch; font: 400 clamp(16px, 1.2vw, 21px) / 1.62 var(--font-body); color: rgba(255, 255, 255, 0.76); }
+  .ab-copy .ab-lead { margin-top: clamp(20px, 2.2vw, 40px); max-width: 36ch; font-size: clamp(20px, 1.9vw, 34px); line-height: 1.38; color: #fff; }
+  .ab-links { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+  .ab-links a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+
+  .ab-brands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; padding: 0; border-block: 1px solid var(--line); background: var(--line); }
+  .ab-brand { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-height: clamp(200px, 20vw, 400px); padding: clamp(16px, 1.6vw, 30px); overflow: hidden; background: #0b0b0b; color: #fff; text-decoration: none; }
+  .ab-brand[data-brand-id='be'] { background: radial-gradient(ellipse 70% 80% at 50% 38%, #3a0709, #0d0d0d 78%); }
+  .ab-brand :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.7s cubic-bezier(0.25, 1, 0.5, 1); }
+  .ab-brand :global(img.is-whole) { inset: 14% 15% 30%; width: 70%; height: 56%; object-fit: contain; }
+  .ab-brand::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.88), transparent); }
+  .ab-brand[data-brand-id='be']::after { content: none; }
+  .ab-cup { position: absolute; inset: 0 0 18%; display: grid; place-items: center; color: rgba(255, 255, 255, 0.6); }
+  .ab-cup :global(svg) { height: 52%; }
+  .ab-brand-name, .ab-brand-soon { position: relative; z-index: 1; }
+  .ab-brand-name { font: 700 clamp(20px, 1.8vw, 34px) / 1.05 var(--font-display); text-transform: uppercase; }
+  .ab-brand-soon { font: 400 14px / 1.3 var(--font-body); color: rgba(255, 255, 255, 0.76); white-space: nowrap; }
+  a.ab-brand:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
+  @media (hover: hover) { a.ab-brand:hover :global(img) { transform: scale(1.04); } }
+
+  .ab-quote { width: var(--maxw); margin: 0 auto; padding-block: clamp(36px, 4.4vw, 84px); }
+  .ab-quote blockquote { margin: 0; max-width: 58ch; font: 400 clamp(18px, 1.6vw, 28px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.86); }
+  .ab-quote figcaption { margin-top: 12px; font: 400 15px / 1.4 var(--font-body); color: rgba(255, 255, 255, 0.62); }
+  .ab-quote a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; text-underline-offset: 4px; }
+
+  /* The press kit, at this page's scale. */
+  .about-page :global(.press-section) { border-top: 1px solid var(--line); }
+  .about-page :global(.press-section .stats-list) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(20px, 3vw, 56px); }
+  .about-page :global(.stat-row) { display: block; padding: clamp(18px, 1.8vw, 32px) 0; }
+  .about-page :global(.stat-value) { font-size: clamp(48px, 6vw, 120px); line-height: 0.9; }
+  .about-page :global(.stat-label) { margin-top: 10px; font-family: var(--font-body); font-size: clamp(16px, 1.2vw, 21px); letter-spacing: 0; text-transform: none; }
+  .about-page :global(:is(.stat-note, .stats-footnote, .assets-footnote)) { font-family: var(--font-body); font-size: 14px; letter-spacing: 0; text-transform: none; color: rgba(255, 255, 255, 0.7); }
+  .about-page :global(.contact-copy) { font-size: clamp(16px, 1.2vw, 21px); color: rgba(255, 255, 255, 0.8); }
+
+  @media (max-width: 767px) {
+    .ab-story { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .ab-photo { aspect-ratio: 1; }
+    .ab-title { font-size: 15.4vw; }
+    .ab-brands { grid-template-columns: minmax(0, 1fr); }
+    .about-page :global(.press-section .stats-list) { grid-template-columns: minmax(0, 1fr); }
+    .about-page :global(.stat-row) { padding: 14px 0; }
   }
-
-  @media (min-width: 1920px) {
-    :global(html:has(.about-page)) {
-      --about-measure: 1560px;
-    }
-  }
-
-  @media (min-width: 2560px) {
-    :global(html:has(.about-page)) {
-      --about-measure: 1840px;
-    }
-  }
-
-  @media (min-width: 3400px) {
-    :global(html:has(.about-page)) {
-      --about-measure: 2160px;
-      font-size: 115%;
-    }
-  }
-
-  @media (min-width: 1600px) {
-    :global(html[data-screen-4k]:has(.about-page)) {
-      font-size: 115%;
-    }
-  }
-
-  .about-page {
-    --maxw: var(--about-measure);
-  }
-
-  /* Flush directly under the fixed navbar; keeps border-top off so only the
-     navbar's bottom hairline and drop shadow frame the top edge. */
-  .about-page > :global(.quote-band--cinematic) {
-    border-top: 0;
-    background: #050505;
-  }
-
-  /* Work With Me is consolidated into the Press kit button row on /about/. */
-  :global(body:has(.about-page) .client-work-footer-contact) {
-    display: none;
-  }
-
-  .about-referrals {
-    padding-block: clamp(2rem, 4vw, 3.25rem);
-    border-top: 1px solid var(--line);
-  }
-
-  .shop-wrap {
-    padding-block: 0;
-    border-top: 0;
-  }
-
-  .shop-wrap :global(.storefront) {
-    margin-top: 0;
-  }
-
-  .about-page :global(.press-section) {
-    border-top: 1px solid var(--line);
-  }
-
-  /* The opening quote fills the first screen's width. */
-  .about-page :global(.quote-band--cinematic .quote-band-inner) { max-width: min(92vw, 1500px); }
-  .about-page :global(.quote-band--cinematic blockquote p) { max-width: 26ch; margin-inline: auto; font-size: clamp(24px, 3.7vw, 76px); line-height: 1.22; }
-  .about-page > :global(.quote-band--cinematic) { padding-block: clamp(56px, 7vw, 140px); }
-
-  /* The story at reading size, beside a portrait worth looking at. */
-  .about-page :global(.about-section) { padding-block: clamp(56px, 6.5vw, 130px); }
-  .about-page :global(.about-body) { max-width: 62ch; font-size: clamp(17px, 1.25vw, 23px); line-height: 1.62; color: rgba(255, 255, 255, 0.84); }
-  .about-page :global(.about-body:first-child) { max-width: none; font-size: clamp(21px, 1.95vw, 38px); line-height: 1.42; color: #fff; }
-  .about-page :global(.about-body:first-child + .about-body) { margin-top: clamp(24px, 2.2vw, 44px); }
-  .about-page :global(.about-punchline) { margin-top: clamp(28px, 3vw, 56px); font-size: clamp(44px, 6.2vw, 128px); line-height: 0.92; letter-spacing: 0; }
-  .about-page :global(.about-portrait figcaption strong) { font-size: clamp(16px, 1.2vw, 22px); letter-spacing: 0.02em; }
-  .about-page :global(.about-portrait figcaption span) { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 400; color: rgba(255, 255, 255, 0.76); }
-  @media (min-width: 768px) {
-    .about-page :global(.about-grid) { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: clamp(36px, 5vw, 100px); }
-    .about-page :global(.about-portrait) { max-width: none; }
-    .about-page :global(.headshot-crop) { aspect-ratio: 4 / 5; }
-  }
-
-  .about-brands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
-  .about-brand { position: relative; display: grid; align-content: end; gap: 4px; min-height: clamp(260px, 27vw, 560px); padding: clamp(18px, 2vw, 40px); overflow: hidden; background: #0a0a0a; color: #fff; text-decoration: none; }
-  .about-brand :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  /* HQ's banner carries words: all of it shows, never a slice. */
-  .about-brand[data-brand-id='be'] :global(img) { height: auto; bottom: auto; object-fit: contain; }
-  .about-brand::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.62) 34%, rgba(0, 0, 0, 0.12) 75%); }
-  .about-brand > span { position: relative; z-index: 1; }
-  .about-brand-name { font: 700 clamp(26px, 2.5vw, 54px) / 1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; text-wrap: balance; }
-  .about-brand-kicker { font-size: clamp(14px, 1vw, 18px); color: rgba(255, 255, 255, 0.86); }
-  .about-brand:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
-  @media (hover: hover) { .about-brand:hover :global(img) { transform: scale(1.04); } }
-  @media (max-width: 767px) { .about-brands { grid-template-columns: 1fr; } .about-brand { min-height: 210px; } }
-  @media (prefers-reduced-motion: reduce) { .about-brand :global(img) { transition: none; } }
-
-  /* Follower counts as the numbers they are. */
-  .about-page :global(.stat-row) { display: block; padding: clamp(20px, 2.4vw, 44px) 0; }
-  .about-page :global(.stat-value) { font-size: clamp(72px, 10vw, 210px); line-height: 0.86; font-variant-numeric: tabular-nums; }
-  .about-page :global(.stat-label) { margin-top: 14px; font-size: clamp(18px, 1.4vw, 26px); letter-spacing: 0; text-transform: none; }
-  .about-page :global(:is(.stat-note, .stats-footnote, .assets-footnote)) { font-family: var(--font-body); font-size: clamp(14px, 1vw, 17px); letter-spacing: 0; text-transform: none; color: rgba(255, 255, 255, 0.76); }
-  .about-page :global(.contact-copy) { font-size: clamp(17px, 1.25vw, 23px); color: rgba(255, 255, 255, 0.84); }
+  @media (prefers-reduced-motion: reduce) { .ab-brand :global(img) { transition: none; } a.ab-brand:hover :global(img) { transform: none; } }
 </style>

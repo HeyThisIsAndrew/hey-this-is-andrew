@@ -10,6 +10,8 @@ interface Props {
   fallbackImageSrc?: string;
   /** Optional IANA timezone used when comparing event dates (defaults to visitor local date). */
   timezone?: string;
+  /** Leave out the picture box on a result that has no picture. */
+  hideEmptyImage?: boolean;
 }
 const {
   endpoint: endpointProp = '/api/search-index.json',
@@ -18,6 +20,7 @@ const {
   inputLabel = 'Search',
   fallbackImageSrc,
   timezone,
+  hideEmptyImage = false,
 } = Astro.props;
 /* A root-relative endpoint is resolved against the site's base, so a site
    served from a subpath fetches its own index and not the domain root's. */
@@ -32,6 +35,7 @@ const endpoint = endpointProp.startsWith('/') && siteBase && !endpointProp.start
   transition:persist="command-palette"
   data-fallback-src={fallbackImageSrc || undefined}
   data-timezone={timezone || undefined}
+  data-hide-empty-image={hideEmptyImage ? '' : undefined}
   data-endpoint={endpoint}
 >
   <div class="cmd-palette-content">
@@ -322,7 +326,7 @@ const endpoint = endpointProp.startsWith('/') && siteBase && !endpointProp.start
           img.alt = '';
           img.loading = 'lazy';
           a.appendChild(img);
-        } else {
+        } else if (!document.getElementById('command-palette')?.hasAttribute('data-hide-empty-image')) {
           /*
             The box is appended UNCONDITIONALLY, with or without a source.
 
@@ -507,7 +511,14 @@ const endpoint = endpointProp.startsWith('/') && siteBase && !endpointProp.start
       if (!query) {
         renderResults(defaultResults(), true);
       } else {
-        renderResults(fuse.search(query));
+        // An entry can carry `keywords`: the plain words that should bring it
+        // up first, in the order the index lists its entries.
+        const plain = (text: unknown) => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const q = plain(query);
+        const named = searchData.filter((d) =>
+          Array.isArray(d.keywords) && d.keywords.some((k: unknown) => plain(k) === q || (q.length > 2 && plain(k).startsWith(q)))
+        );
+        renderResults([...named.map((item) => ({ item })), ...fuse.search(query).filter((r: any) => !named.includes(r.item))]);
       }
       activeIndex = -1;
       updateActiveState();

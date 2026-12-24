@@ -23,8 +23,8 @@ const sources = (image: ImageMetadata | RemoteImage) =>
         const Tag = brand.url && !isComingSoon ? 'a' : 'article';
         const href = brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.url;
         const visual = brand.mediaSrc ?? brand.logoSrc;
-        // A banner this wide carries words: show all of it, never a slice.
-        const isBanner = Boolean(visual && visual.width / visual.height > 2);
+        // A logo is shown whole: never cropped, and never twice.
+        const isBanner = brand.mediaFit === 'contain';
         return (
           <Tag
             class:list={['brand-tile', { 'is-link': Tag === 'a', 'is-coming-soon': isComingSoon, 'is-banner': isBanner }]}
@@ -57,7 +57,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
             </div>
             <div class="brand-tile-footer">
               <div class:list={['brand-tile-brand', `brand-tile-brand--${brand.id}`]}>
-                {brand.logoSrc && (
+                {brand.logoSrc && !isBanner && (
                   <div class="brand-logo-frame">
                     <Image
                       {...sources(brand.logoSrc)}
@@ -79,11 +79,6 @@ const sources = (image: ImageMetadata | RemoteImage) =>
                 )}
                 {isComingSoon && (
                   <span class="brand-door-status font-mono">Coming Soon</span>
-                )}
-                {brand.id === 'sip-the-magic' && (
-                  <a class="brand-tile-open" href={`${homeUrl}brands/sip-the-magic/`}>
-                    See the page <span aria-hidden="true">&rarr;</span>
-                  </a>
                 )}
                 {Tag === 'article' && brand.links && brand.links.length > 0 && (
                   <div class="brand-tile-links" aria-label={`${brand.name} social channels`}>
@@ -240,27 +235,18 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     object-position: center;
   }
 
-  /* The whole banner, over a floor in its own colours. */
+  /* The whole logo, over a floor in its own colours. */
   .is-banner .brand-tile-visual {
-    background: linear-gradient(180deg, #050505 0%, #160304 46%, #050505 100%);
+    background: radial-gradient(ellipse 70% 72% at 50% 44%, #3a0709, #0d0d0d 78%);
   }
   .is-banner .brand-tile-image {
     position: absolute;
     top: 45%;
+    left: 8%;
+    width: 84%;
     height: auto;
-    aspect-ratio: 3 / 1;
     object-fit: contain;
     translate: 0 -50%;
-    mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
-  }
-
-  /* On a phone the empty edges of the banner go, so the words read. */
-  @media (max-width: 1023px) {
-    .is-banner .brand-tile-image {
-      width: 150%;
-      max-width: none;
-      left: -25%;
-    }
   }
 
   .brand-tile-teaser {
@@ -498,24 +484,6 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   }
 
-  .brand-tile-open {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    min-height: 44px;
-    margin-top: 0.35rem;
-    padding: 0 18px;
-    background: #f5f5f5;
-    color: #080808;
-    font: 700 13px / 1 var(--font-display);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    text-decoration: none;
-    pointer-events: auto;
-  }
-  .brand-tile-open:is(:hover, :focus-visible) { background: #fff; }
-  .brand-tile-open:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-
   .brand-tile-social:is(:hover, :focus-visible) {
     background: #f0f0f0;
     color: #080808;
@@ -643,7 +611,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     }
   }
 
-  /* HQ across the top at its banner's own shape, so all of it shows, and
+  /* HQ across the top with its whole logo, and
      the two picture brands side by side below. */
   @media (min-width: 1024px) {
     .brands-cinematic-wrap {
@@ -683,7 +651,9 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     }
 
     .is-banner .brand-tile-image {
-      top: 42%;
+      top: 46%;
+      left: 22%;
+      width: 56%;
     }
 
     .brand-tile .brand-logo-frame,

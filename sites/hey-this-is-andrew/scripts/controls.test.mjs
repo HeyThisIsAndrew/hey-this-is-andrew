@@ -89,10 +89,10 @@ assert.match(elevator, /Watch video on Instagram/, 'a zoomed reel has a play pat
 assert.doesNotMatch(bacc, /if \(fullscreen && e\.detail > 0\) viewBrand\(i\)/, 'a closed brand only opens on the first tap (two steps)');
 assert.match(bacc, /choose\(i\); \/\/ step one: open it/, 'step one opens the brand');
 assert.match(bacc, /viewBrand\(i\); \/\/ step two: into its view/, 'step two goes into the view');
-const about = read(new URL('../src/components/AboutSection.astro', import.meta.url));
-assert.doesNotMatch(about, /about-bar-link/, 'no About Andrew link in the Meet The Creator bar');
-assert.match(about, /<p class="about-punchline">BUILDING IN PUBLIC\.<\/p>/, 'the punchline is one line');
-assert.doesNotMatch(about.split('<style>')[0], /—/, 'no em dashes in the About copy');
+const about = read(new URL('../src/pages/about.astro', import.meta.url));
+assert.doesNotMatch(about, /tape|rotate\(/, 'no taped or tilted photo on About');
+assert.ok(about.indexOf('ab-lead') < about.indexOf('ab-quote'), 'on About the story comes before the quote');
+assert.doesNotMatch(about, /\u2014/, 'no em dashes in the About copy');
 const now = read(new URL('../src/data/now.ts', import.meta.url));
 assert.match(now, /NOW_MONTH = new Date\(\)\.toLocaleDateString\('en-US'/, 'the Now month is the build month, never typed by hand');
 const nowItems = JSON.parse(read(new URL('../src/data/now.json', import.meta.url)));

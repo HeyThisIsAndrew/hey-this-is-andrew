@@ -86,6 +86,7 @@ import { getCollection } from 'astro:content';
 import { cleanFeedText } from './feed-text';
 import { getInstagramPhotos } from './instagram';
 import { getSocialLatest } from './social-latest';
+import { HIDDEN_VIDEO_IDS, plainTitle } from './videos';
 import type { ImageMetadata } from 'astro';
 
 // ---- BE Unconventional HQ: build-time RSS ingestion ----
@@ -255,7 +256,7 @@ export async function getNetworkFeed(limit = 8, depth: FeedDepth = {}): Promise<
   ];
 
   return items
-    .map((i) => ({ ...i, title: cleanFeedText(i.title), excerpt: i.excerpt ? cleanFeedText(i.excerpt) : undefined }))
+    .map((i) => ({ ...i, title: plainTitle(i.title), excerpt: i.excerpt ? cleanFeedText(i.excerpt) : undefined }))
     .sort((a, b) => timeOf(b.date) - timeOf(a.date))
     .slice(0, limit);
 }
@@ -271,11 +272,11 @@ export async function getAllUpdates(): Promise<UpdateItem[]> {
   const latestShorts = getSocialLatest().latest.youtube_shorts ?? [];
   const covers = await Promise.all(latestShorts.map((s) => shortCover(s.id, s.thumbnail)));
   const shorts = latestShorts.flatMap((s, i): UpdateItem[] => {
-    if (!s.url || !s.title || !s.published_at || seen.has(s.url)) return [];
+    if (!s.url || !s.title || !s.published_at || seen.has(s.url) || HIDDEN_VIDEO_IDS.has(s.id)) return [];
     return [{
       brand: 'htia',
       kind: 'short',
-      title: cleanFeedText(s.title),
+      title: plainTitle(s.title),
       date: s.published_at,
       url: s.url,
       image: covers[i],

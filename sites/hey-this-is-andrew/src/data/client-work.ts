@@ -1,9 +1,8 @@
 /** Andrew's final approval, November 16, 2026. Keep all monetary amounts here. */
 export const CLIENT_WORK = {
-  paragraph: 'I build websites for small businesses and creators. I built my own site, and I built a landing page for a henna artist in Santa Barbara. I work from your reference and your own words, so the site sounds like you. You approve every word before I build, and I show you the proof when it is done. If you want a site, send me your reference and tell me what you want it to do.',
-  intakeUrl: 'https://docs.google.com/forms/d/e/1FAIpQLSembinzQEhmxcitj6vr3Ql_mMjGAGs13QmpOv3-0DX79BoCaQ/viewform',
+  paragraph: 'I build websites for small businesses and creators. I built my own site. I work from your reference and your own words, so the site sounds like you. You approve every word before I build, and I show you the proof when it is done. If you want a site, send me your reference and tell me what you want it to do.',
   wordingListUrl: 'https://docs.google.com/document/d/1NRzhQcVhvf5dIjh_1kZrmAQoR_wbSMJQh49OWT2iRWA/copy',
-  intakeNote: 'Fill out the form first, then I will send you the Wording List to approve, line by line, before I build anything.',
+  intakeNote: 'Answer the questions first, then I will send you the Wording List to approve, line by line, before I build anything.',
   steps: [
     'Send your reference and wording.',
     'I make the Wording List, every word from your reference, exactly as you wrote it.',
@@ -48,7 +47,7 @@ export const CLIENT_WORK_TIERS = [
     revisions: '2 revision rounds included, extra round $250, extra page $400.',
     included: [
       'Everything in Tier 1, plus 6 pages total (Home, About, Services or Gear, Work or Gallery, Contact, plus one brand page)',
-      'Built in the monorepo, Astro, shared packages/ui and packages/tokens',
+      'Built to load fast and easy to update',
       'Brand sections, About, Contact',
       'SEO basics, titles, descriptions, sitemap',
       'Mobile and desktop, light and dark if the brand needs it',

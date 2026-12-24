@@ -39,7 +39,7 @@ interface Props {
   /** Keep the page out of search engines (hero concept previews). */
   noindex?: boolean;
   /** Link preview image: a path under public/ (e.g. "/ccc/og.jpg"),
-   *  1200x630. Omitted: the site's og-image.png. */
+   *  1200x630. Omitted: the site's og-portrait.jpg. */
   image?: string;
   /** The side pane's title: the page's own name (default: the title before its dot/pipe). */
   pane?: string;
@@ -59,6 +59,7 @@ const {
 const paneHeading = pane ?? (title.split('·')[0].split('|')[0].trim() || 'HEY_THISISANDREW');
 
 import siteData from '../data/site.json';
+import resume from '../data/resume.json';
 
 // Link preview image and canonical URLs: the build's own origin (config
 // `site`) plus its base path, so the Cloudflare build never points at
@@ -66,7 +67,7 @@ import siteData from '../data/site.json';
 const siteUrl = Astro.site
   ? new URL(import.meta.env.BASE_URL, Astro.site).href.replace(/\/$/, '')
   : siteData.url;
-const ogImage = image ? (/^https?:\/\//i.test(image) ? image : `${siteUrl}${image}`) : `${siteUrl}/og-image.png`;
+const ogImage = image ? (/^https?:\/\//i.test(image) ? image : `${siteUrl}${image}`) : `${siteUrl}/og-portrait.jpg`;
 const baseUrl = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 // Canonical: the production origin plus this page's path (which already
 // carries the base path on the production build).
@@ -111,8 +112,11 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
           '@id': `${siteUrl}/#andrew`,
           'name': 'Andrew Baxter',
           'url': siteUrl,
-          'jobTitle': 'Creator & Photographer',
-          'sameAs': SOCIALS.map((social) => social.href)
+          'description': 'Andrew Baxter is a former PlayStation software engineer who reviews Sony cameras and Apple gear, makes videos for brands, and builds apps with AI.',
+          'jobTitle': 'Founder and software developer',
+          'worksFor': { '@type': 'Organization', 'name': 'BE Unconventional HQ', 'url': 'https://beunconventionalhq.com/' },
+          'alumniOf': [...new Set(resume.jobs.slice(1).map((job) => job.where).concat(resume.earlier.map((job) => job.where)))].map((name) => ({ '@type': 'Organization', name })),
+          'sameAs': [...new Set([...SOCIALS.map((social) => social.href), resume.linkedin])]
         },
         {
           '@type': 'WebSite',
@@ -265,6 +269,7 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
         placeholder="Search the site"
         inputLabel="Search gear, videos, projects and pages"
         emptyHint="Try a brand, a video, or a piece of gear."
+        hideEmptyImage
       />
     </Masthead>}
     <div id="site-camera-stage" class="site-camera-stage">

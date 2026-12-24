@@ -1,556 +1,125 @@
 ---
+/**
+ * Build in Public: what I'm building now, the notes about it, and a few goals.
+ */
+import { getEntry } from 'astro:content';
+import VideoCard from '@andrew/ui/VideoCard.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import GoalsSection from '../../components/GoalsSection.astro';
-import MagazineSpread from '@andrew/ui/MagazineSpread.astro';
-import {
-  SUBSTACK_PUBLICATION_URL,
-  articleHref,
-  getAllArticles,
-  isExternalArticle,
-  resolveLocalRendition,
-  sanitizeVisibleCopy,
-  toMagazineCard,
-} from '../../lib/articles';
+import building from '../../data/building.json';
+import { SUBSTACK_PUBLICATION_URL, articleHref, getAllArticles, isExternalArticle, resolveLocalRendition, sanitizeVisibleCopy } from '../../lib/articles';
 import { formatFeedDate } from '../../lib/dates';
+import { sitePath } from '../../lib/site-path';
+import { tileAccent } from '../../lib/tile-accent';
 
-const MAGAZINE_LIMIT = 4;
-const allArticles = getAllArticles();
-const magazineCards = allArticles.slice(0, MAGAZINE_LIMIT).map(toMagazineCard);
-const remainingArticles = allArticles.slice(MAGAZINE_LIMIT);
+const articles = await Promise.all(
+  getAllArticles().map(async (article) => {
+    const local = resolveLocalRendition(article.image);
+    const image = local?.src || article.image || '';
+    return {
+      title: sanitizeVisibleCopy(article.title) || article.title,
+      href: articleHref(article),
+      external: isExternalArticle(article),
+      date: formatFeedDate(article.isoDate, { month: 'short', day: 'numeric', year: 'numeric' }),
+      art: image ? { src: image, srcset: local?.srcset || undefined, width: 1456, height: 816 } : null,
+      accent: await tileAccent(image),
+    };
+  }),
+);
+const goals = (await getEntry('goals', 'big-goals'))?.data.items ?? [];
+const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up next', next: 'Up next' } as const;
 ---
-
 <BaseLayout
   title="Build in Public · HEY_THISISANDREW"
-  description="Notes from the build, essays, and Coffee Talk dispatches by Andrew Baxter."
+  description="I build my own apps and tools, and I write down what works and what breaks."
   pane="Build in Public"
 >
-  <div class="container writing-page">
-    <h1 class="vh">Build in Public</h1>
+  <div class="bip">
+    <header class="bip-head">
+      <h1 class="bip-title">Build in Public</h1>
+      <p class="bip-line">I build my own apps and tools, and I write down what works and what breaks.</p>
+    </header>
 
-    <section
-      id="writing"
-      class="writing-spread-section"
-      aria-labelledby="writing-heading"
-      data-magazine-scroll-anchor
-    >
-      <div class="writing-pill-row" data-sec-head>
-        <h2 id="writing-heading" class="writing-pill">Coffee Talk</h2>
+    <section id="building" class="bip-now" aria-labelledby="building-heading">
+      <h2 id="building-heading">What I'm building now</h2>
+      <ul>
+        {building.map((item) => {
+          // This page is where "Follow the build" goes: here it means the notes.
+          const href = item.link.href === '/writing/' ? '#writing' : sitePath(item.link.href);
+          const external = /^https/.test(href);
+          return (
+            <li class="bip-item">
+              <h3>{item.name}</h3>
+              <p class="bip-status">{item.status}</p>
+              <p class="bip-text">{item.text}</p>
+              <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined}>{item.link.label}</a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+
+    <section id="writing" class="bip-notes" aria-labelledby="writing-heading">
+      <div class="bip-notes-head">
+        <h2 id="writing-heading">Notes from the build</h2>
+        <a href={SUBSTACK_PUBLICATION_URL} target="_blank" rel="noopener noreferrer">Read on Substack</a>
       </div>
-      {magazineCards.length > 0 ? (
-        <div class="writing-spread-wrap">
-          <MagazineSpread articles={magazineCards} readMoreLabel="Read Article" />
-        </div>
-      ) : (
-        <p class="writing-empty">No articles imported yet. Run sync:articles to populate the snapshot.</p>
-      )}
+      <ol class="bip-list" id="articles">
+        {articles.map((a, i) => (
+          <li>
+            <VideoCard variant="condensed" mode="link" verb="Read" showPlayMark={false} external={a.external} scale={i === 0 ? 'lg' : 'md'} aspect="16/9" title={a.title} href={a.href} meta={a.date} accent={a.accent} art={a.art} eager={i === 0} sizes={i === 0 ? '(max-width: 767px) 100vw, 62vw' : '(max-width: 767px) 92vw, 31vw'} />
+          </li>
+        ))}
+      </ol>
     </section>
 
-    <section id="goals" class="writing-goals-section" aria-labelledby="goals-heading">
-      <GoalsSection />
+    <section id="goals" class="bip-goals" aria-labelledby="goals-heading">
+      <h2 id="goals-heading">Goals</h2>
+      <ul>
+        {goals.map((goal) => <li><span>{goal.label}</span> <span class="bip-goal-status">{GOAL_STATUS[goal.status]}</span></li>)}
+      </ul>
     </section>
-
-    {remainingArticles.length > 0 && (
-      <section id="articles" class="writing-articles-section" aria-label="More articles">
-        <ul class="writing-card-grid" role="list">
-          {remainingArticles.map((article, index) => {
-            const href = articleHref(article);
-            const external = isExternalArticle(article);
-            const title = sanitizeVisibleCopy(article.title) || article.title;
-            const excerpt = sanitizeVisibleCopy(article.excerpt);
-            const formattedDate = formatFeedDate(article.isoDate, {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            });
-            const localImg = resolveLocalRendition(article.image);
-            const imgSrc = localImg?.src || article.image;
-            const cardTags = (article.tags ?? [])
-              .map((tag) => sanitizeVisibleCopy(tag))
-              .filter(Boolean)
-              .slice(0, 2);
-            const tagLine = cardTags.length > 0 ? cardTags.join(' | ') : article.category || '';
-            return (
-              <li class="writing-card-item">
-                <a
-                  class="writing-card-link"
-                  href={href}
-                  target={external ? '_blank' : undefined}
-                  rel={external ? 'noopener noreferrer' : undefined}
-                >
-                  <article class="writing-card">
-                    {imgSrc && (
-                      <div class="writing-card-media">
-                        <img
-                          src={imgSrc}
-                          srcset={localImg?.srcset || undefined}
-                          sizes={localImg?.srcset ? '(max-width: 560px) 92vw, (max-width: 1100px) 46vw, 24vw' : undefined}
-                          alt=""
-                          width="1456"
-                          height="816"
-                          loading={index < 3 ? 'eager' : 'lazy'}
-                          decoding="async"
-                        />
-                        <span class="writing-card-format" aria-hidden="true">Article</span>
-                      </div>
-                    )}
-                    <div class="writing-card-body">
-                      {(tagLine || formattedDate) && (
-                        <div class="writing-card-meta">
-                          {tagLine && <span class="writing-card-tags">{tagLine}</span>}
-                          {tagLine && formattedDate && <span class="writing-card-sep" aria-hidden="true">|</span>}
-                          {formattedDate && (
-                            <time class="writing-card-date" datetime={article.isoDate || undefined}>
-                              {formattedDate}
-                            </time>
-                          )}
-                        </div>
-                      )}
-                      <h3 class="writing-card-title">{title}</h3>
-                      {excerpt && <p class="writing-card-excerpt">{excerpt}</p>}
-                    </div>
-                  </article>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    )}
-
-    <div class="writing-page-actions">
-      <a
-        class="btn btn-primary"
-        href={SUBSTACK_PUBLICATION_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Read on Substack
-        <span aria-hidden="true">&nearr;</span>
-      </a>
-      <a
-        class="btn btn-ghost"
-        href={`${SUBSTACK_PUBLICATION_URL}/subscribe`}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Subscribe
-      </a>
-    </div>
   </div>
 </BaseLayout>
 
 <style>
-  :global(html:has(.writing-page)) {
-    --writing-measure: 1536px;
+  .bip { width: min(100% - 2 * clamp(16px, 4vw, 72px), 1640px); margin-inline: auto; padding-block: clamp(20px, 3vw, 56px) clamp(24px, 4vw, 64px); }
+  .bip :is(h1, h2, h3, p, ul, ol) { margin: 0; }
+  .bip :is(ul, ol) { padding: 0; list-style: none; }
+  .bip section { padding-block: clamp(36px, 4.2vw, 84px) 0; scroll-margin-top: var(--nav-bar-h, 76px); }
+  .bip a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+  .bip-title { font: 700 clamp(52px, 9.6vw, 190px) / 0.84 var(--font-display); letter-spacing: -0.015em; text-transform: uppercase; color: #fff; }
+  .bip-line { max-width: 34ch; padding-top: clamp(14px, 1.7vw, 30px); font: 400 clamp(19px, 2vw, 36px) / 1.35 var(--font-body); color: #fff; }
+
+  .bip h2 { font: 700 clamp(26px, 2.6vw, 48px) / 1 var(--font-display); color: #fff; }
+  .bip-now ul { margin-top: clamp(12px, 1.3vw, 22px); border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
+  .bip-item { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(90px, 0.5fr) minmax(0, 1.8fr) minmax(170px, auto); align-items: center; gap: 4px clamp(16px, 2.4vw, 44px); padding-block: clamp(10px, 0.9vw, 16px); border-top: 1px solid rgba(255, 255, 255, 0.18); }
+  .bip-item h3 { font: 700 clamp(26px, 2.4vw, 44px) / 1 var(--font-display); text-transform: uppercase; color: #fff; }
+  .bip-status { font: 500 15px / 1.3 var(--font-body); color: rgba(255, 255, 255, 0.7); }
+  .bip-text { font: 400 clamp(16px, 1.1vw, 19px) / 1.45 var(--font-body); color: rgba(255, 255, 255, 0.8); }
+  .bip-item a, .bip-notes-head a { display: inline-flex; align-items: center; min-height: 44px; font: 600 16px / 1.3 var(--font-body); color: #fff; text-decoration-color: rgba(255, 255, 255, 0.4); text-decoration-thickness: 1px; text-underline-offset: 6px; }
+  .bip-item a:hover, .bip-notes-head a:hover { text-decoration-color: #fff; }
+
+  .bip-notes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
+  .bip-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1vw, 18px); margin-top: clamp(10px, 1.1vw, 20px) !important; }
+  .bip-list li { min-width: 0; }
+  .bip-list li:first-child { grid-column: span 2; grid-row: span 2; }
+
+  .bip-goals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 10px clamp(20px, 3vw, 56px); }
+  .bip .bip-goals h2 { font-size: clamp(20px, 1.6vw, 28px); }
+  .bip-goals li { display: flex; justify-content: space-between; gap: 20px; padding-block: 9px; border-top: 1px solid rgba(255, 255, 255, 0.13); font: 400 16px / 1.45 var(--font-body); color: rgba(255, 255, 255, 0.84); }
+  .bip-goal-status { flex: none; color: rgba(255, 255, 255, 0.62); }
+
+  @media (max-width: 1023px) {
+    .bip-item { grid-template-columns: minmax(0, 1fr) auto; }
+    .bip-text, .bip-item a { grid-column: 1 / -1; justify-self: start; }
+    .bip-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bip-list li:first-child { grid-row: auto; }
   }
-
-  @media (min-width: 1920px) {
-    :global(html:has(.writing-page)) {
-      --writing-measure: 1920px;
-    }
-  }
-
-  @media (min-width: 2560px) {
-    :global(html:has(.writing-page)) {
-      --writing-measure: 2240px;
-    }
-  }
-
-  @media (min-width: 3400px) {
-    :global(html:has(.writing-page)) {
-      --writing-measure: 2600px;
-      font-size: 115%;
-    }
-  }
-
-  @media (min-width: 1600px) {
-    :global(html[data-screen-4k]:has(.writing-page)) {
-      font-size: 115%;
-    }
-  }
-
-  .writing-page {
-    width: min(100% - clamp(2rem, 4vw, 5rem), var(--writing-measure));
-    max-inline-size: var(--writing-measure);
-    margin-inline: auto;
-    padding-block: clamp(1.5rem, 2.5vw, 2.5rem) clamp(3rem, 5vw, 6rem);
-    min-inline-size: 0;
-    border-radius: 0;
-  }
-
-  .writing-spread-section,
-  .writing-goals-section,
-  .writing-articles-section {
-    inline-size: 100%;
-    max-inline-size: var(--writing-measure);
-    margin-inline: auto;
-    border: 0;
-    border-radius: 0;
-    min-inline-size: 0;
-  }
-
-  .writing-spread-section,
-  .writing-goals-section {
-    scroll-margin-top: calc(var(--nav-bar-h, 76px) + 1rem);
-  }
-
-  .writing-spread-section {
-    padding-block: 0 clamp(2.5rem, 4vw, 4rem);
-  }
-
-  .writing-goals-section {
-    padding-block: 0 clamp(2.25rem, 3.8vw, 3.75rem);
-  }
-
-  .writing-articles-section {
-    padding-block: 0 clamp(2.25rem, 3.8vw, 3.75rem);
-  }
-
-  .writing-pill-row {
-    display: flex;
-    align-items: center;
-    margin-block-end: clamp(1rem, 1.5vw, 1.5rem);
-    min-inline-size: 0;
-  }
-
-  /* A section title as SectionHeader's "rule" draws it. */
-  .writing-pill {
-    margin: 0;
-    padding-inline-start: 14px;
-    border-inline-start: 4px solid var(--color-accent-text, #ededed);
-    font: 700 clamp(1.65rem, 2.6vw, 2.75rem) / 1 var(--font-section, var(--font-display));
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--ink);
-    text-wrap: balance;
-  }
-
-  /* The hairline to the edge, as SectionHeader's "rule" draws it. */
-  .writing-pill-row::after {
-    content: '';
-    flex: 1 1 24px;
-    block-size: 1px;
-    margin-inline-start: 16px;
-    background: var(--hairline-strong);
-  }
-
-  .writing-spread-wrap {
-    inline-size: 100%;
-    min-inline-size: 0;
-    border-radius: 0;
-  }
-
-  /* Reset global section padding so MagazineSpread sits flush inside its frame. */
-  .writing-spread-wrap :global(.magazine-spread) {
-    margin: 0;
-    padding-block: 0;
-    border-radius: 0;
-  }
-
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-image),
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-image img),
-  .writing-spread-wrap :global(.magazine-spread .magazine-rail-thumb),
-  .writing-spread-wrap :global(.magazine-spread .magazine-rail-thumb img) {
-    border-radius: 0;
-  }
-
-  .writing-spread-wrap :global(.magazine-spread .magazine-rail-item),
-  .writing-spread-wrap :global(.magazine-spread .magazine-rail-title),
-  .writing-spread-wrap :global(.magazine-spread .magazine-rail-thumb img),
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-image img),
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-cta),
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-cta::after) {
-    transition-timing-function: ease-in-out;
-  }
-
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-copy) {
-    justify-content: flex-start;
-  }
-
-  .writing-spread-wrap :global(.magazine-spread .magazine-feature-excerpt) {
-    --excerpt-lines: 6;
-  }
-
-  @media (min-width: 2560px) {
-    .writing-spread-wrap :global(.magazine-spread .magazine-feature-excerpt) {
-      --excerpt-lines: 8;
-    }
-  }
-
-  @media (min-width: 3400px) {
-    .writing-spread-wrap :global(.magazine-spread .magazine-feature-excerpt) {
-      --excerpt-lines: 10;
-    }
-  }
-
-  .writing-spread-wrap :global(.magazine-spread :focus-visible) {
-    outline-offset: -3px;
-    border-radius: 0;
-  }
-
-  @media (max-width: 767px) {
-    .writing-spread-wrap :global(.magazine-spread .magazine-feature-excerpt) {
-      --excerpt-lines: 4;
-    }
-
-    .writing-spread-wrap :global(.magazine-spread .magazine-rail) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .writing-spread-wrap :global(.magazine-spread .magazine-rail-item) {
-      padding: 1rem 0.75rem;
-    }
-
-    .writing-spread-wrap :global(.magazine-spread .magazine-rail-title) {
-      font-size: 0.9rem;
-    }
-
-    .writing-spread-wrap :global(.magazine-spread .magazine-rail-meta) {
-      display: block;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
-
-  .writing-empty {
-    inline-size: 100%;
-    color: var(--muted);
-    font-size: 1rem;
-    line-height: 1.6;
-    padding-block: 1.5rem;
-    margin: 0;
-  }
-
-  .writing-card-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1.5rem;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-radius: 0;
-  }
-
-  @media (max-width: 1100px) {
-    .writing-card-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.25rem;
-    }
-  }
-
-  @media (max-width: 560px) {
-    .writing-card-grid {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 1.25rem;
-    }
-  }
-
-  .writing-card-item {
-    display: flex;
-    min-inline-size: 0;
-  }
-
-  .writing-card-link {
-    display: flex;
-    inline-size: 100%;
-    min-inline-size: 0;
-    text-decoration: none;
-    color: var(--ink);
-    border-radius: 0;
-  }
-
-  .writing-card-link:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-    border-radius: 0;
-  }
-
-  .writing-card {
-    display: flex;
-    flex-direction: column;
-    inline-size: 100%;
-    min-inline-size: 0;
-    background: var(--surface);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 0;
-    overflow: hidden;
-    transition: transform 0.25s ease-in-out, border-color 0.25s ease-in-out, box-shadow 0.25s ease-in-out;
-  }
-
-  .writing-card-media {
-    position: relative;
-    inline-size: 100%;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    background: var(--surface-2);
-    border-radius: 0;
-  }
-
-  .writing-card-media img {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    aspect-ratio: 16 / 9;
-    object-fit: cover;
-    border-radius: 0;
-    filter: brightness(1);
-    transition: transform 0.45s ease-in-out, filter 0.35s ease-in-out;
-  }
-
-  .writing-card-format {
-    position: absolute;
-    left: 0.5rem;
-    bottom: 0.5rem;
-    z-index: 2;
-    padding: 0.15rem 0.5rem;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 0;
-    background: rgba(0, 0, 0, 0.68);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    font-family: var(--font-body, sans-serif);
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    line-height: 1.3;
-    color: rgba(255, 255, 255, 0.92);
-    pointer-events: none;
-  }
-
-  .writing-card-body {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    gap: 0.35rem;
-    padding: 0.85rem 1rem;
-    background: var(--surface);
-    border-block-start: 1px solid rgba(255, 255, 255, 0.05);
-    min-inline-size: 0;
-  }
-
-  @media (max-width: 640px) {
-    .writing-card-body {
-      padding: 0.65rem 0.75rem;
-      gap: 0.25rem;
-    }
-  }
-
-  .writing-card-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--muted);
-    line-height: 1.35;
-  }
-
-  .writing-card-sep {
-    opacity: 0.45;
-  }
-
-  .writing-card-date {
-    font-family: inherit;
-    font-size: inherit;
-    font-weight: inherit;
-    letter-spacing: inherit;
-    text-transform: inherit;
-    color: inherit;
-    line-height: inherit;
-  }
-
-  .writing-card-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: max(1.3rem, 17px);
-    font-weight: 700;
-    line-height: 1.12;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
-    hyphens: none;
-    text-wrap: balance;
-    color: var(--ink);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    overflow-wrap: break-word;
-    min-block-size: calc(2 * 1.35em);
-    transition: color 0.25s ease-in-out;
-  }
-
-  .writing-card-excerpt {
-    margin: 0.15rem 0 0;
-    font-family: var(--font-body);
-    color: var(--muted);
-    font-size: 0.82rem;
-    line-height: 1.45;
-    overflow-wrap: break-word;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .writing-card-link:hover .writing-card,
-    .writing-card-link:focus-visible .writing-card {
-      transform: translateY(-6px);
-      border-color: var(--ink);
-      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-    }
-
-    .writing-card-link:hover .writing-card-media img {
-      transform: scale(1.06);
-      filter: brightness(1.12);
-    }
-
-    .writing-card-link:hover .writing-card-title {
-      color: #fff;
-    }
-  }
-
-  .writing-page-actions {
-    inline-size: 100%;
-    max-inline-size: var(--writing-measure);
-    margin: 0;
-    margin-inline: auto;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.85rem 1.25rem;
-  }
-
-  .writing-page-actions :global(.btn) {
-    border-radius: 0;
-    transition-timing-function: ease-in-out;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .writing-card,
-    .writing-card-media img,
-    .writing-card-title {
-      transition: none;
-    }
-
-    .writing-card-link:hover .writing-card,
-    .writing-card-link:focus-visible .writing-card {
-      transform: none;
-    }
-
-    .writing-card-link:hover .writing-card-media img {
-      transform: none;
-    }
+  @media (max-width: 599px) {
+    .bip-title { font-size: 16.6vw; }
+    .bip-list { grid-template-columns: minmax(0, 1fr); }
+    .bip-list li:first-child { grid-column: auto; }
+    .bip-goals { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
