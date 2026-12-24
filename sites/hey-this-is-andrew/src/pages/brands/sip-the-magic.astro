@@ -18,12 +18,13 @@ import {
   STM_SOCIAL_LINKS,
   getStmHeroPhoto,
   getStmPhotos,
+  isStmWallPlaceholder,
 } from '../../data/stm';
 import { homeUrl } from '../../data/nav';
 
 const heroPhoto = getStmHeroPhoto();
 const elevatorPhotos = getStmPhotos();
-const hasPhotos = elevatorPhotos.length > 0;
+const placeholderWall = isStmWallPlaceholder();
 ---
 
 <BaseLayout
@@ -72,33 +73,15 @@ const hasPhotos = elevatorPhotos.length > 0;
     </section>
 
     <div id="photo-diary" class="stm-elevator-wrap">
-      {hasPhotos ? (
-        <PhotoElevator
-          photos={elevatorPhotos}
-          kicker="Photography"
-          title="The Disney Drink Diaries"
-          lede="Field photography from Disneyland, Disney California Adventure, and Downtown Disney."
-          headerVariant="chip"
-        />
-      ) : (
-        <section class="stm-section stm-gallery-ready" aria-labelledby="stm-gallery-heading">
-          <div class="container">
-            <SectionHeader
-              variant="chip"
-              id="stm-gallery-heading"
-              kicker="Photography"
-              title="The Disney Drink Diaries"
-              lede="The dedicated photo wall activates automatically once the first Sip the Magic gallery is synced."
-            />
-            <div class="stm-ready-panel">
-              <p class="stm-ready-kicker font-mono">Isolated Media Stream</p>
-              <p class="stm-ready-copy">
-                Sip the Magic runs on its own photography feed, separate from Capture Create Caffeinate and BE Unconventional HQ. New park photography and drink notes will populate this full-screen gallery directly as each set publishes.
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
+      <PhotoElevator
+        photos={elevatorPhotos}
+        kicker="Photography"
+        title="The Disney Drink Diaries"
+        lede={placeholderWall
+          ? 'Placeholder images for now. Field photography from Disneyland, Disney California Adventure, and Downtown Disney is on the way.'
+          : 'Field photography from Disneyland, Disney California Adventure, and Downtown Disney.'}
+        headerVariant="chip"
+      />
     </div>
 
     <section id="drink-diaries" class="stm-section section-hairline" aria-labelledby="stm-diaries-heading">
@@ -234,12 +217,9 @@ const hasPhotos = elevatorPhotos.length > 0;
   .stm-hero-scrim {
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0.68) 0%,
-      rgba(0, 0, 0, 0.28) 45%,
-      rgba(0, 0, 0, 0.9) 100%
-    );
+    background:
+      linear-gradient(90deg, rgba(7, 6, 4, 0.88) 0%, rgba(7, 6, 4, 0.62) 42%, rgba(7, 6, 4, 0.08) 82%),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.12) 45%, rgba(0, 0, 0, 0.82) 100%);
     pointer-events: none;
   }
 
@@ -302,9 +282,11 @@ const hasPhotos = elevatorPhotos.length > 0;
     max-width: 48ch;
   }
 
-  .stm-hero-actions {
-    margin-top: 0.75rem;
-    margin-inline: 0;
+  .stm-hero-inner .stm-hero-actions {
+    align-self: flex-start;
+    width: auto;
+    margin: 0.75rem 0 0 !important;
+    justify-content: start !important;
   }
 
   .stm-elevator-wrap {
@@ -329,9 +311,11 @@ const hasPhotos = elevatorPhotos.length > 0;
     padding-inline: 0;
   }
 
+  /* The whole screen under the header, edge to edge. */
   .stm-elevator-wrap :global(.photo-wall) {
-    height: clamp(720px, 100vh, 2000px);
-    min-height: 720px;
+    height: calc(100vh - var(--nav-bar-h, 73px));
+    height: calc(100svh - var(--nav-bar-h, 73px));
+    min-height: 560px;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -339,28 +323,6 @@ const hasPhotos = elevatorPhotos.length > 0;
       height: auto;
       min-height: 0;
     }
-  }
-
-  .stm-ready-panel {
-    padding: clamp(1.5rem, 3vw, 2.5rem);
-    border: 1px solid var(--stm-border);
-    background: linear-gradient(135deg, rgba(201, 169, 110, 0.12) 0%, #0b0a08 70%);
-    border-radius: 0;
-  }
-
-  .stm-ready-kicker {
-    margin: 0 0 0.6rem;
-    font-size: 0.72rem;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--stm-ink-accent);
-  }
-
-  .stm-ready-copy {
-    margin: 0;
-    max-width: 64ch;
-    color: rgba(245, 239, 230, 0.88);
-    line-height: 1.65;
   }
 
   .stm-section {

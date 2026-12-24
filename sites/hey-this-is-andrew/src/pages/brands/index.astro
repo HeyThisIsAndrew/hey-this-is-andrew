@@ -23,9 +23,11 @@ const sources = (image: ImageMetadata | RemoteImage) =>
         const Tag = brand.url && !isComingSoon ? 'a' : 'article';
         const href = brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.url;
         const visual = brand.mediaSrc ?? brand.logoSrc;
+        // A banner this wide carries words: show all of it, never a slice.
+        const isBanner = Boolean(visual && visual.width / visual.height > 2);
         return (
           <Tag
-            class:list={['brand-tile', { 'is-link': Tag === 'a', 'is-coming-soon': isComingSoon }]}
+            class:list={['brand-tile', { 'is-link': Tag === 'a', 'is-coming-soon': isComingSoon, 'is-banner': isBanner }]}
             href={Tag === 'a' ? href : undefined}
             draggable="false"
             aria-label={Tag === 'a' ? `Explore ${brand.name}` : `${brand.name} - Coming Soon`}
@@ -39,7 +41,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
                   {...sources(visual)}
                   alt=""
                   widths={[640, 960, 1280]}
-                  sizes="(max-width: 1023px) 85vw, 33vw"
+                  sizes={isBanner ? '(max-width: 1023px) 85vw, 94vw' : '(max-width: 1023px) 85vw, 46vw'}
                   class="brand-tile-image"
                   loading={i === 0 ? 'eager' : 'lazy'}
                 />
@@ -77,6 +79,11 @@ const sources = (image: ImageMetadata | RemoteImage) =>
                 )}
                 {isComingSoon && (
                   <span class="brand-door-status font-mono">Coming Soon</span>
+                )}
+                {brand.id === 'sip-the-magic' && (
+                  <a class="brand-tile-open" href={`${homeUrl}brands/sip-the-magic/`}>
+                    See the page <span aria-hidden="true">&rarr;</span>
+                  </a>
                 )}
                 {Tag === 'article' && brand.links && brand.links.length > 0 && (
                   <div class="brand-tile-links" aria-label={`${brand.name} social channels`}>
@@ -231,6 +238,29 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     height: 100%;
     object-fit: cover;
     object-position: center;
+  }
+
+  /* The whole banner, over a floor in its own colours. */
+  .is-banner .brand-tile-visual {
+    background: linear-gradient(180deg, #050505 0%, #160304 46%, #050505 100%);
+  }
+  .is-banner .brand-tile-image {
+    position: absolute;
+    top: 45%;
+    height: auto;
+    aspect-ratio: 3 / 1;
+    object-fit: contain;
+    translate: 0 -50%;
+    mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  }
+
+  /* On a phone the empty edges of the banner go, so the words read. */
+  @media (max-width: 1023px) {
+    .is-banner .brand-tile-image {
+      width: 150%;
+      max-width: none;
+      left: -25%;
+    }
   }
 
   .brand-tile-teaser {
@@ -468,6 +498,24 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   }
 
+  .brand-tile-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    margin-top: 0.35rem;
+    padding: 0 18px;
+    background: #f5f5f5;
+    color: #080808;
+    font: 700 13px / 1 var(--font-display);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    pointer-events: auto;
+  }
+  .brand-tile-open:is(:hover, :focus-visible) { background: #fff; }
+  .brand-tile-open:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
   .brand-tile-social:is(:hover, :focus-visible) {
     background: #f0f0f0;
     color: #080808;
@@ -479,39 +527,42 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     display: none !important;
   }
 
-  :global(html:has(.brands-cinematic-wrap)),
-  :global(body:has(.brands-cinematic-wrap)) {
-    height: 100vh;
-    height: 100dvh;
-    /* No scrolling here, but the same scrollbar gutter as every other
-       page (global.css), so the nav never shifts between pages. */
-    overflow: hidden;
-  }
+  /* Phones and tablets: a one-screen swipe deck. Desktop scrolls. */
+  @media (max-width: 1023px) {
+    :global(html:has(.brands-cinematic-wrap)),
+    :global(body:has(.brands-cinematic-wrap)) {
+      height: 100vh;
+      height: 100dvh;
+      /* No scrolling here, but the same scrollbar gutter as every other
+         page (global.css), so the nav never shifts between pages. */
+      overflow: hidden;
+    }
 
-  :global(body:has(.brands-cinematic-wrap) .site-camera-stage),
-  :global(body:has(.brands-cinematic-wrap) #main-content) {
-    flex: 1 1 0%;
-    min-height: 0;
-    overflow: clip;
-    display: flex;
-    flex-direction: column;
-  }
+    :global(body:has(.brands-cinematic-wrap) .site-camera-stage),
+    :global(body:has(.brands-cinematic-wrap) #main-content) {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: clip;
+      display: flex;
+      flex-direction: column;
+    }
 
-  :global(body:has(.brands-cinematic-wrap) .site-footer) {
-    margin-top: 0;
-    padding: 0.75rem clamp(1.5rem, 3vw, 3rem);
-    flex-shrink: 0;
-    border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
-  }
+    :global(body:has(.brands-cinematic-wrap) .site-footer) {
+      margin-top: 0;
+      padding: 0.75rem clamp(1.5rem, 3vw, 3rem);
+      flex-shrink: 0;
+      border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+    }
 
-  :global(body:has(.brands-cinematic-wrap) .footer-inner) {
-    gap: 1.5rem;
-    padding-bottom: 0;
-  }
+    :global(body:has(.brands-cinematic-wrap) .footer-inner) {
+      gap: 1.5rem;
+      padding-bottom: 0;
+    }
 
-  :global(body:has(.brands-cinematic-wrap) .footer-bottom) {
-    margin-top: 0.5rem;
-    padding-top: 0.4rem;
+    :global(body:has(.brands-cinematic-wrap) .footer-bottom) {
+      margin-top: 0.5rem;
+      padding-top: 0.4rem;
+    }
   }
 
   @media (max-width: 1023px) {
@@ -592,26 +643,20 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     }
   }
 
+  /* HQ across the top at its banner's own shape, so all of it shows, and
+     the two picture brands side by side below. */
   @media (min-width: 1024px) {
     .brands-cinematic-wrap {
-      display: flex;
-      flex-direction: column;
-      flex: 1 1 0%;
-      min-height: 0;
+      display: block;
       width: 100%;
-      padding: 15px 3vw;
-      box-sizing: border-box;
+      padding: 24px 3vw clamp(3rem, 5vw, 5rem);
     }
 
     .brand-tiles {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 2.5vw;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(16px, 1.6vw, 28px);
       width: 100%;
-      max-width: none;
-      flex: 1 1 0%;
-      min-height: 0;
-      height: 100%;
       touch-action: auto;
       user-select: auto;
     }
@@ -624,11 +669,26 @@ const sources = (image: ImageMetadata | RemoteImage) =>
       inset: auto;
       z-index: 1;
       width: 100%;
-      height: 100%;
-      min-height: 0;
+      aspect-ratio: 3 / 2;
+      max-height: 86svh;
       transform: none;
       opacity: 1;
       pointer-events: auto;
+    }
+
+    .brand-tile.is-banner {
+      grid-column: 1 / -1;
+      aspect-ratio: 5 / 2;
+      max-height: none;
+    }
+
+    .is-banner .brand-tile-image {
+      top: 42%;
+    }
+
+    .brand-tile .brand-logo-frame,
+    .brand-tile .brand-logo-img {
+      max-height: 72px;
     }
 
     .brand-deck-indicators {

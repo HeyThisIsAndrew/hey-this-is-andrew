@@ -1,98 +1,144 @@
 ---
 /**
- * Latest archive: videos and writing from the build and across the brands.
+ * All Updates: everything published across the brands, newest first, on one
+ * wall. The two newest lead; then a dense grid where Shorts and photographs
+ * stand tall and videos and writing sit wide.
  */
-import SectionHeader from '@andrew/ui/SectionHeader.astro';
-import Accordion from '@andrew/ui/Accordion.astro';
-import AccordionRow from '@andrew/ui/AccordionRow.astro';
+import { Image } from 'astro:assets';
 import FilterTabs from '@andrew/ui/FilterTabs.astro';
-import LatestFeed from './LatestFeed.astro';
-import { getNetworkFeed } from '../lib/network';
+import NewTag from '@andrew/ui/NewTag.astro';
+import { getAllUpdates, NETWORK_BRANDS, NETWORK_KIND_LABELS, type UpdateItem } from '../lib/network';
 import { SUBSTACK_URL } from '../lib/latest-content';
+import { formatFeedDate } from '../lib/dates';
 
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 
-const allItems = await getNetworkFeed(60);
+const items = await getAllUpdates();
 
-const previewItems = allItems.slice(0, 3);
-const restItems = allItems.slice(3);
+/** "New" for a week: this site publishes weekly, so a day would rarely show. */
+const NEW_HOURS = 24 * 7;
+const LEADS = 2;
+
+const kindOf = (item: UpdateItem) =>
+  item.kind === 'video' ? 'video' : item.kind === 'short' ? 'short' : item.kind === 'photos' ? 'photos' : item.kind === 'project' ? 'project' : 'writing';
+const isTall = (item: UpdateItem) =>
+  item.kind === 'short' || Boolean(item.localImage && item.localImage.height > item.localImage.width);
+const fmtDate = (iso: string) => formatFeedDate(iso, { month: 'short', day: 'numeric', year: 'numeric' });
+
+const TABS = [
+  { key: 'video', label: 'Video' },
+  { key: 'short', label: 'Shorts' },
+  { key: 'writing', label: 'Writing' },
+  { key: 'photos', label: 'Photos' },
+].filter((t) => items.some((i) => kindOf(i) === t.key));
 ---
-<section id="latest" aria-labelledby="latest-heading" class="section-hairline latest-section">
+<section id="latest" aria-labelledby="latest-heading" class="up">
   <span id="writing" class="anchor-alias" aria-hidden="true"></span>
   <span id="network" class="anchor-alias" aria-hidden="true"></span>
   <div class="container">
-    <SectionHeader variant="chip" id="latest-heading" title="Latest" lede="Recent videos, articles, and dispatches across BE, CCC, and the build." />
-    
-    <FilterTabs
-      target="latest-list"
-      label="Filter the latest"
-      mode="toggle"
-      tabs={[{ key: 'video', label: 'Video' }, { key: 'writing', label: 'Writing' }]}
-    />
-    
-    <div id="latest-list">
-      <LatestFeed items={previewItems} id="latest-preview" />
+    <header class="up-head">
+      <h1 id="latest-heading" class="up-title">All Updates</h1>
+      <p class="up-lede">{items.length} videos, Shorts, articles, and photographs from HEY_THISISANDREW, BE Unconventional HQ, and Capture Create Caffeinate.</p>
+    </header>
 
-      <div class="latest-accordion-wrapper" data-avoid-fab>
-        <Accordion>
-          <AccordionRow chip id="latest-archive" kicker="Archive" title={`All Latest (${restItems.length})`} level={3} size="md">
-            <div class="latest-archive-inner">
-              <LatestFeed items={restItems} id="latest-rest" />
-              <p class="latest-links">
-                <a href={SUBSTACK_URL} target="_blank" rel="noopener">Read everything on Substack</a>
-                <a href={`${base}/rss.xml`}>RSS feed for the writing</a>
-              </p>
+    <FilterTabs target="latest-list" label="Filter the updates" mode="toggle" tabs={TABS} />
+
+    <ol class="up-grid" id="latest-list">
+      {items.map((item, i) => {
+        const lead = i < LEADS;
+        const tall = !lead && isTall(item);
+        return (
+          <li class:list={['up-card', { 'is-lead': lead, 'is-tall': tall }]} data-kind={kindOf(item)} data-brand={item.brand}>
+            <div class="up-media">
+              {item.localImage ? (
+                <Image src={item.localImage} alt="" widths={[320, 480, 720]} sizes="(max-width: 767px) 50vw, 25vw" loading="lazy" />
+              ) : item.image ? (
+                <img src={item.image} alt="" loading={lead ? 'eager' : 'lazy'} decoding="async" />
+              ) : (
+                <span class="up-noimg" aria-hidden="true">{NETWORK_BRANDS[item.brand]}</span>
+              )}
+              {(item.kind === 'video' || item.kind === 'short') && <span class="up-play" aria-hidden="true"></span>}
             </div>
-          </AccordionRow>
-        </Accordion>
-      </div>
+            <div class="up-copy">
+              <p class="up-meta">
+                <span class="up-brand">{NETWORK_BRANDS[item.brand]}</span>
+                <span>{NETWORK_KIND_LABELS[item.kind]}</span>
+                {!item.dateEstimated && <time datetime={item.date}>{fmtDate(item.date)}</time>}
+                {!item.dateEstimated && <NewTag published={item.date} hours={NEW_HOURS} />}
+              </p>
+              <h2 class="up-name">
+                <a href={item.url} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener' : undefined}>{item.title}</a>
+              </h2>
+              {lead && item.excerpt && <p class="up-excerpt">{item.excerpt}</p>}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
 
-    </div>
+    <p class="up-links">
+      <a class="btn btn-secondary" href={SUBSTACK_URL} target="_blank" rel="noopener">Read on Substack</a>
+      <a class="btn btn-secondary" href="https://beunconventionalhq.com/feed" target="_blank" rel="noopener">BE Unconventional HQ</a>
+      <a class="btn btn-secondary" href={`${base}/rss.xml`}>RSS feed</a>
+    </p>
   </div>
 </section>
 
 <style>
-  .latest-section {
-    position: relative;
+  .up { position: relative; padding-block: clamp(28px, 4vw, 64px) clamp(48px, 6vw, 96px); }
+  .anchor-alias { position: absolute; top: 0; }
+  .up-head { display: grid; grid-template-columns: auto minmax(0, 46ch); align-items: end; justify-content: space-between; gap: 16px 48px; margin-bottom: clamp(20px, 2.4vw, 36px); }
+  .up-title { margin: 0; font: 700 clamp(56px, 9vw, 168px) / 0.88 var(--font-display); letter-spacing: -0.01em; text-transform: uppercase; color: #fff; }
+  .up-lede { margin: 0 0 0.4em; font-size: clamp(15px, 1.1vw, 19px); line-height: 1.55; color: rgba(255, 255, 255, 0.74); }
+
+  .up-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(clamp(220px, 21vw, 420px), auto); grid-auto-flow: dense; gap: clamp(12px, 1.25vw, 24px); margin: 0; padding: 0; list-style: none; }
+  .up-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: #101010; border: 1px solid rgba(255, 255, 255, 0.1); transition: border-color 0.25s ease; }
+  .up-card[hidden] { display: none; }
+  .up-card[data-brand='be'] { --tick: var(--be-red, #e60000); }
+  .up-card[data-brand='ccc'] { --tick: var(--ccc-gold, #c9a96e); }
+  .up-media { position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; background: #0a0a0a; }
+  .up-media img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .up-noimg { display: grid; place-items: center; height: 100%; padding: 16px; text-align: center; font: 700 clamp(18px, 1.8vw, 30px) / 1.05 var(--font-display); text-transform: uppercase; color: rgba(255, 255, 255, 0.34); }
+  .up-play { position: absolute; left: 12px; top: 12px; width: 32px; height: 32px; background: rgba(8, 8, 8, 0.82); border: 1px solid rgba(255, 255, 255, 0.3); }
+  .up-play::after { content: ''; position: absolute; left: 12px; top: 9px; border-left: 9px solid #fff; border-block: 6px solid transparent; }
+  .up-copy { display: grid; align-content: start; gap: 8px; padding: 14px 16px 18px; border-left: 2px solid var(--tick, #f5f5f5); flex: 1; }
+  .up-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font: 500 max(11px, 0.72rem) / 1.35 var(--font-body); color: rgba(255, 255, 255, 0.68); }
+  .up-brand { color: #fff; font-weight: 600; }
+  .up-name { margin: 0; font: 700 clamp(17px, 1.35vw, 25px) / 1.14 var(--font-display); letter-spacing: 0.002em; text-wrap: pretty; }
+  .up-name a { color: #fff; text-decoration: none; }
+  .up-name a::after { content: ''; position: absolute; inset: 0; }
+  .up-card:has(a:focus-visible) { outline: 2px solid var(--focus-ring, #fff); outline-offset: 3px; }
+  .up-name a:focus-visible { outline: none; }
+
+  /* The two newest: half the wall each. */
+  .is-lead { grid-column: span 2; grid-row: span 2; }
+  .is-lead .up-copy { padding: clamp(18px, 1.8vw, 32px); gap: 12px; }
+  .is-lead .up-name { font-size: clamp(26px, 2.7vw, 52px); line-height: 1.02; }
+  .up-excerpt { margin: 0; max-width: 60ch; color: rgba(255, 255, 255, 0.72); font-size: clamp(14px, 1vw, 18px); line-height: 1.55; }
+
+  /* Shorts and tall photographs: the picture is the card. */
+  .is-tall { grid-row: span 2; }
+  .is-tall .up-media { position: absolute; inset: 0; aspect-ratio: auto; }
+  .is-tall .up-media::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(6, 6, 6, 0.96) 0%, rgba(6, 6, 6, 0.72) 26%, transparent 56%); }
+  .is-tall .up-copy { flex: none; margin-top: auto; border-left: 0; z-index: 1; pointer-events: none; }
+  .is-tall .up-name a { pointer-events: auto; }
+
+  @media (hover: hover) {
+    .up-card:hover { border-color: rgba(255, 255, 255, 0.5); }
+    .up-card:hover .up-media img { transform: scale(1.04); }
   }
-  .anchor-alias {
-    position: absolute;
-    top: 0;
+  @media (max-width: 1099px) { .up-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .is-lead:first-child { grid-column: 1 / -1; grid-row: auto; } .is-lead:nth-child(2) { grid-column: span 2; } }
+  @media (max-width: 767px) {
+    .up-head { grid-template-columns: 1fr; }
+    .up-title { font-size: clamp(60px, 19vw, 110px); }
+    .up-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; grid-auto-rows: auto; }
+    .is-lead, .is-lead:first-child, .is-lead:nth-child(2) { grid-column: 1 / -1; grid-row: auto; }
+    .is-tall { grid-row: auto; aspect-ratio: 9 / 15; }
+    .up-copy { padding: 10px 11px 13px; }
+    .up-name { font-size: 16px; }
+    .is-lead .up-name { font-size: 26px; }
   }
-  .latest-accordion-wrapper {
-    margin-top: 2rem;
-    border: 1px solid var(--line);
-    background: var(--surface);
-  }
-  .latest-accordion-wrapper :global(.accordion-group) {
-    border-top: 0;
-    border-bottom: 0;
-    background: transparent;
-  }
-  .latest-accordion-wrapper :global(.accordion-row) {
-    background: transparent;
-  }
-  .latest-archive-inner {
-    padding-top: 1.5rem;
-  }
-  .latest-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 2rem;
-    margin: 2rem 0 0;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-  .latest-links a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--tap-min);
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    text-decoration-color: var(--hairline-strong);
-  }
+  .up-links { display: flex; flex-wrap: wrap; gap: 12px; margin: clamp(28px, 3vw, 48px) 0 0; }
+  @media (prefers-reduced-motion: reduce) { .up-media img { transition: none; } }
 </style>

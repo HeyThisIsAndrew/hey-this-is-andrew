@@ -133,6 +133,31 @@ const CURATED_PHOTO_META: Array<{
   },
 ];
 
+/** The hero plus one photo for each of the four moving columns. */
+const MIN_WALL_PHOTOS = 5;
+
+/**
+ * Stand-ins, asked for by Andrew until the park photos exist: crops of the
+ * brand's own light-trail art, tall and wide, so the wall can be seen moving.
+ * Real photos replace them on their own: add files to CURATED_PHOTO_META, or
+ * connect the Sip the Magic Instagram sync.
+ */
+const PLACEHOLDER_ORDER = ['v1', 'h1', 'v2', 'h2', 'h3', 'v3', 'h4', 'v4', 'v5', 'h5', 'v6', 'h6'];
+const PLACEHOLDER_PHOTOS: StmDisplayPhoto[] = PLACEHOLDER_ORDER.flatMap((name) => {
+  const image = CURATED_STM_ASSETS[`../assets/sip-the-magic/placeholder-${name}.jpg`];
+  if (!image) return [];
+  return [
+    {
+      id: `placeholder-${name}`,
+      image,
+      caption: 'Placeholder. Park photography is on the way.',
+      category: 'disneyland',
+      location: 'Placeholder',
+      video: false,
+    },
+  ];
+});
+
 function resolveSyncedImage(localImage: string): ImageMetadata | undefined {
   const normalized = localImage.replace(/^\/+/, '');
   return SYNCED_STM_ASSETS[`../assets/${normalized}`];
@@ -183,7 +208,7 @@ export function getStmPhotos(): StmDisplayPhoto[] {
 
   if (synced.length > 0) return synced;
 
-  return CURATED_PHOTO_META.flatMap((entry) => {
+  const curated: StmDisplayPhoto[] = CURATED_PHOTO_META.flatMap((entry) => {
     const image = resolveCuratedImage(entry.filename);
     if (!image) return [];
     return [
@@ -197,6 +222,13 @@ export function getStmPhotos(): StmDisplayPhoto[] {
       },
     ];
   });
+
+  return curated.length >= MIN_WALL_PHOTOS ? curated : PLACEHOLDER_PHOTOS;
+}
+
+/** True while the wall runs on placeholders, so the page can say so. */
+export function isStmWallPlaceholder(): boolean {
+  return getStmPhotos() === PLACEHOLDER_PHOTOS;
 }
 
 export function getStmHeroPhoto(): ImageMetadata | undefined {

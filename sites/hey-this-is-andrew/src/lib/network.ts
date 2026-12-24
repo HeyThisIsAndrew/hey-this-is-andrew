@@ -18,6 +18,7 @@ export const NETWORK_BRANDS: Record<NetworkBrandId, string> = {
 
 export type NetworkKind =
   | 'video'
+  | 'short'
   | 'article'
   | 'note'
   | 'project'
@@ -29,6 +30,7 @@ export type NetworkKind =
 
 export const NETWORK_KIND_LABELS: Record<NetworkKind, string> = {
   video: 'Video',
+  short: 'Short',
   article: 'Article',
   note: 'Note',
   project: 'Project',
@@ -82,6 +84,9 @@ export const RESOURCES: Resource[] = [];
 import { getLatestVideos, getLatestArticles } from './latest-content';
 import { getCollection } from 'astro:content';
 import { cleanFeedText } from './feed-text';
+import { getInstagramPhotos } from './instagram';
+import { getSocialLatest } from './social-latest';
+import type { ImageMetadata } from 'astro';
 
 // ---- BE Unconventional HQ: build-time RSS ingestion ----
 const BE_RSS = 'https://beunconventionalhq.com/rss.xml';
@@ -188,11 +193,19 @@ const timeOf = (iso: string): number => {
 
 /** The live activity stream: newest first across every source.
  *  Any source that fails simply contributes nothing. */
-export async function getNetworkFeed(limit = 8): Promise<NetworkItem[]> {
+export interface FeedDepth {
+  videos?: number;
+  articles?: number;
+  be?: number;
+}
+
+/** `depth` is how far back to go in each source. The homepage needs the top
+ *  few; /latest/ asks for everything. */
+export async function getNetworkFeed(limit = 8, depth: FeedDepth = {}): Promise<NetworkItem[]> {
   const [videos, articles, beArticles, projects] = await Promise.all([
-    getLatestVideos(3).catch(() => []),
-    getLatestArticles(3).catch(() => []),
-    getBEArticles(3).catch(() => []),
+    getLatestVideos(depth.videos ?? 3).catch(() => []),
+    getLatestArticles(depth.articles ?? 3).catch(() => []),
+    getBEArticles(depth.be ?? 3).catch(() => []),
     getCollection('projects').catch(() => []),
   ]);
 
@@ -245,4 +258,62 @@ export async function getNetworkFeed(limit = 8): Promise<NetworkItem[]> {
     .map((i) => ({ ...i, title: cleanFeedText(i.title), excerpt: i.excerpt ? cleanFeedText(i.excerpt) : undefined }))
     .sort((a, b) => timeOf(b.date) - timeOf(a.date))
     .slice(0, limit);
+}
+
+/** Everything published, for /latest/: the feed above at full depth, plus the
+ *  Shorts from the social snapshot and the Capture Create Caffeinate photos. */
+export async function getAllUpdates(): Promise<UpdateItem[]> {
+  const [feed, photos] = await Promise.all([
+    getNetworkFeed(400, { videos: 60, articles: 60, be: 60 }),
+    getInstagramPhotos().catch(() => []),
+  ]);
+  const seen = new Set(feed.map((i) => i.url));
+  const latestShorts = getSocialLatest().latest.youtube_shorts ?? [];
+  const covers = await Promise.all(latestShorts.map((s) => shortCover(s.id, s.thumbnail)));
+  const shorts = latestShorts.flatMap((s, i): UpdateItem[] => {
+    if (!s.url || !s.title || !s.published_at || seen.has(s.url)) return [];
+    return [{
+      brand: 'htia',
+      kind: 'short',
+      title: cleanFeedText(s.title),
+      date: s.published_at,
+      url: s.url,
+      image: covers[i],
+      external: true,
+    }];
+  });
+  const shots = photos.filter((p) => !p.removed).map((p): UpdateItem => ({
+    brand: 'ccc',
+    kind: 'photos',
+    title: firstSentence(p.caption) || p.location,
+    date: p.timestamp,
+    url: p.permalink,
+    localImage: p.image,
+    external: true,
+  }));
+  return [...feed, ...shorts, ...shots].sort((a, b) => timeOf(b.date) - timeOf(a.date));
+}
+
+/** The tall frame YouTube keeps for most Shorts. Where there is none it
+ *  answers 404 with a grey tile, so ask first and use the wide one instead. */
+async function shortCover(id: string, fallback: string | null): Promise<string | null> {
+  const tall = `https://i.ytimg.com/vi/${id}/oardefault.jpg`;
+  try {
+    const res = await fetch(tall, { method: 'HEAD', signal: AbortSignal.timeout(6000) });
+    return res.ok ? tall : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export interface UpdateItem extends NetworkItem {
+  /** A picture in this repo, so the build can size it. */
+  localImage?: ImageMetadata;
+}
+
+/** Captions run long: the first sentence, cut at a word if it still does. */
+function firstSentence(text: string): string {
+  const clean = cleanFeedText(text ?? '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim();
+  const first = clean.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? clean;
+  return first.length <= 90 ? first : `${first.slice(0, 88).replace(/\s+\S*$/, '')}\u2026`;
 }

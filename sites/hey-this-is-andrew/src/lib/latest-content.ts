@@ -251,7 +251,8 @@ export async function getLatestVideos(limit = 3): Promise<LatestItem[]> {
       date: v.published_at || v.date || new Date().toISOString(),
       dateEstimated: false,
     }));
-    if (list.length >= limit) {
+    // The snapshot is the whole channel: only a thin one is worth padding.
+    if (list.length >= Math.min(limit, 10)) {
       return list;
     }
   }
