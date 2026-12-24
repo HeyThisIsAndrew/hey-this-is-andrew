@@ -253,8 +253,8 @@ export function flipZoomOpen(opts: {
 
   if (reduced) {
     overlay.style.clipPath = "inset(0px 0px 0px 0px)";
-    // Two frames on: only then is it visible, and able to take the focus.
-    requestAnimationFrame(() => requestAnimationFrame(finish));
+    // A moment on: only then is it visible, and able to take the focus.
+    window.setTimeout(finish, 60);
     return closeFn;
   }
 
