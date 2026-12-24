@@ -43,12 +43,12 @@ test.describe('Corrective Pass Verification', () => {
     await expect(neewerLink.first()).toBeAttached();
   });
 
-  test('Gate 6: the homepage shows the photography elevator once, inside What I Do', async ({ page }) => {
+  test('Gate 6: the homepage shows the photography elevator once, in its own section', async ({ page }) => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.goto('./');
       await expect(page.locator('.photo-section')).toHaveCount(1);
-      await expect(page.locator('#services .work-elevator .photo-section')).toBeVisible();
+      await expect(page.locator('#photography .photo-section')).toBeVisible();
       await expect(page.locator('.sw-projects')).toHaveCount(0);
       await expect(page.locator('#work')).toHaveCount(0);
     }

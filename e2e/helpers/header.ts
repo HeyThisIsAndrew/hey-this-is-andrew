@@ -12,6 +12,13 @@ export async function openMenu(page: Page) {
   await expect(menuPanel(page)).toBeVisible();
 }
 
+/** Open one of the Menu's folded lists: On this page, The brands, More. */
+export async function openFold(page: Page, name: string) {
+  const button = menuPanel(page).getByRole('button', { name, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+}
+
 /** Follow a section link as a visitor would: on the bar while it is showing,
     in the Menu otherwise (a phone, a scrolled page, or Home). */
 export async function followHeaderLink(page: Page, name: string) {

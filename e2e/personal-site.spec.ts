@@ -1,0 +1,268 @@
+import { test, expect, type Page } from '@playwright/test';
+import { menuPanel, menuToggle, openFold, openMenu } from './helpers/header';
+import resume from '../sites/hey-this-is-andrew/src/data/resume.json' with { type: 'json' };
+import hidden from '../sites/hey-this-is-andrew/src/data/hidden-videos.json' with { type: 'json' };
+
+const PAGES = ['./', './resume/', './about/', './writing/', './work-with-me/', './work-with-me/design/', './brands/', './brands/be-unconventional-hq/', './links/', './latest/', './gear/', './ccc/', './privacy/', './sitemap/'];
+
+/** The part of an element that its nearest clipping parents cut off, in px. */
+const cutOff = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    let cut = 0;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (getComputedStyle(p).overflow === 'visible') continue;
+      const c = p.getBoundingClientRect();
+      if (!c.width) continue;
+      cut = Math.max(cut, c.left - r.left, r.right - c.right, c.top - r.top, r.bottom - c.bottom);
+    }
+    return Math.round(cut);
+  });
+
+test.describe('Homepage', () => {
+  test('a small video changes the big one, and the big one opens the player', async ({ page }) => {
+    await page.goto('./');
+    const picker = page.locator('[data-video-picker]');
+    await picker.scrollIntoViewIfNeeded();
+    const lead = picker.locator('[data-picker-lead] > .vct');
+    const picks = picker.locator('[data-pick]');
+    expect(await picks.count()).toBeGreaterThan(2);
+    for (const id of await picks.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.pick!))) expect(hidden).not.toContain(id);
+
+    const second = picks.nth(1);
+    const title = (await second.getAttribute('data-pick-title'))!;
+    await second.click();
+    await expect(lead.locator('[data-vct-title]')).toHaveText(title);
+    await expect(second).toHaveAttribute('aria-pressed', 'true');
+    await expect(picks.first()).toHaveAttribute('aria-pressed', 'false');
+    // Choosing never leaves the page or opens anything.
+    await expect(page.locator('#video-player')).toBeHidden();
+
+    await lead.click();
+    const player = page.locator('#video-player');
+    await expect(player).toBeVisible();
+    await expect(player.locator('iframe')).toHaveAttribute('src', new RegExp((await second.getAttribute('data-pick'))!));
+    await page.keyboard.press('Escape');
+    await expect(player).toBeHidden();
+  });
+
+  test('the picker and the player work by keyboard, and focus comes back', async ({ page }) => {
+    await page.goto('./');
+    const picker = page.locator('[data-video-picker]');
+    await picker.scrollIntoViewIfNeeded();
+    const third = picker.locator('[data-pick]').nth(2);
+    await third.focus();
+    await page.keyboard.press('Enter');
+    await expect(third).toHaveAttribute('aria-pressed', 'true');
+    const lead = picker.locator('[data-picker-lead] > .vct');
+    await lead.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#video-player')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#video-player')).toBeHidden();
+    await expect(lead).toBeFocused();
+  });
+
+  for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1440, 900]]) {
+    test(`the whole HQ logo shows in the brand carousel and its zoom at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('./');
+      const viewport = page.locator('#directory [data-bacc-viewport]');
+      await viewport.scrollIntoViewIfNeeded();
+      const panel = page.locator('#directory [data-bacc-panel]').first();
+      const art = '#directory [data-bacc-panel][data-media-fit="contain"] .bacc-media img';
+      if (!(await panel.evaluate((el) => el.classList.contains('is-open')))) await panel.click();
+      await expect(panel).toHaveClass(/is-open/);
+      await expect.poll(() => cutOff(page, art)).toBeLessThanOrEqual(1);
+
+      await panel.click({ position: { x: 30, y: 60 } });
+      await expect(viewport).toHaveClass(/is-zoomed/);
+      await page.waitForTimeout(900);
+      const box = (await page.locator(art).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+      expect(box.y).toBeGreaterThanOrEqual(-1);
+      expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+      await page.keyboard.press('Escape');
+      await expect(viewport).not.toHaveClass(/is-zoomed/);
+    });
+  }
+
+  test('the brand zoom opens and closes by keyboard', async ({ page }) => {
+    await page.goto('./');
+    const viewport = page.locator('#directory [data-bacc-viewport]');
+    const trigger = page.locator('#directory [data-bacc-trigger]').nth(1);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    if (!/is-zoomed/.test((await viewport.getAttribute('class')) ?? '')) await page.keyboard.press('Enter');
+    await expect(viewport).toHaveClass(/is-zoomed/);
+    await page.keyboard.press('Escape');
+    await expect(viewport).not.toHaveClass(/is-zoomed/);
+  });
+
+  test('Sip the Magic shows the drawn cup and Coming soon, and nothing links to its page', async ({ page }) => {
+    for (const path of ['./', './brands/', './about/', './sitemap/']) {
+      await page.goto(path);
+      await expect(page.locator('a[href*="brands/sip-the-magic"]')).toHaveCount(0);
+    }
+    await page.goto('./');
+    const panel = page.locator('#directory [data-bacc-panel]').nth(2);
+    await expect(panel.locator('svg').first()).toBeAttached();
+    await expect(panel.locator('.bacc-media img')).toHaveCount(0);
+    await expect(panel).toContainText(/Coming soon/i);
+  });
+});
+
+test('Brands: the whole HQ logo, once', async ({ page }) => {
+  for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('./brands/');
+    const tile = page.locator('[data-brand-id="be"]');
+    await expect(tile.locator('img')).toHaveCount(1);
+    expect(await cutOff(page, '[data-brand-id="be"] img')).toBeLessThanOrEqual(0);
+  }
+  await page.goto('./brands/be-unconventional-hq/');
+  await expect(page.locator('main')).toContainText('2024');
+  await expect(page.locator('main')).not.toContainText('Founded in 2026');
+});
+
+test.describe('Menu lists', () => {
+  test('On this page, The brands and More stay closed until tapped, and close again with the menu', async ({ page }) => {
+    await page.goto('./');
+    await openMenu(page);
+    const panel = menuPanel(page);
+    for (const name of ['On this page', 'The brands', 'More']) {
+      await expect(panel.getByRole('button', { name, exact: true })).toHaveAttribute('aria-expanded', 'false');
+    }
+    // Closed: folded flat, and out of reach of a tap, a key or a screen reader.
+    const brands = panel.locator('[data-disclosure]', { hasText: 'BE Unconventional HQ' });
+    const height = () => brands.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    await expect(brands).toHaveJSProperty('inert', true);
+    expect(await height()).toBe(0);
+
+    await openFold(page, 'The brands');
+    await expect(brands).toHaveJSProperty('inert', false);
+    await expect.poll(height).toBeGreaterThan(40);
+    // Opening another one leaves this one open.
+    await openFold(page, 'More');
+    await expect(brands).toHaveJSProperty('inert', false);
+
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(menuToggle(page)).toBeFocused();
+    await openMenu(page);
+    await expect(panel.getByRole('button', { name: 'The brands', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('a closed list cannot be reached with Tab', async ({ page }) => {
+    await page.goto('./');
+    await openMenu(page);
+    const seen: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      await page.keyboard.press('Tab');
+      seen.push(await page.evaluate(() => document.activeElement?.closest('.mh-fold-list') ? 'inside a closed list' : document.activeElement?.textContent?.trim() ?? ''));
+    }
+    expect(seen).toContain('The brands');
+    expect(seen).not.toContain('inside a closed list');
+  });
+});
+
+test.describe('Résumé', () => {
+  test('one tap from the homepage, with every job, date and employer as given', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('link', { name: 'See my résumé' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Résumé' })).toBeVisible();
+    for (const job of resume.jobs) {
+      const row = page.locator('.cv-job', { has: page.getByText(job.when, { exact: true }) });
+      await expect(row.getByRole('heading', { level: 3 })).toHaveText(job.role);
+      await expect(row.locator('.cv-where')).toHaveText(job.where);
+    }
+    for (const game of resume.games) await expect(page.locator('.cv-games')).toContainText(game.title);
+    await expect(page.getByRole('link', { name: 'LinkedIn' }).first()).toHaveAttribute('href', resume.linkedin);
+  });
+
+  test('no phone number or email anywhere in its HTML, and it prints black on white', async ({ page, request }) => {
+    const html = await (await request.get('./resume/')).text();
+    expect(html).not.toMatch(/mailto:|tel:|[\w.+-]+@[\w-]+\.(com|net|org)/);
+    expect(html).not.toMatch(/\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/);
+    await page.goto('./resume/');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.site-nav')).toBeHidden();
+    await expect(page.locator('.site-footer')).toBeHidden();
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.cv-job h3').first()).toHaveCSS('color', 'rgb(0, 0, 0)');
+  });
+});
+
+test('Work With Me: the start box is dark, with one clear button', async ({ page }) => {
+  await page.goto('./work-with-me/');
+  const box = page.locator('.ww-start');
+  await expect(box.locator('.ww-start-btn')).toBeInViewport();
+  const light = await page.locator('main *').evaluateAll((els) => els.filter((el) => {
+    const [r, g, b, a = 1] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)!.map(Number);
+    const size = el.getBoundingClientRect();
+    return Math.min(r, g, b) > 150 && a > 0.4 && size.width > 60 && size.height > 70;
+  }).map((el) => el.className));
+  expect(light).toEqual([]);
+});
+
+test.describe('Search', () => {
+  const search = async (page: Page, words: string) => {
+    await page.locator('#cmd-palette-input').fill(words);
+    await expect(page.locator('.cmd-result-item').first()).toBeVisible();
+    return page.locator('.cmd-result-item').evaluateAll((els) => els.slice(0, 2).map((el) => new URL((el as HTMLAnchorElement).href).pathname.split('/').filter(Boolean).pop()));
+  };
+
+  test('plain words find the right page first', async ({ page }) => {
+    await page.goto('./');
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.locator('#command-palette')).toHaveAttribute('open', '');
+    await expect(page.locator('.cmd-result-item').first()).toBeVisible();
+    expect(await search(page, 'hire')).toEqual(['work-with-me', 'resume']);
+    for (const word of ['ugc', 'prices', 'website']) expect((await search(page, word))[0], word).toBe('work-with-me');
+    for (const word of ['resume', 'résumé', 'experience', 'QA', 'PlayStation']) expect((await search(page, word))[0], word).toBe('resume');
+    // A result with no picture has no empty box.
+    await expect(page.locator('.cmd-result-item[data-type="page"] .cmd-result-image')).toHaveCount(0);
+  });
+
+  test('the index has every page and shown video, and no amounts', async ({ request }) => {
+    const text = await (await request.get('./api/search.json')).text();
+    expect(text).not.toMatch(/\$\s?\d/);
+    const items = JSON.parse(text) as { title: string; id: string; type: string }[];
+    for (const title of ['Work With Me', 'Résumé', 'About', 'Press kit', 'Links', 'Capture Create Caffeinate']) expect(items.map((i) => i.title)).toContain(title);
+    expect(items.filter((i) => i.type === 'video').length).toBeGreaterThan(5);
+    for (const id of hidden) expect(items.map((i) => i.id)).not.toContain(id);
+  });
+});
+
+test('Links: Work with me sits right under YouTube, and the résumé is there', async ({ page }) => {
+  await page.goto('./links/');
+  const youtube = (await page.locator('.lh-channel').boundingBox())!;
+  const work = (await page.locator('.lh-hire').boundingBox())!;
+  expect(work.y - (youtube.y + youtube.height)).toBeLessThan(24);
+  await expect(page.locator('.lh-utility').getByRole('link', { name: /Résumé/ })).toHaveAttribute('href', /\/resume\/$/);
+});
+
+test('no prices and no leftovers on any page, and the share picture is there', async ({ request }) => {
+  for (const path of PAGES) {
+    const html = (await (await request.get(path)).text()).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
+    expect(html, path).not.toMatch(/\$\s?\d/);
+    expect(html, path).not.toMatch(/\b0 \/ 11\b|Founded in 2026|Local Penetration|docs\.google\.com\/forms/);
+    expect(html, path).not.toContain('\u2014');
+  }
+  const home = await (await request.get('./')).text();
+  expect(home).toMatch(/property="og:image" content="[^"]*\/og-portrait\.jpg"/);
+  expect((await request.get('./og-portrait.jpg')).ok()).toBe(true);
+});
+
+test('nothing scrolls sideways at any size', async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const width of [360, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of PAGES) {
+      await page.goto(path);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(over, `${path} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});

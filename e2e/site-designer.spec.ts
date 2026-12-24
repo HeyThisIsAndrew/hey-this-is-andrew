@@ -34,14 +34,15 @@ async function answerAll(page: Page) {
   await answerRest(page);
 }
 
-test('Work With Me leads to the assistant, with the form still one click away', async ({ page }) => {
+test('Work With Me leads to the assistant, and nothing points at a Google Form', async ({ page }) => {
   await page.goto('./work-with-me/');
   const start = page.locator('#start');
-  await expect(start.getByRole('link', { name: /Fill out the sign-up form/ })).toBeInViewport();
+  await expect(start.getByRole('link', { name: /Design your website/ })).toBeInViewport();
+  await expect(page.locator('a[href*="docs.google.com/forms"]')).toHaveCount(0);
   await start.getByRole('link', { name: /Design your website/ }).click();
   await expect(page).toHaveURL(/\/work-with-me\/design\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Design your website' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Use the form instead' })).toHaveAttribute('href', /^https:\/\/(docs\.google\.com|forms\.gle)\//);
+  await expect(page.locator('a[href*="docs.google.com/forms"]')).toHaveCount(0);
 });
 
 test('without AI: every question, a sketch that follows, a brief that can be changed and survives a reload', async ({ page }) => {

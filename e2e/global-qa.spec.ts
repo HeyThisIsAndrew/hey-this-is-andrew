@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { menuPanel, menuToggle, openMenu } from './helpers/header';
+import { menuPanel, menuToggle, openFold, openMenu } from './helpers/header';
 
 test.describe('Global QA', () => {
   const pages = ['./', './build/', './about/'];
@@ -13,8 +13,8 @@ test.describe('Global QA', () => {
     });
   }
 
-  test('Mobile: interactive elements are at least 44x44', async ({ page, isMobile, viewport }) => {
-    if (viewport?.width !== 390) test.skip();
+  test('Mobile: interactive elements are at least 44x44', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./');
     await page.waitForLoadState('networkidle');
     const interactives = page.locator('a:not(.press-link a):not(.footer-privacy):not([target="_blank"]), button, input, [role="button"]');
@@ -72,8 +72,8 @@ test.describe('Global QA', () => {
     expect(onTop).toBe(true);
   });
 
-  test('Hover never clears the active nav underline', async ({ page, isMobile }) => {
-    if (isMobile) test.skip();
+  test('Hover never clears the active nav underline', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./writing/');
     const underline = (el: Element) => getComputedStyle(el, '::after').transform;
     const active = page.locator('.desktop-nav .nav-link.active');
@@ -194,50 +194,22 @@ test.describe('Global QA', () => {
     expect(await shown('video')).toBe(0);
   });
 
-  test('/build redirects to /writing/#goals and /writing goals modal works', async ({ page }) => {
+  test('/build redirects to /writing/#goals, and every id on the page is unique', async ({ page }) => {
     await page.goto('./build/');
     await expect(page).toHaveURL(/\/writing\/#goals$/);
-
-    const boxes = page.locator('#goals .goal-box');
-    await expect(boxes).toHaveCount(4);
-    await expect(page.locator('#goals .goal-preview-label')).toHaveCount(4);
-
-    // No empty anchor sections: every id on the page is unique.
+    const goals = page.locator('#goals li');
+    expect(await goals.count()).toBeGreaterThan(2);
+    expect(await goals.count()).toBeLessThanOrEqual(6);
     const dupes = await page.evaluate(() => {
       const seen = new Map<string, number>();
       document.querySelectorAll('[id]').forEach((el) => seen.set(el.id, (seen.get(el.id) ?? 0) + 1));
       return [...seen].filter(([, n]) => n > 1).map(([id]) => id);
     });
     expect(dupes).toEqual([]);
-
-    const boxCount = await boxes.count();
-    for (let i = 0; i < boxCount; i++) {
-      const box = boxes.nth(i);
-      const groupId = await box.getAttribute('data-goal-trigger');
-      await box.scrollIntoViewIfNeeded();
-      await box.click();
-
-      const modal = page.locator('dialog#goal-modal[open]');
-      await expect(modal).toBeVisible();
-      const visiblePanels = modal.locator('[data-goal-panel]:not([hidden])');
-      await expect(visiblePanels).toHaveCount(1);
-      expect(await visiblePanels.first().getAttribute('data-goal-panel')).toBe(groupId);
-
-      if (i === 0) {
-        await modal.locator('[data-goal-modal-close]').click();
-      } else if (i === 1) {
-        await page.keyboard.press('Escape');
-      } else {
-        await page.mouse.move(5, 5);
-        await page.mouse.down();
-        await page.mouse.up();
-      }
-      await expect(page.locator('dialog#goal-modal[open]')).toHaveCount(0);
-    }
   });
 
-  test('Brands mobile footer stays single-row with no overflow at 390px', async ({ page, viewport }) => {
-    if (viewport?.width !== 390) test.skip();
+  test('Brands mobile footer stays single-row with no overflow at 390px', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./brands/');
     await page.waitForLoadState('networkidle');
 
@@ -260,51 +232,27 @@ test.describe('Global QA', () => {
     expect(metrics.footerHeight).toBeLessThan(140);
   });
 
-  test('What I Do pillar cards flip in place; the UGC back carries its two links', async ({ page }) => {
-    await page.goto('./');
-    const homepage = page.url();
-    await expect(page.locator('main > :is(#goals, #latest, #explore)')).toHaveCount(0);
-    const cards = page.locator('#services .flip-card');
-    await expect(page.locator('#services .stat-value')).toHaveText(['Building in Public', 'Creator and Coffee Drinker', 'UGC']);
-    for (let index = 0; index < 3; index++) {
-      const toggle = cards.nth(index).locator('.flip-card-toggle');
-      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-      await toggle.click({ force: true });
-      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-      expect(page.url()).toBe(homepage);
-    }
-    const actions = cards.nth(2).locator('.flip-action-btn');
-    await expect(actions).toHaveText([/Send a product/, /Cohley profile/]);
-    for (const action of await actions.all()) await expect(action).toHaveJSProperty('tabIndex', 0);
-    await expect(actions.nth(0)).toHaveAttribute('href', /^mailto:/);
-    await expect(actions.nth(1)).toHaveAttribute('href', 'https://connect.cohley.com/public/profile/andrew-baxter/');
-  });
-
-  test('Creator portrait, story, flush quote, and streamlined press row on the About page', async ({ page, isMobile }) => {
+  test('About: the story first, beside one straight photo, the quote lower and smaller, then the press kit', async ({ page, isMobile }) => {
     await page.goto('./about/');
+    const lead = page.locator('.ab-lead');
+    await expect(lead).toHaveText('I spent 13 years in games, from QA to Junior Software Engineer at PlayStation. Now I test creator gear, make videos, and build my own apps.');
+    await expect(lead).toBeInViewport();
+    await expect(page.locator('#story').getByRole('link', { name: 'See my résumé' })).toHaveAttribute('href', /\/resume\/$/);
 
-    // QuoteBand sits flush right below the fixed navbar with zero extra spacer gap.
-    const seam = await page.evaluate(() => {
-      const nav = document.querySelector<HTMLElement>('.site-nav');
-      const quote = document.querySelector<HTMLElement>('.quote-band--cinematic');
-      return {
-        navBottom: nav ? nav.getBoundingClientRect().bottom : -1,
-        quoteTop: quote ? quote.getBoundingClientRect().top : -1,
-      };
-    });
-    expect(Math.abs(seam.quoteTop - seam.navBottom)).toBeLessThanOrEqual(2);
+    // No tape, no tilt.
+    await expect(page.locator('main [class*="tape"]')).toHaveCount(0);
+    const tilted = await page.locator('main *').evaluateAll((els) => els.filter((el) => {
+      const s = getComputedStyle(el);
+      const m = s.transform.match(/^matrix\(([^)]+)\)/)?.[1].split(',').map(Number);
+      return (m && Math.abs(m[1]) > 0.001) || (s.rotate !== 'none' && s.rotate !== '0deg');
+    }).length);
+    expect(tilted).toBe(0);
 
-    const about = page.locator('#about');
-    await expect(about.locator('.about-portrait')).toBeVisible();
-    await expect(about.locator('.about-headline')).toHaveCount(0);
-    await expect(about.locator('.about-ctas')).toHaveCount(0);
-    await expect(about.locator('.about-body')).toHaveText([
-      /building three brands in public/i,
-      /I shoot on Sony Alpha/i,
-      /The through line is simple/i,
-    ]);
-    await expect(about.locator('.about-punchline')).toBeVisible();
-    await expect(about.locator('.about-punchline')).toHaveText('BUILDING IN PUBLIC.');
+    const quote = page.locator('.ab-quote blockquote');
+    expect((await quote.boundingBox())!.y).toBeGreaterThan((await lead.boundingBox())!.y);
+    const size = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
+    expect(await quote.evaluate(size)).toBeLessThanOrEqual(await lead.evaluate(size));
+    await expect(page.locator('#press')).toContainText('2,136');
 
     // Streamlined Press kit: no subheaders, Past partnerships hidden, and a 2-button single row.
     const press = page.locator('#press');
@@ -388,35 +336,6 @@ test.describe('Global QA', () => {
     await expect(page.locator('#command-palette a[href^="/hey-this-is-andrew/"]').first()).toBeVisible();
   });
 
-  test('About quote: cinematic serif, sentence case, centered quote and attribution', async ({ page }) => {
-    await page.goto('./about/');
-    const q = page.locator('.quote-band--cinematic blockquote p');
-    const cite = page.locator('.quote-band--cinematic cite');
-    await expect(q).toHaveCSS('text-transform', 'none');
-    await expect(q).toHaveCSS('font-family', /Cinzel/i);
-    await expect(q).toHaveCSS('text-align', 'center');
-    await expect(cite).toHaveCSS('text-align', 'center');
-
-    const deltas = await page.evaluate(() => {
-      const inner = document.querySelector<HTMLElement>('.quote-band--cinematic .quote-band-inner');
-      const quoteP = document.querySelector<HTMLElement>('.quote-band--cinematic blockquote p');
-      const attr = document.querySelector<HTMLElement>('.quote-band--cinematic .quote-attribution-link');
-      if (!inner || !quoteP || !attr) return null;
-      const center = (el: HTMLElement) => {
-        const r = el.getBoundingClientRect();
-        return r.left + r.width / 2;
-      };
-      const innerCenter = center(inner);
-      return {
-        quoteDelta: Math.abs(center(quoteP) - innerCenter),
-        attrDelta: Math.abs(center(attr) - innerCenter),
-      };
-    });
-    expect(deltas).not.toBeNull();
-    expect(deltas!.quoteDelta).toBeLessThanOrEqual(2);
-    expect(deltas!.attrDelta).toBeLessThanOrEqual(2);
-  });
-
   test('Gear is its own page, reached from the nav', async ({ page, isMobile }) => {
     await page.goto('./');
     if (isMobile) {
@@ -485,6 +404,7 @@ test.describe('Global QA', () => {
     await page.keyboard.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
+    await openFold(page, 'The brands');
     await expect(brandLinks).toHaveCount(2);
     await brandLinks.filter({ hasText: /BE Unconventional HQ/i }).click();
     await page.waitForURL('**/brands/be-unconventional-hq/');

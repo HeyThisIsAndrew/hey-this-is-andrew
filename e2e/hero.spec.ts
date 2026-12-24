@@ -1,87 +1,56 @@
 import { test, expect } from '@playwright/test';
 
 /*
- * The homepage banner: the work, not the face. One line in type over a frame
- * of Andrew's, two buttons, and a rail of the newest work across the brands.
+ * The opening shot: who Andrew is, what Andrew does and how to hire them, on
+ * the first screen, beside a portrait that is never cropped through.
  */
-test.describe('Home banner', () => {
-  test('leads with words and two actions, not a portrait or a second logo', async ({ page }) => {
+test.describe('Home opening', () => {
+  test('says who, what and how to hire', async ({ page }) => {
     await page.goto('./');
-    const banner = page.locator('#overview');
-    await expect(banner.getByRole('heading', { level: 2 })).toHaveText(/Building\s+media brands\s+in public\./);
-    await expect(banner.getByRole('link', { name: 'Subscribe on YouTube' })).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\//);
-    await expect(banner.getByRole('link', { name: 'Work With Me' })).toHaveAttribute('href', /\/work-with-me\/$/);
-    // One picture behind the words, decorative, and it loads.
-    const frame = banner.locator('.hb-media img');
-    await expect(frame).toHaveCount(1);
-    await expect(frame).toHaveAttribute('alt', '');
-    await expect.poll(() => frame.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
-    await expect(banner.locator('img[alt*="HEY_THISISANDREW"], .ui-spotlight-slide')).toHaveCount(0);
+    const hero = page.locator('#overview');
+    await expect(hero.getByText('Andrew Baxter, Southern California')).toBeVisible();
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(/I test the gear\.\s+I build the tools\./);
+    await expect(hero.getByRole('link', { name: 'Work with me' })).toHaveAttribute('href', /\/work-with-me\/$/);
+    await expect(hero.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\//);
+    await hero.getByRole('link', { name: 'See my résumé' }).click();
+    await expect(page).toHaveURL(/\/resume\/$/);
   });
 
-  test('rail: linked work, two at most from a brand, none repeated below', async ({ page }) => {
-    await page.goto('./');
-    const items = page.locator('.hb-item');
-    test.skip((await items.count()) === 0, 'no posts with images in this build');
-    expect(await items.count()).toBeLessThanOrEqual(4);
-    const rail = await items.evaluateAll((els) => els.map((el) => ({
-      brand: el.querySelector('.hb-meta')!.textContent!.split('·')[0].trim(),
-      href: el.querySelector<HTMLAnchorElement>('.hb-link')!.href,
-      title: el.querySelector('.hb-link')!.textContent!.trim(),
-    })));
-    const below = await page.locator('#latest-videos a[href]').evaluateAll((els) => els.map((el) => (el as HTMLAnchorElement).href));
-    for (const item of rail) {
-      expect(item.href).toMatch(/^https?:\/\//);
-      expect(item.title).not.toBe('');
-      expect(rail.filter((other) => other.brand === item.brand).length).toBeLessThanOrEqual(2);
-      expect(below).not.toContain(item.href);
-    }
-  });
-
-  test('words, buttons and rail stay clear of each other, and the brands follow on closely', async ({ browser }, testInfo) => {
-    const sizes = [
-      { label: '13" iPad Pro landscape', width: 1376, height: 920 },
-      { label: '13" iPad Pro More Space', width: 1668, height: 1143 },
-      { label: '13" iPad Pro ~115% zoom', width: 1196, height: 800 },
-      { label: '13" iPad Pro ~125% zoom', width: 1100, height: 736 },
-      { label: '13" iPad Pro portrait', width: 1032, height: 1260 },
-      { label: 'laptop', width: 1440, height: 900 },
-      { label: 'phone', width: 390, height: 844 },
-      { label: 'small phone', width: 320, height: 568 },
-      { label: 'phone landscape', width: 844, height: 390 },
-    ];
-    const ctx = await browser.newContext({ baseURL: testInfo.project.use.baseURL, hasTouch: true });
-    const page = await ctx.newPage();
-    for (const { label, ...size } of sizes) {
-      await page.setViewportSize(size);
+  test('the whole face shows, the words clear it, and the buttons are on the first screen', async ({ page }) => {
+    // Where the head is in portrait.jpg (1600x900), with room to spare.
+    const HEAD = { left: 600, right: 1015, top: 0, bottom: 450 };
+    for (const [width, height] of [[360, 780], [390, 844], [430, 932], [768, 1024], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
       await page.goto('./');
       const m = await page.evaluate(() => {
-        // Page positions: a reload may keep where the last one was scrolled.
-        const box = (sel: string) => {
-          const r = document.querySelector(sel)!.getBoundingClientRect();
-          return { top: r.top + window.scrollY, bottom: r.bottom + window.scrollY };
-        };
-        const rail = document.querySelector<HTMLElement>('.hb-rail');
+        const frame = document.querySelector('.hh-frame')!.getBoundingClientRect();
+        const img = document.querySelector<HTMLImageElement>('.hh-photo')!;
+        const r = img.getBoundingClientRect();
+        const scale = Math.max(r.width / 1600, r.height / 900);
+        const [px, py] = getComputedStyle(img).objectPosition.split(' ').map((v) => parseFloat(v) / 100);
+        const x0 = r.left + (r.width - 1600 * scale) * px;
+        const y0 = r.top + (r.height - 900 * scale) * (py || 0);
+        const buttons = document.querySelector('.hh-actions')!.getBoundingClientRect();
+        const title = document.querySelector('.hh-title')!.getBoundingClientRect();
         return {
-          header: box('.site-nav-spacer').bottom,
-          kicker: box('.hb-kicker').top,
-          title: box('.hb-title').bottom,
-          actionsTop: box('.hb-actions').top,
-          actions: box('.hb-actions').bottom,
-          rail: rail?.offsetParent ? box('.hb-rail').top : null,
-          banner: box('#overview').bottom,
+          shown: { left: (frame.left - x0) / scale, right: (frame.right - x0) / scale, top: (frame.top - y0) / scale, bottom: (frame.bottom - y0) / scale },
+          face: { left: x0 + 600 * scale, right: x0 + 1015 * scale, top: y0, bottom: y0 + 450 * scale },
+          frame: { width: frame.width, height: frame.height, top: frame.top },
+          title: { left: title.left, right: title.right, top: title.top, bottom: title.bottom },
+          buttons: buttons.bottom,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
       });
-      expect(m.kicker, `${label}: words clear the header`).toBeGreaterThanOrEqual(m.header);
-      expect(m.actionsTop, `${label}: buttons under the words`).toBeGreaterThanOrEqual(m.title);
-      if (m.rail !== null) expect(m.rail - m.actions, `${label}: rail under the buttons`).toBeGreaterThanOrEqual(16);
-      expect(m.overflow, `${label}: no sideways scroll`).toBeLessThanOrEqual(0);
-      if (size.height >= 700) {
-        expect(m.actions, `${label}: buttons on the first screen`).toBeLessThanOrEqual(size.height);
-        expect(m.banner, `${label}: the brands start on the first screen`).toBeLessThan(size.height);
-      }
+      const at = `${width}x${height}`;
+      expect(m.shown.left, `${at}: left of the head`).toBeLessThanOrEqual(HEAD.left);
+      expect(m.shown.right, `${at}: right of the head`).toBeGreaterThanOrEqual(HEAD.right);
+      expect(m.shown.top, `${at}: top of the head`).toBeLessThanOrEqual(HEAD.top + 1);
+      expect(m.shown.bottom, `${at}: chin`).toBeGreaterThanOrEqual(HEAD.bottom);
+      expect(m.frame.width * m.frame.height, `${at}: the photo is contained`).toBeLessThan(width * height * 0.6);
+      const clear = m.title.top >= m.face.bottom || m.title.bottom <= m.face.top || m.title.left >= m.face.right || m.title.right <= m.face.left;
+      expect(clear, `${at}: the title is not over the face`).toBe(true);
+      expect(m.buttons, `${at}: buttons on the first screen`).toBeLessThanOrEqual(height);
+      expect(m.overflow, `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
     }
-    await ctx.close();
   });
 });

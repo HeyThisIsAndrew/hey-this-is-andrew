@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { menuPanel, openMenu } from './helpers/header';
+import { menuPanel, openFold, openMenu } from './helpers/header';
 
 /* The homepage elevator is compact: the first click opens the fullscreen
    elevator; inside it a tile click zooms the camera onto that tile. */
@@ -24,27 +24,21 @@ async function onScreenTile(page: Page, selector: string) {
 }
 
 test.describe('Audit Fixes Verification', () => {
-  test('What I Do has no pricing and nothing beneath the elevator', async ({ page }) => {
+  test('Work with me has three doors, no pricing, and no prices anywhere on the page', async ({ page }) => {
     await page.goto('./');
-    const services = page.locator('#services');
-    await expect(services.locator('.stat-value')).toHaveText(['Building in Public', 'Creator and Coffee Drinker', 'UGC']);
-    await expect(services).not.toContainText('Starting Rate');
-    await expect(services).not.toContainText('$');
-    expect(await services.locator('.work-elevator').evaluate((el) => el.nextElementSibling)).toBeNull();
+    await expect(page.locator('#services .hw-name')).toHaveText(['Brand videos', 'Bars and restaurants', 'Websites']);
+    await expect(page.locator('main')).not.toContainText('$');
     await expect(page.locator('.photo-note')).toHaveCount(0);
   });
 
-  test('Contact rule: UGC CTA on the UGC card, no CCC email on homepage or gear page', async ({ page }) => {
+  test('Contact rule: one brand video link, no CCC email on homepage or gear page', async ({ page }) => {
     await page.goto('./');
 
-    // 1. The UGC card's back carries the one UGC CTA.
-    const ugc = page.locator('#services .work-flip-card--action');
-    await ugc.locator('.flip-card-toggle').click({ force: true });
-    await expect(ugc).toHaveClass(/is-flipped/);
-    const servicesCta = page.locator('#services').getByRole('link', { name: 'Send a product' });
-    await expect(servicesCta).toHaveCount(1);
-    await expect(servicesCta).toBeVisible();
-    await expect(servicesCta).toHaveAttribute('href', /^mailto:[^?]+\?subject=Product%20review%20%2F%20brand%20partnership&body=/);
+    // 1. Brand videos is the one door that opens an email.
+    const mail = page.locator('#services a[href^="mailto:"]');
+    await expect(mail).toHaveCount(1);
+    await expect(mail).toContainText('Ask for my rates');
+    await expect(mail).toHaveAttribute('href', /^mailto:[^?]+\?subject=Product%20review%20%2F%20brand%20partnership&body=/);
 
     // 2. No CCC mailto buttons on homepage
     await expect(page.locator('#gear a:has-text("Start a project")')).toHaveCount(0);
@@ -63,20 +57,21 @@ test.describe('Audit Fixes Verification', () => {
 
   test('Homepage shows its sections in order', async ({ page }) => {
     await page.goto('./');
-    const sections = await page.locator('#main-content > section').evaluateAll(els => els.map(el => el.id));
-    expect(sections).toEqual(['overview', 'directory', 'latest-videos', 'latest-writing', 'gear', 'services', 'newsletter']);
+    const sections = await page.locator('#main-content .home > section').evaluateAll(els => els.map(el => el.id));
+    expect(sections).toEqual(['overview', 'directory', 'latest-videos', 'building', 'experience', 'photography', 'gear', 'services', 'newsletter']);
   });
 
   test('Homepage Contents panel includes clickable Brands entry', async ({ page }) => {
     await page.goto('./');
     const labels = await page.locator('#page-nav .pn-label').allTextContents();
-    expect(labels.map(t => t.trim())).toEqual(['Overview', 'Brands', 'Videos', 'Shorts', 'Writing', 'Gear', 'What I do', 'Newsletter']);
+    expect(labels.map(t => t.trim())).toEqual(['Overview', 'Brands', 'Latest', 'Shorts', "What I'm building", 'Experience', 'Photos', 'Gear', 'Work with me', 'Newsletter']);
 
     await expect(page.locator('#page-nav [data-pn-link="directory"] .pn-label')).toHaveText('Brands');
 
     // The header's Menu carries the same list, once: no second button for it.
     await expect(page.locator('.pn-dock-btn')).toBeHidden();
     await openMenu(page);
+    await openFold(page, 'On this page');
     const contents = menuPanel(page).locator('[data-mh-contents-list] a');
     await expect(contents).toHaveText(labels.map((t) => t.trim()));
     await contents.filter({ hasText: /^Brands$/ }).click();

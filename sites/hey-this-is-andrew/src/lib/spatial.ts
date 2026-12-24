@@ -234,6 +234,7 @@ export function flipZoomOpen(opts: {
   const reduced = prefersReducedMotion() || opts.instant;
 
   const startInset = insetOf(rectOf(source));
+  let done = false;
 
   // Start state: clipped to the source.
   overlay.style.visibility = "visible";
@@ -252,7 +253,6 @@ export function flipZoomOpen(opts: {
   overlay.style.transition = `clip-path ${duration}ms ${easing}`;
   overlay.style.clipPath = "inset(0px 0px 0px 0px)";
 
-  let done = false;
   const finish = () => {
     if (done) return;
     done = true;
@@ -271,6 +271,9 @@ export function flipZoomOpen(opts: {
 
   function close(): void {
     overlay.removeEventListener("transitionend", onEnd);
+    // Closed while still growing: the opening never finishes, so it cannot
+    // take the focus back or cut the closing zoom short.
+    done = true;
     const endInset = insetOf(rectOf(source));
     const reducedClose = prefersReducedMotion();
 
