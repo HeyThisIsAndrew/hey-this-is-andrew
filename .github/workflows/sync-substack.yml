@@ -23,6 +23,7 @@ permissions:
 jobs:
   sync:
     name: Fetch Coffee Talk articles and images
+    if: github.event_name != 'repository_dispatch' || github.event.client_payload.source != 'youtube-websub'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -31,6 +32,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -67,8 +70,6 @@ jobs:
 
       - name: Commit and push updated articles
         if: github.event_name != 'workflow_dispatch' || inputs.execute
-        env:
-          SYNC_BRANCH: ${{ github.ref_name }}
         run: |
           git add sites/hey-this-is-andrew/src/data/articles.json sites/hey-this-is-andrew/src/data/article-images.json sites/hey-this-is-andrew/public/article-images
           if git diff --cached --quiet; then
@@ -78,5 +79,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git commit -m "chore(substack): sync latest Coffee Talk articles"
-          git pull --rebase origin "$SYNC_BRANCH"
-          git push origin "HEAD:$SYNC_BRANCH"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main

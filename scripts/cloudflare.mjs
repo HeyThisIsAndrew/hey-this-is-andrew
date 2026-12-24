@@ -310,6 +310,55 @@ function pruneJunk(dir) {
 }
 
 /**
+ * Merge preview `X-Robots-Tag: noindex, nofollow` INSIDE an existing `/*`
+ * block (never appending a duplicate `/*` block, which Cloudflare treats as
+ * replacing the first `/*` security headers block wholesale).
+ */
+export function mergePreviewHeaders(existingContent = '') {
+  const noindexLine = '  X-Robots-Tag: noindex, nofollow';
+  const trimmed = String(existingContent || '').replace(/\r\n/g, '\n');
+  if (!trimmed.trim()) {
+    return `/*\n${noindexLine}\n`;
+  }
+
+  const lines = trimmed.split('\n');
+  let wildcardStart = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].trim() === '/*') {
+      wildcardStart = i;
+      break;
+    }
+  }
+
+  if (wildcardStart === -1) {
+    return `${trimmed.replace(/\n*$/, '')}\n\n/*\n${noindexLine}\n`;
+  }
+
+  let insertAt = wildcardStart + 1;
+  let hasRobots = false;
+  while (insertAt < lines.length) {
+    const line = lines[insertAt];
+    const t = line.trim();
+    // Next path rule starts at column 0 and is neither blank nor a comment.
+    if (t && !t.startsWith('#') && !/^\s/.test(line)) break;
+    if (/^\s*X-Robots-Tag\s*:/i.test(line)) {
+      lines[insertAt] = noindexLine;
+      hasRobots = true;
+    }
+    insertAt += 1;
+  }
+
+  if (!hasRobots) {
+    // Insert right after the last non-blank line inside the `/*` block.
+    let pos = insertAt;
+    while (pos > wildcardStart + 1 && lines[pos - 1].trim() === '') pos -= 1;
+    lines.splice(pos, 0, noindexLine);
+  }
+
+  return `${lines.join('\n').replace(/\n*$/, '')}\n`;
+}
+
+/**
  * Build a site for Cloudflare. Production by default; with { preview } the
  * build points at the preview address and is marked noindex everywhere.
  */
@@ -326,9 +375,11 @@ export function build(site, { preview = false, siteUrl = site.siteUrl } = {}) {
   delete env.ASTRO_SITE;
   delete env.ASTRO_BASE;
   if (preview) {
+    env.ENVIRONMENT = 'preview';
     env.CF_PREVIEW = '1';
     env.PUBLIC_NOINDEX = '1';
   } else {
+    if (env.ENVIRONMENT === 'preview') delete env.ENVIRONMENT;
     delete env.CF_PREVIEW;
     delete env.PUBLIC_NOINDEX;
   }
@@ -341,8 +392,22 @@ export function build(site, { preview = false, siteUrl = site.siteUrl } = {}) {
   if (preview) {
     fs.writeFileSync(path.join(assets, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
     const headers = path.join(assets, '_headers');
-    const existing = fs.existsSync(headers) ? `${fs.readFileSync(headers, 'utf8').replace(/\n*$/, '')}\n\n` : '';
-    fs.writeFileSync(headers, `${existing}/*\n  X-Robots-Tag: noindex, nofollow\n`);
+    const existing = fs.existsSync(headers) ? fs.readFileSync(headers, 'utf8') : '';
+    fs.writeFileSync(headers, mergePreviewHeaders(existing));
+
+    // Propagate preview env vars into SSR Worker config so runtime kill-switches
+    // (e.g. /api/contact dry-run, /api/youtube-webhook block) always trigger.
+    const adapterConfig = path.join(site.path, 'dist/server/wrangler.json');
+    if (fs.existsSync(adapterConfig)) {
+      const cfg = readJson(adapterConfig);
+      cfg.vars = {
+        ...(cfg.vars || {}),
+        ENVIRONMENT: 'preview',
+        CF_PREVIEW: '1',
+        PUBLIC_NOINDEX: '1',
+      };
+      fs.writeFileSync(adapterConfig, `${JSON.stringify(cfg, null, 2)}\n`);
+    }
   }
   console.log(`\nBuilt ${site.dir} (${preview ? 'preview' : 'production'}) for ${siteUrl} at ${env.PUBLIC_BUILD_SHA || 'an unstamped commit'}.`);
 }

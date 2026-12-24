@@ -31,9 +31,20 @@ import { WORK_WITH_ME_HREF } from '../../data/nav';
 import SpotlightBar, { type SpotlightSlide } from '@andrew/ui/SpotlightBar.astro';
 import { getImage } from 'astro:assets';
 import { getNetworkFeed, NETWORK_BRANDS, NETWORK_KIND_LABELS, type NetworkBrandId } from '../../lib/network';
-import beLogo from '../../assets/brand-logos/be-logo.png';
+import beLogo from '../../assets/brand-logos/be-hq-crown.png';
 import cccLogo from '../../assets/brand-logos/ccc-logo.png';
+import committedVideos from '../../data/videos.json';
 const wordmark = PERSONAL_BRAND.logo;
+const YOUTUBE_SUBSCRIBE_URL = 'https://www.youtube.com/@HeyThisIsAndrew?sub_confirmation=1';
+
+// Exclude the newest 3 long-form videos shown directly below in #latest-videos
+// so the Hero SpotlightBar supplements rather than duplicates that row.
+const featuredVideoUrls = new Set(
+  (Array.isArray(committedVideos) ? committedVideos : [])
+    .slice(0, 3)
+    .map((v: { id?: string; url?: string }) => v.url || (v.id ? `https://www.youtube.com/watch?v=${v.id}` : ''))
+    .filter(Boolean)
+);
 
 /* Each post slide shows its brand's own logo (the files the brands section
    uses) where the headline was, and the brands section's metadata chips
@@ -60,9 +71,21 @@ const logoUrls = Object.fromEntries(
 ) as Record<NetworkBrandId, { src: string; width?: number; height?: number }>;
 
 const MAX_POSTS = 5;
+const MAX_HQ_SLIDES = 1;
 const feed = await getNetworkFeed(30).catch(() => []);
+let hqSlideCount = 0;
 const posts: SpotlightSlide[] = feed
-  .filter((item) => Boolean(item.image))
+  .filter((item) => {
+    if (!item.image) return false;
+    if (item.brand === 'htia' && item.kind === 'video' && featuredVideoUrls.has(item.url)) {
+      return false;
+    }
+    if (item.brand === 'be') {
+      if (hqSlideCount >= MAX_HQ_SLIDES) return false;
+      hqSlideCount += 1;
+    }
+    return true;
+  })
   .slice(0, MAX_POSTS)
   .map((item) => ({
     chips: [
@@ -84,10 +107,12 @@ const posts: SpotlightSlide[] = feed
 interface Props {
   peek?: boolean;
   line?: string;
+  deck?: string;
 }
 const {
-  peek = false,
-  line = 'Creator, Photographer, Coffee Drinker. Building in Public.',
+  peek = true,
+  line = 'Latest across the network',
+  deck = 'Creator, photographer, and coffee drinker building media brands in public.',
 } = Astro.props;
 ---
 <section id="overview" class:list={['hero-statement', { 'is-peek': peek }]} aria-labelledby="hero-statement-title">
@@ -110,11 +135,15 @@ const {
       <div class="container hs-content">
         <div class="hs-copy">
           <h2 id="hero-statement-title" class="hs-wordmark" data-pn-top data-pn-label="Overview">
-            <Image src={wordmark} alt={PERSONAL_BRAND.name} widths={[240, 360, 540, 720]} sizes="min(46vw, 360px)" format="png" loading="eager" />
+            <Image src={wordmark} alt={PERSONAL_BRAND.name} widths={[240, 360, 540, 720]} sizes="min(46vw, 340px)" format="png" loading="eager" />
           </h2>
+          <p class="hs-deck">{deck}</p>
           <div class="btn-group hs-cta">
-            <a class="btn btn-primary" href="#directory">Brands <span aria-hidden="true">↓</span></a>
+            <a class="btn btn-primary" href={YOUTUBE_SUBSCRIBE_URL} target="_blank" rel="noopener noreferrer">
+              Subscribe on YouTube <span aria-hidden="true">&#8599;</span>
+            </a>
             <a class="btn btn-secondary" href={WORK_WITH_ME_HREF}>Work With Me</a>
+            <a class="btn btn-ghost hs-cta-ghost" href="#directory">Explore Brands <span aria-hidden="true">&darr;</span></a>
           </div>
         </div>
       </div>
@@ -220,14 +249,21 @@ const {
     padding: 0 0 var(--hs-pad);
     box-sizing: border-box;
   }
-  /* D: leave room under the frame for the brands heading and the top of
-     the accordion. The frame never drops below what its content needs. */
+  /* Bounded Hero Refinement (A2): condense hero height so BrandAccordion
+     enters the first viewport while preserving full-strength portrait framing. */
   .hero-statement.is-peek {
-    --peek: clamp(15rem, 34svh, 22rem);
-    --hs-min: max(22rem, calc(100svh - var(--nav-h) - var(--peek)));
+    --hs-min: clamp(32rem, calc(72svh - var(--nav-h)), 42rem);
   }
   .hero-statement.is-peek :global(.hs-carousel) {
-    --hs-pad: max(clamp(2rem, 5dvh, 3.5rem), var(--spotlight-overlay-clearance));
+    --hs-pad: max(clamp(3.25rem, 6.5dvh, 4.75rem), calc(var(--spotlight-overlay-clearance) + 12px));
+  }
+  @media (max-width: 767px) {
+    .hero-statement.is-peek {
+      --hs-min: clamp(31rem, calc(76svh - var(--nav-h)), 38rem);
+    }
+    .hero-statement.is-peek :global(.hs-carousel) {
+      --hs-pad: max(6.75rem, calc(var(--spotlight-overlay-clearance) + 12px));
+    }
   }
   .hs-media {
     position: absolute;
@@ -265,16 +301,43 @@ const {
      under half its old width (it was min(92vw, 820px)). */
   .hs-wordmark :global(img) {
     display: block;
-    width: min(46vw, 360px);
+    width: min(46vw, 340px);
     height: auto;
   }
+  .hs-deck {
+    margin: clamp(0.75rem, 1.5vw, 1.1rem) 0 0;
+    max-width: 42ch;
+    color: #e2e2e2;
+    font-size: clamp(0.95rem, 1.15vw, 1.125rem);
+    line-height: 1.45;
+    text-wrap: balance;
+  }
   .hs-cta {
-    margin-top: clamp(1.5rem, 3vw, 2.25rem);
+    margin-top: clamp(1.15rem, 2.2vw, 1.75rem);
+    flex-wrap: wrap;
+  }
+  .hs-cta-ghost {
+    color: #e2e2e2;
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .hs-cta-ghost:is(:hover, :focus-visible) {
+    color: #f5f5f5;
+    border-color: #f5f5f5;
+    background: rgba(255, 255, 255, 0.08);
   }
   @media (min-width: 601px) {
     :global(#site) .hs-cta.btn-group {
       margin-inline: 0;
       justify-content: flex-start;
+    }
+  }
+  /* Guarantee 320px/390px lead meta never truncates awkwardly with ellipses. */
+  @media (max-width: 420px) {
+    .hero-statement :global(.hs-carousel .ui-spotlight-meta) {
+      white-space: normal;
+      line-height: 1.25;
+      overflow: visible;
+      text-overflow: clip;
     }
   }
   /* The added CTA sits on the existing dark portrait in either theme. */

@@ -6,40 +6,34 @@ interface Props {
   /** The input's placeholder and its accessible name: each site's own words. */
   placeholder?: string;
   inputLabel?: string;
+  /** Optional fallback mark URL shown beside results without artwork. When omitted, a neutral monochrome frame renders. */
+  fallbackImageSrc?: string;
+  /** Optional IANA timezone used when comparing event dates (defaults to visitor local date). */
+  timezone?: string;
 }
 const {
   endpoint: endpointProp = '/api/search-index.json',
-  emptyHint = 'Try a title, a studio, or a franchise.',
+  emptyHint = 'Try another keyword.',
   placeholder = 'Search',
   inputLabel = 'Search',
+  fallbackImageSrc,
+  timezone,
 } = Astro.props;
 /* A root-relative endpoint is resolved against the site's base, so a site
-   served from a subpath (the personal site on GitHub Pages, /hey-this-is-
-   andrew/) fetches its own index and not the domain root's. */
+   served from a subpath fetches its own index and not the domain root's. */
 const siteBase = import.meta.env.BASE_URL.replace(/\/$/, '');
 const endpoint = endpointProp.startsWith('/') && siteBase && !endpointProp.startsWith(`${siteBase}/`) ? `${siteBase}${endpointProp}` : endpointProp;
-
-// src/components/CommandPalette.astro
-import { getImage } from 'astro:assets';
-import logoMark from './assets/logo-mark.webp';
-
-/*
-  `getImage()`, NOT `logoMark.src`.
-
-  With compile-time image optimization on, the raw import path is never
-  emitted into the build. Referencing `.src` directly produced
-  `/assets/logo-mark.BcqkpBBj.webp`, a URL that does not exist, on all 53
-  pages: a broken image behind every result row that has no artwork of its
-  own. `scripts/e2e-asset-integrity.test.mjs` caught it and names this exact
-  fix in its failure message.
-
-  Requested at 192px for a 96px box, so it stays sharp on a 2x screen. Same
-  pattern as media-kit.astro.
-*/
-const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192 });
 ---
 
-<dialog id="command-palette" class="cmd-palette" aria-label="Search content" transition:persist="command-palette" data-fallback-src={fallbackImage.src} data-endpoint={endpoint}>
+<dialog
+  id="command-palette"
+  class="cmd-palette"
+  aria-label="Search content"
+  transition:persist="command-palette"
+  data-fallback-src={fallbackImageSrc || undefined}
+  data-timezone={timezone || undefined}
+  data-endpoint={endpoint}
+>
   <div class="cmd-palette-content">
     <div class="cmd-palette-header">
       <label for="cmd-palette-input" class="search-icon-label" aria-hidden="true">
@@ -145,7 +139,15 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
     from one it UTC-shifts to the previous day west of Greenwich. Comparing
     same-precision date STRINGS is the only safe way to ask "is this over".
   */
-  const toYMD = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const toYMD = (d = new Date()) => {
+    const tz = document.getElementById('command-palette')?.getAttribute('data-timezone') || undefined;
+    return new Intl.DateTimeFormat('en-CA', {
+      ...(tz ? { timeZone: tz } : {}),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  };
 
   let indexLoaded = false;
   let searchData: any[] = [];
@@ -332,12 +334,19 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
             attribute ever goes missing.
           */
           const fallbackSrc = document.getElementById('command-palette')?.getAttribute('data-fallback-src');
-          const img = document.createElement('img');
-          if (fallbackSrc) img.src = fallbackSrc;
-          img.className = 'cmd-result-image is-mark';
-          img.alt = '';
-          img.loading = 'lazy';
-          a.appendChild(img);
+          if (fallbackSrc) {
+            const img = document.createElement('img');
+            img.src = fallbackSrc;
+            img.className = 'cmd-result-image is-mark';
+            img.alt = '';
+            img.loading = 'lazy';
+            a.appendChild(img);
+          } else {
+            const placeholder = document.createElement('span');
+            placeholder.className = 'cmd-result-image is-mark cmd-result-placeholder';
+            placeholder.setAttribute('aria-hidden', 'true');
+            a.appendChild(placeholder);
+          }
         }
 
         const info = document.createElement('div');
@@ -545,11 +554,8 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
       */
       lastFocused = opener ?? (document.activeElement as HTMLElement | null);
       dialog.showModal();
-      if (window.__hqScrollLock) {
-        window.__hqScrollLock.lock();
-      } else {
-        document.body.style.overflow = 'hidden';
-      }
+      document.documentElement.classList.add('modal-open');
+      document.body.style.overflow = 'hidden';
       input.value = '';
       syncClearBtn();
       input.setAttribute('aria-expanded', 'true');
@@ -573,11 +579,8 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
       unlocking, which is the property that was missing.
     */
     dialog.addEventListener('close', () => {
-      if (window.__hqScrollLock) {
-        window.__hqScrollLock.unlock();
-      } else {
-        document.body.style.overflow = '';
-      }
+      document.documentElement.classList.remove('modal-open');
+      document.body.style.overflow = '';
       input.value = '';
       syncClearBtn();
       input.setAttribute('aria-expanded', 'false');
@@ -917,7 +920,7 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
   .search-icon-label:hover,
   .cmd-palette-header:has(#cmd-palette-input:focus) .search-icon-label {
     color: var(--color-accent-text);
-    filter: drop-shadow(0 0 16px rgba(204, 0, 0, 0.6));
+    filter: drop-shadow(0 0 12px color-mix(in srgb, var(--color-accent, #b2b2b2) 60%, transparent));
   }
   .search-icon {
     width: 20px;
@@ -1045,14 +1048,14 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
   */
   .close-btn:hover,
   .close-btn:focus-visible {
-    background: rgba(204, 0, 0, 0.1);
-    border-color: rgba(204, 0, 0, 0.4);
+    background: color-mix(in srgb, var(--color-accent, #b2b2b2) 12%, transparent);
+    border-color: color-mix(in srgb, var(--color-accent, #b2b2b2) 45%, transparent);
     color: var(--color-accent-text);
-    filter: drop-shadow(0 0 10px rgba(204, 0, 0, 0.35));
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--color-accent, #b2b2b2) 35%, transparent));
   }
   .close-btn:active {
-    background: rgba(204, 0, 0, 0.2);
-    border-color: rgba(204, 0, 0, 0.65);
+    background: color-mix(in srgb, var(--color-accent, #b2b2b2) 22%, transparent);
+    border-color: color-mix(in srgb, var(--color-accent, #b2b2b2) 70%, transparent);
     color: var(--color-accent-text);
   }
   .close-btn-glyph {
@@ -1185,8 +1188,8 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
     border-color: rgba(255,255,255,0.05);
   }
   .cmd-result-item.active {
-    background: rgba(204, 0, 0, 0.08);
-    border-color: rgba(204, 0, 0, 0.2);
+    background: color-mix(in srgb, var(--color-accent, #b2b2b2) 10%, transparent);
+    border-color: color-mix(in srgb, var(--color-accent, #b2b2b2) 30%, transparent);
   }
   .cmd-result-image {
     width: 96px;
@@ -1237,9 +1240,22 @@ const fallbackImage = await getImage({ src: logoMark, format: 'webp', width: 192
     align-self: flex-start;
     text-transform: uppercase;
   }
+  .cmd-result-placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-2, #1a1a1a);
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  }
+  .cmd-result-placeholder::before {
+    content: '';
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--color-accent-dim, #6e6e6e);
+    opacity: 0.7;
+  }
   .cmd-result-item[data-action="open-video"] .cmd-result-badge {
-    border-color: rgba(204, 0, 0, 0.4);
-    /* The site's readable red is a token. #ff4444 was a near-miss of it. */
+    border-color: var(--color-accent-dim, rgba(255, 255, 255, 0.25));
     color: var(--color-accent-text);
   }
   .cmd-result-title {

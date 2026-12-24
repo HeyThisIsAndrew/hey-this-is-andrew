@@ -10,8 +10,8 @@ import FlipCard from '@andrew/ui/FlipCard.astro';
 import { Image } from 'astro:assets';
 import { getLatestPostsForBuild, postImageSrcset } from '../../lib/hq-latest';
 
-import logoMark from '../../assets/brands/hq/logo-mark.webp';
-import heroStill from '../../assets/hero-media/be-hq-still.jpg';
+import logoMark from '../../assets/brand-logos/be-hq-crown-color.svg';
+import heroStill from '../../assets/brands/hq/be-hq-banner.png';
 import andrewHeadshot from '../../assets/brands/hq/andrew-headshot.webp';
 import filmImg from '../../assets/brands/hq/movies.png';
 import tvImg from '../../assets/brands/hq/tv.png';
@@ -19,9 +19,9 @@ import gamesImg from '../../assets/brands/hq/gaming.png';
 import eventsImg from '../../assets/brands/hq/events.png';
 
 const HQ_SITE_URL = 'https://beunconventionalhq.com/';
-const HQ_COLLABORATIONS_URL = 'https://beunconventionalhq.com/collaborations';
+const HQ_PRESS_URL = 'https://beunconventionalhq.com/press';
+const HQ_INTEL_URL = 'https://beunconventionalhq.com/intel';
 const HQ_YOUTUBE_URL = 'https://www.youtube.com/@BeUnconventionalHQ';
-const HQ_SUBSTACK_URL = 'https://thisiscoffeetalk.substack.com/';
 const HQ_PRESS_MAILTO = 'mailto:press@beunconventionalhq.com?subject=BE%20Unconventional%20HQ%20Press%20Inquiry';
 
 const latestPosts = await getLatestPostsForBuild();
@@ -141,9 +141,9 @@ const standards = [
       <div class="hq-hero-mark" data-hq-motion="mark">
         <Image
           src={logoMark}
-          alt="BE Unconventional HQ logo"
-          widths={[190, 300, 380, 600]}
-          sizes="(max-width: 678px) 190px, (max-width: 1071px) 28vw, 300px"
+          alt="BE Unconventional HQ crown mark"
+          width={220}
+          height={166}
           class="hq-hero-logo"
           data-hq-motion-layer
           loading="eager"
@@ -172,7 +172,7 @@ const standards = [
       <SectionHeader variant="chip" kicker="The publication" title="If we talk cinema, it should look like cinema" id="hq-mission" />
       <div class="hq-why-stage" id="hq-why-stage">
         <div class="hq-why-pair hq-why-pair--top" id="hq-why-top">
-          <div class="hq-why-media">
+          <div class="hq-why-media" data-hq-latest="article">
             {latestArticle?.image?.src ? (
               <a href={latestArticle.url} class="hq-why-link hq-cinema-frame" target="_blank" rel="noopener" aria-label={`Read latest article: ${latestArticle.title}`}>
                 <div class="hq-photo-layer">
@@ -222,7 +222,7 @@ const standards = [
               BE YOURSELF &middot; BE PASSIONATE &middot; BE UNCONVENTIONAL
             </p>
           </div>
-          <div class="hq-why-media">
+          <div class="hq-why-media" data-hq-latest="video">
             {latestVideo?.image?.src ? (
               <a href={latestVideo.url} class="hq-why-link hq-cinema-frame" target="_blank" rel="noopener" aria-label={`Watch latest video: ${latestVideo.title}`}>
                 <div class="hq-photo-layer">
@@ -369,13 +369,13 @@ const standards = [
               </div>
             </div>
 
-            <div class="hq-flip-card" tabindex="0" role="region" aria-label="Substack platform: Written Criticism">
+            <div class="hq-flip-card" tabindex="0" role="region" aria-label="Intel hub: Written Criticism">
               <div class="hq-flip-inner">
                 <div class="hq-flip-front" aria-hidden="true">
-                  <span class="hq-flip-platform font-mono">SUBSTACK</span>
+                  <span class="hq-flip-platform font-mono">INTEL</span>
                 </div>
                 <div class="hq-flip-back">
-                  <a href={HQ_SUBSTACK_URL} target="_blank" rel="noopener" class="hq-flip-link">
+                  <a href={HQ_INTEL_URL} target="_blank" rel="noopener" class="hq-flip-link">
                     <span class="hq-flip-label">Written Criticism</span>
                     <span class="hq-flip-arrow" aria-hidden="true">&#8599;</span>
                   </a>
@@ -438,9 +438,9 @@ const standards = [
     <div class="container hq-closer-inner">
       <Image
         src={logoMark}
-        alt="BE Unconventional HQ logo"
-        widths={[140, 200, 280, 400]}
-        sizes="(max-width: 636px) 140px, (max-width: 909px) 22vw, 200px"
+        alt="BE Unconventional HQ crown mark"
+        width={160}
+        height={121}
         class="hq-closer-logo"
       />
       <h2 id="hq-closer-title" class="hq-closer-title">Read the latest at the HQ</h2>
@@ -452,7 +452,7 @@ const standards = [
         <a class="btn btn-primary hq-btn-primary" href={HQ_SITE_URL} target="_blank" rel="noopener">
           Site <span aria-hidden="true">&#8599;</span>
         </a>
-        <a class="btn btn-secondary hq-btn-secondary" href={HQ_COLLABORATIONS_URL} target="_blank" rel="noopener">
+        <a class="btn btn-secondary hq-btn-secondary" href={HQ_PRESS_URL} target="_blank" rel="noopener">
           Press <span aria-hidden="true">&#8599;</span>
         </a>
       </div>
@@ -2102,10 +2102,94 @@ const standards = [
     });
   }
 
+  function initHqLatestRevalidate() {
+    const slots = document.querySelectorAll<HTMLElement>('[data-hq-latest]');
+    if (!slots.length || slots[0].dataset.hqRevalidated === '1') return;
+    slots[0].dataset.hqRevalidated = '1';
+
+    const endpoint = 'https://beunconventionalhq.com/api/latest-posts.json';
+    const isSafeHttps = (value: unknown): value is string => {
+      if (typeof value !== 'string' || !value.trim()) return false;
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:' && parsed.hostname === 'beunconventionalhq.com';
+      } catch {
+        return false;
+      }
+    };
+    const isSafeImage = (value: unknown): value is string => {
+      if (typeof value !== 'string' || !value.trim()) return false;
+      try {
+        return new URL(value).protocol === 'https:';
+      } catch {
+        return false;
+      }
+    };
+
+    const run = () => {
+      fetch(endpoint, { credentials: 'omit', signal: AbortSignal.timeout(4000) })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload) => {
+          if (!payload || typeof payload !== 'object' || payload.version !== 1 || !Array.isArray(payload.items)) {
+            return;
+          }
+          slots.forEach((slot) => {
+            const kind = slot.dataset.hqLatest;
+            if (kind !== 'article' && kind !== 'video') return;
+            if (slot.matches(':hover') || slot.contains(document.activeElement)) return;
+            const match = payload.items.find(
+              (item: any) =>
+                item &&
+                item.kind === kind &&
+                typeof item.title === 'string' &&
+                item.title.trim() &&
+                isSafeHttps(item.url) &&
+                item.image &&
+                isSafeImage(item.image.src)
+            );
+            if (!match) return;
+            const link = slot.querySelector<HTMLAnchorElement>('.hq-why-link');
+            if (!link || link.href === match.url) return;
+            const titleEl = link.querySelector<HTMLElement>('.hq-why-title');
+            const img = link.querySelector<HTMLImageElement>('.hq-photo');
+            if (!titleEl || !img) return;
+            link.href = match.url;
+            link.setAttribute(
+              'aria-label',
+              `${kind === 'video' ? 'Watch latest video' : 'Read latest article'}: ${match.title}`
+            );
+            img.src = match.image.src;
+            img.alt = match.title;
+            if (Array.isArray(match.image.candidates)) {
+              const srcset = match.image.candidates
+                .filter((c: any) => c && isSafeImage(c.src) && Number.isInteger(c.width) && c.width > 0)
+                .map((c: any) => `${c.src} ${c.width}w`)
+                .join(', ');
+              img.srcset = srcset;
+            }
+            const arrow = titleEl.querySelector('.hq-why-arrow');
+            titleEl.textContent = `${match.title} `;
+            if (arrow) titleEl.appendChild(arrow);
+          });
+        })
+        .catch(() => {
+          // Keep build-time HQ cards on network or schema failure.
+        });
+    };
+
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+    if (typeof idle === 'function') {
+      idle(run, { timeout: 2000 });
+    } else {
+      globalThis.setTimeout(run, 400);
+    }
+  }
+
   function initAll() {
     initHqParallax();
     initPublicationParallax();
     initPlatformFlipCards();
+    initHqLatestRevalidate();
   }
 
   initAll();

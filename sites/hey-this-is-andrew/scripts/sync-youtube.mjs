@@ -2,19 +2,27 @@
 /**
  * YouTube -> Local JSON ingestion sync for hey-this-is-andrew.
  *
- * Pulls the channel's long-form uploads from YouTube's public Atom playlist feed:
- * https://www.youtube.com/feeds/videos.xml?playlist_id=UULFNn5badDO7pbspeS6noInCw
+ * Primary source (when YOUTUBE_API_KEY is set):
+ *   YouTube Data API v3 (`channels.list` -> `playlistItems.list` -> `videos.list`)
+ *   with explicit Shorts / long-form / live classification, deleted/private
+ *   pruning (50% safety floor), and ETag `?v=<hex>` thumbnail versioning.
  *
- * Excludes YouTube Shorts and live streams automatically (the UULF playlist only contains
- * long-form videos). Probes HD thumbnails and upserts records into
- * sites/hey-this-is-andrew/src/data/videos.json.
+ * Fallback source (keyless local dev or when YOUTUBE_API_KEY is unset):
+ *   Public long-form Atom playlist feed:
+ *   https://www.youtube.com/feeds/videos.xml?playlist_id=UULFNn5badDO7pbspeS6noInCw
  *
- * Dry-run by default; pass --execute to write src/data/videos.json.
+ * Never writes social-latest.json. Dry-run by default; pass --execute to write.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withFileLock } from '@andrew/content-pipeline/file-lock';
+import {
+  isThumbnailVersion,
+  parseThumbnailEtag,
+  versionedThumbnail,
+} from '@andrew/content-pipeline/youtube/thumbnail-version';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,8 +37,67 @@ export const YT_THUMB_VARIANTS = [
   { name: 'hqdefault', w: 480 },
 ];
 
+const API_BASE = 'https://www.googleapis.com/youtube/v3';
+const SHORTS_MAX_SECONDS = 61;
+const PRUNE_SAFETY_FLOOR_RATIO = 0.5;
+const PRUNE_MIN_EXISTING_COUNT = 4;
+
+function decodeXmlEntities(text) {
+  return String(text || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+/**
+ * Parse an ISO-8601 YouTube duration (e.g. "PT1M30S", "PT45S", "PT1H2M3S")
+ * into whole seconds, or null if missing/unparseable.
+ */
+export function parseIsoDurationSeconds(iso) {
+  if (!iso || typeof iso !== 'string') return null;
+  const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso.trim());
+  if (!match) return null;
+  const days = Number(match[1] || 0);
+  const hours = Number(match[2] || 0);
+  const minutes = Number(match[3] || 0);
+  const seconds = Number(match[4] || 0);
+  const total = days * 86400 + hours * 3600 + minutes * 60 + seconds;
+  return Number.isFinite(total) ? total : null;
+}
+
+/**
+ * Classify a video as long-form ('video'), Short ('short'), or live ('live').
+ */
+export function classifyVideoContent({
+  durationSeconds = null,
+  isLive = false,
+  isShortHint = false,
+  title = '',
+  description = '',
+  tags = [],
+} = {}) {
+  if (isLive) {
+    return { contentType: 'live', isShort: false, isLive: true, durationSeconds };
+  }
+
+  const combined = `${title} ${description} ${(Array.isArray(tags) ? tags : []).join(' ')}`.toLowerCase();
+  const hasShortTag = /#shorts?\b/.test(combined);
+  const shortByDuration = durationSeconds !== null && durationSeconds > 0 && durationSeconds <= SHORTS_MAX_SECONDS;
+  const isShort = Boolean(isShortHint || shortByDuration || hasShortTag);
+
+  return {
+    contentType: isShort ? 'short' : 'video',
+    isShort,
+    isLive: false,
+    durationSeconds,
+  };
+}
+
 /**
  * Parses Atom XML feed entries into video records.
+ * Also extracts `<at:deleted-entry ref="yt:video:..."/>` IDs for removal signals.
  */
 export function parseYouTubeAtomFeed(xmlText) {
   if (!xmlText || typeof xmlText !== 'string') return [];
@@ -47,24 +114,9 @@ export function parseYouTubeAtomFeed(xmlText) {
 
     if (idMatch && idMatch[1]) {
       const id = idMatch[1].trim();
-      const rawTitle = titleMatch ? titleMatch[1].trim() : '';
-      const title = rawTitle
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'");
-
+      const title = decodeXmlEntities(titleMatch ? titleMatch[1].trim() : '');
       const published = pubMatch ? pubMatch[1].trim() : new Date().toISOString();
-      const rawDesc = descMatch ? descMatch[1].trim() : '';
-      const description = rawDesc
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .slice(0, 300);
-
+      const description = decodeXmlEntities(descMatch ? descMatch[1].trim() : '').slice(0, 300);
       const defaultThumb = thumbMatch ? thumbMatch[1] : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
       entries.push({
@@ -81,10 +133,21 @@ export function parseYouTubeAtomFeed(xmlText) {
   return entries;
 }
 
+/** Extract deleted video IDs from Atom `<at:deleted-entry>` tags. */
+export function parseYouTubeDeletedIds(xmlText) {
+  if (!xmlText || typeof xmlText !== 'string') return [];
+  const ids = [];
+  const matches = xmlText.matchAll(/<at:deleted-entry[^>]*\bref="yt:video:([^"]+)"/g);
+  for (const m of matches) {
+    if (m[1]) ids.push(m[1].trim());
+  }
+  return ids;
+}
+
 /**
- * HEAD-probe thumbnail URLs to build responsive srcset.
+ * HEAD-probe thumbnail URLs to build responsive srcset and capture ETag version.
  */
-export async function probeThumbnailVariants(videoId, fetchFn = fetch) {
+export async function probeThumbnailVariants(videoId, fetchFn = fetch, existingVersion = '') {
   const variants = YT_THUMB_VARIANTS.map((v) => ({
     ...v,
     url: `https://i.ytimg.com/vi/${videoId}/${v.name}.jpg`,
@@ -92,39 +155,186 @@ export async function probeThumbnailVariants(videoId, fetchFn = fetch) {
 
   const probed = await Promise.all(
     variants.map(async (v) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4000);
       try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 4000);
         const res = await fetchFn(v.url, { method: 'HEAD', signal: ctrl.signal });
-        clearTimeout(t);
-        if (!res.ok) return { ...v, bytes: 0 };
+        if (!res.ok) return { ...v, bytes: 0, etagVersion: '' };
         const len = parseInt(res.headers.get('content-length') ?? '0', 10);
-        return { ...v, bytes: Number.isNaN(len) ? 0 : len };
+        const etagVersion = parseThumbnailEtag(res.headers.get('etag'));
+        return { ...v, bytes: Number.isNaN(len) ? 0 : len, etagVersion };
       } catch {
-        return { ...v, bytes: 0 };
+        return { ...v, bytes: 0, etagVersion: '' };
+      } finally {
+        clearTimeout(t);
       }
-    })
+    }),
   );
 
   // YouTube serves a ~120px 1097-byte placeholder image for missing HD variants.
   // 20,000 bytes cleanly filters placeholders out.
   const good = probed.filter((v) => v.bytes > 20000);
+  const detectedVersion =
+    good.find((v) => isThumbnailVersion(v.etagVersion))?.etagVersion ||
+    probed.find((v) => isThumbnailVersion(v.etagVersion))?.etagVersion ||
+    (isThumbnailVersion(existingVersion) ? existingVersion : '');
+
   if (good.length === 0) {
-    const fallback = variants[2].url;
+    const fallback = versionedThumbnail(variants[2].url, detectedVersion);
     return {
       thumbnail: fallback,
       imageSrcset: `${fallback} 480w`,
+      ...(detectedVersion ? { thumbnailVersion: detectedVersion } : {}),
     };
   }
 
+  const versioned = good.map((v) => ({
+    ...v,
+    url: versionedThumbnail(v.url, detectedVersion),
+  }));
+
   return {
-    thumbnail: good[0].url,
-    imageSrcset: good.map((v) => `${v.url} ${v.w}w`).join(', '),
+    thumbnail: versioned[0].url,
+    imageSrcset: versioned.map((v) => `${v.url} ${v.w}w`).join(', '),
+    ...(detectedVersion ? { thumbnailVersion: detectedVersion } : {}),
   };
 }
 
 /**
- * Merge newly fetched videos into existing video snapshot without dropping old records.
+ * Fetch authoritative channel uploads via YouTube Data API v3.
+ * Verifies the returned channel ID matches `channelId` before returning records.
+ */
+export async function fetchChannelUploadsApiV3({
+  apiKey,
+  channelId = CHANNEL_ID,
+  fetchImpl = fetch,
+  maxPages = 10,
+  nowIso = new Date().toISOString(),
+}) {
+  if (!apiKey) {
+    throw new Error('YOUTUBE_API_KEY is required for API v3 sync.');
+  }
+
+  const channelUrl = new URL(`${API_BASE}/channels`);
+  channelUrl.searchParams.set('part', 'contentDetails,snippet');
+  channelUrl.searchParams.set('id', channelId);
+  channelUrl.searchParams.set('key', apiKey);
+
+  const channelRes = await fetchImpl(channelUrl.toString());
+  if (!channelRes.ok) {
+    throw new Error(`channels.list failed: HTTP ${channelRes.status}`);
+  }
+  const channelJson = await channelRes.json();
+  const channelItem = channelJson?.items?.[0];
+  if (!channelItem) {
+    throw new Error(`Channel not found for id=${channelId}`);
+  }
+  if (channelItem.id !== channelId) {
+    throw new Error(`Channel ID mismatch: expected ${channelId}, got ${channelItem.id}`);
+  }
+
+  const uploadsPlaylistId = channelItem?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploadsPlaylistId) {
+    throw new Error(`Uploads playlist missing for channel ${channelId}`);
+  }
+
+  const videoIds = [];
+  let pageToken = '';
+  for (let page = 0; page < maxPages; page += 1) {
+    const plUrl = new URL(`${API_BASE}/playlistItems`);
+    plUrl.searchParams.set('part', 'contentDetails');
+    plUrl.searchParams.set('playlistId', uploadsPlaylistId);
+    plUrl.searchParams.set('maxResults', '50');
+    if (pageToken) plUrl.searchParams.set('pageToken', pageToken);
+    plUrl.searchParams.set('key', apiKey);
+
+    const plRes = await fetchImpl(plUrl.toString());
+    if (!plRes.ok) {
+      throw new Error(`playlistItems.list failed: HTTP ${plRes.status}`);
+    }
+    const plJson = await plRes.json();
+    for (const item of plJson?.items ?? []) {
+      const vid = item?.contentDetails?.videoId;
+      if (vid && !videoIds.includes(vid)) videoIds.push(vid);
+    }
+    pageToken = plJson?.nextPageToken || '';
+    if (!pageToken) break;
+  }
+
+  const videos = [];
+  for (let i = 0; i < videoIds.length; i += 50) {
+    const chunk = videoIds.slice(i, i + 50);
+    const vUrl = new URL(`${API_BASE}/videos`);
+    vUrl.searchParams.set('part', 'snippet,contentDetails,status,liveStreamingDetails,statistics');
+    vUrl.searchParams.set('id', chunk.join(','));
+    vUrl.searchParams.set('key', apiKey);
+
+    const vRes = await fetchImpl(vUrl.toString());
+    if (!vRes.ok) {
+      throw new Error(`videos.list failed: HTTP ${vRes.status}`);
+    }
+    const vJson = await vRes.json();
+    for (const item of vJson?.items ?? []) {
+      const id = item?.id;
+      const snippet = item?.snippet || {};
+      if (!id) continue;
+      if (snippet.channelId && snippet.channelId !== channelId) {
+        throw new Error(`Video ${id} belongs to unexpected channel ${snippet.channelId}`);
+      }
+
+      const privacyStatus = item?.status?.privacyStatus || 'public';
+      const durationSeconds = parseIsoDurationSeconds(item?.contentDetails?.duration);
+      const isLive = Boolean(
+        item?.liveStreamingDetails ||
+        (snippet.liveBroadcastContent && snippet.liveBroadcastContent !== 'none'),
+      );
+      const cls = classifyVideoContent({
+        durationSeconds,
+        isLive,
+        title: snippet.title || '',
+        description: snippet.description || '',
+        tags: snippet.tags || [],
+      });
+
+      const bestThumb =
+        snippet.thumbnails?.maxres?.url ||
+        snippet.thumbnails?.standard?.url ||
+        snippet.thumbnails?.high?.url ||
+        `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+      videos.push({
+        id,
+        title: snippet.title || '',
+        description: String(snippet.description || '').slice(0, 300),
+        published_at: snippet.publishedAt || nowIso,
+        url: cls.isShort
+          ? `https://www.youtube.com/shorts/${id}`
+          : `https://www.youtube.com/watch?v=${id}`,
+        thumbnail: bestThumb,
+        contentType: cls.contentType,
+        isShort: cls.isShort,
+        isLive: cls.isLive,
+        durationSeconds: cls.durationSeconds,
+        visibility: privacyStatus,
+        ...(item?.statistics?.viewCount !== undefined
+          ? { viewCount: Number(item.statistics.viewCount) }
+          : {}),
+        syncedAt: nowIso,
+      });
+    }
+  }
+
+  return {
+    channelId: channelItem.id,
+    uploadsPlaylistId,
+    totalUploadIds: videoIds.length,
+    videos,
+    authoritative: true,
+  };
+}
+
+/**
+ * Legacy-compatible merge helper: preserves existing records and sorts newest first.
  */
 export function mergeVideos(existingVideos, newVideos) {
   const map = new Map();
@@ -139,71 +349,240 @@ export function mergeVideos(existingVideos, newVideos) {
       ...v,
       thumbnail: v.thumbnail || prev.thumbnail,
       imageSrcset: v.imageSrcset || prev.imageSrcset,
+      ...(v.thumbnailVersion || prev.thumbnailVersion
+        ? { thumbnailVersion: v.thumbnailVersion || prev.thumbnailVersion }
+        : {}),
     });
   }
 
   return Array.from(map.values()).sort(
-    (a, b) => new Date(b.published_at || b.date).getTime() - new Date(a.published_at || a.date).getTime()
+    (a, b) => new Date(b.published_at || b.date).getTime() - new Date(a.published_at || a.date).getTime(),
   );
 }
 
-export async function runSync(options = {}) {
-  const execute = options.execute ?? process.argv.includes('--execute');
-  const feedUrl = options.feedUrl ?? FEED_URL;
-  const dataPath = options.dataPath ?? path.resolve(__dirname, '../src/data/videos.json');
+/**
+ * Merge, classify, and optionally prune deleted/private videos with a 50% safety floor.
+ * When `authoritative` is true (API v3 full uploads scan), videos that are missing or
+ * non-public are excluded from the active snapshot and returned in `pruned`.
+ */
+export function pruneAndMergeVideos(
+  existingVideos,
+  incomingVideos,
+  {
+    authoritative = false,
+    includeShorts = false,
+    knownDeletedIds = [],
+  } = {},
+) {
+  const deletedSet = new Set(knownDeletedIds.filter(Boolean));
+  const safeExisting = Array.isArray(existingVideos) ? existingVideos.filter((v) => v && v.id) : [];
 
-  console.log(`[sync-youtube] Fetching long-form feed: ${feedUrl}`);
-  const res = await fetch(feedUrl, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; HeyThisIsAndrewContentSync/1.0)',
-    },
+  const eligibleIncoming = (Array.isArray(incomingVideos) ? incomingVideos : []).filter((v) => {
+    if (!v || !v.id) return false;
+    if (deletedSet.has(v.id)) return false;
+    if (v.visibility && v.visibility !== 'public') return false;
+    if (v.isLive) return false;
+    if (!includeShorts && v.isShort) return false;
+    return true;
   });
 
-  if (!res.ok) {
-    throw new Error(`[sync-youtube] Failed to fetch feed: ${res.status} ${res.statusText}`);
+  if (authoritative) {
+    const existingActive = safeExisting.filter((v) => includeShorts || !v.isShort);
+    const activeFloor = Math.ceil(existingActive.length * PRUNE_SAFETY_FLOOR_RATIO);
+    if (existingActive.length >= PRUNE_MIN_EXISTING_COUNT && eligibleIncoming.length < activeFloor) {
+      throw new Error(
+        `Safety floor triggered: fetched ${eligibleIncoming.length} active videos vs ${existingActive.length} existing (floor ${activeFloor}). Refusing to prune.`,
+      );
+    }
+
+    const incomingIds = new Set(eligibleIncoming.map((v) => v.id));
+    const pruned = safeExisting
+      .filter((v) => !incomingIds.has(v.id))
+      .map((v) => v.id);
+
+    const existingMap = new Map(safeExisting.map((v) => [v.id, v]));
+    const merged = eligibleIncoming
+      .map((v) => {
+        const prev = existingMap.get(v.id) || {};
+        return {
+          ...prev,
+          ...v,
+          thumbnail: v.thumbnail || prev.thumbnail,
+          imageSrcset: v.imageSrcset || prev.imageSrcset,
+          ...(v.thumbnailVersion || prev.thumbnailVersion
+            ? { thumbnailVersion: v.thumbnailVersion || prev.thumbnailVersion }
+            : {}),
+        };
+      })
+      .sort((a, b) => new Date(b.published_at || b.date).getTime() - new Date(a.published_at || a.date).getTime());
+
+    return { merged, pruned, safetyTripped: false };
   }
 
-  const xmlText = await res.text();
-  const parsed = parseYouTubeAtomFeed(xmlText);
-  console.log(`[sync-youtube] Parsed ${parsed.length} long-form videos from feed.`);
+  // Non-authoritative (Atom rolling window): keep older records, drop explicit deleted IDs.
+  const keptExisting = safeExisting.filter((v) => !deletedSet.has(v.id));
+  const pruned = safeExisting.filter((v) => deletedSet.has(v.id)).map((v) => v.id);
+  const merged = mergeVideos(keptExisting, eligibleIncoming);
+  return { merged, pruned, safetyTripped: false };
+}
 
-  // Probe thumbnails for new videos
-  for (const item of parsed) {
+/**
+ * Strip volatile timestamp fields so unchanged hourly syncs do not churn git history.
+ */
+export function stableVideosSnapshot(videos) {
+  return JSON.stringify(
+    (Array.isArray(videos) ? videos : []).map((v) => {
+      if (!v || typeof v !== 'object') return v;
+      const { syncedAt: _syncedAt, ...rest } = v;
+      return rest;
+    }),
+  );
+}
+
+export function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+    fs.renameSync(tmp, filePath);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+export function parseCliArgs(argv = process.argv.slice(2)) {
+  const opts = {
+    execute: argv.includes('--execute'),
+    includeShorts: argv.includes('--include-shorts'),
+    channelId: CHANNEL_ID,
+    dataPath: path.resolve(__dirname, '../src/data/videos.json'),
+    shortsOut: null,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--channel-id' && argv[i + 1]) opts.channelId = argv[++i];
+    else if (arg === '--out' && argv[i + 1]) opts.dataPath = path.resolve(argv[++i]);
+    else if (arg === '--shorts-out' && argv[i + 1]) opts.shortsOut = path.resolve(argv[++i]);
+  }
+  return opts;
+}
+
+export async function runSync(options = {}) {
+  const cli = parseCliArgs();
+  const execute = options.execute ?? cli.execute;
+  const includeShorts = options.includeShorts ?? cli.includeShorts;
+  const channelId = options.channelId ?? cli.channelId;
+  const feedUrl = options.feedUrl ?? FEED_URL;
+  const dataPath = options.dataPath ?? cli.dataPath;
+  const shortsOut = options.shortsOut ?? cli.shortsOut;
+  const apiKey = options.apiKey ?? (process.env.YOUTUBE_API_KEY || '').trim();
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  let existing = [];
+  if (fs.existsSync(dataPath)) {
     try {
-      const thumbs = await probeThumbnailVariants(item.id);
+      const parsed = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+      if (Array.isArray(parsed)) existing = parsed;
+    } catch {
+      existing = [];
+    }
+  }
+  const existingById = new Map(existing.map((v) => [v.id, v]));
+
+  let incoming = [];
+  let authoritative = false;
+  let knownDeletedIds = [];
+  let shorts = [];
+
+  if (apiKey) {
+    console.log(`[sync-youtube] Fetching authoritative uploads via API v3 for channel ${channelId}`);
+    const apiResult = await fetchChannelUploadsApiV3({ apiKey, channelId, fetchImpl });
+    authoritative = apiResult.authoritative;
+    incoming = apiResult.videos;
+    shorts = incoming.filter((v) => v.isShort && v.visibility === 'public' && !v.isLive);
+    console.log(`[sync-youtube] API v3 returned ${incoming.length} videos (${shorts.length} shorts).`);
+  } else {
+    console.log(`[sync-youtube] YOUTUBE_API_KEY not set; fetching Atom feed fallback: ${feedUrl}`);
+    const res = await fetchImpl(feedUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; HeyThisIsAndrewContentSync/1.0)',
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`[sync-youtube] Failed to fetch feed: ${res.status} ${res.statusText}`);
+    }
+    const xmlText = await res.text();
+    incoming = parseYouTubeAtomFeed(xmlText);
+    knownDeletedIds = parseYouTubeDeletedIds(xmlText);
+    console.log(`[sync-youtube] Parsed ${incoming.length} long-form videos from Atom feed.`);
+  }
+
+  for (const item of incoming) {
+    if (!includeShorts && item.isShort) continue;
+    if (item.isLive) continue;
+    if (item.visibility && item.visibility !== 'public') continue;
+    try {
+      const prevVersion = existingById.get(item.id)?.thumbnailVersion || '';
+      const thumbs = await probeThumbnailVariants(item.id, fetchImpl, prevVersion);
       item.thumbnail = thumbs.thumbnail;
       item.imageSrcset = thumbs.imageSrcset;
+      if (thumbs.thumbnailVersion) item.thumbnailVersion = thumbs.thumbnailVersion;
     } catch (err) {
       console.warn(`[sync-youtube] Thumbnail probe failed for ${item.id}:`, err);
     }
   }
 
-  let existing = [];
-  if (fs.existsSync(dataPath)) {
-    try {
-      existing = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
-      if (!Array.isArray(existing)) existing = [];
-    } catch {
-      existing = [];
-    }
-  }
+  const { merged, pruned } = pruneAndMergeVideos(existing, incoming, {
+    authoritative,
+    includeShorts,
+    knownDeletedIds,
+  });
 
-  const merged = mergeVideos(existing, parsed);
-  console.log(`[sync-youtube] Total merged videos: ${merged.length}`);
+  if (pruned.length > 0) {
+    console.log(`[sync-youtube] Pruned ${pruned.length} deleted/private/removed video(s).`);
+  }
+  console.log(`[sync-youtube] Total active videos: ${merged.length}`);
+
+  const changed = stableVideosSnapshot(existing) !== stableVideosSnapshot(merged);
 
   if (execute) {
-    fs.mkdirSync(path.dirname(dataPath), { recursive: true });
-    fs.writeFileSync(dataPath, JSON.stringify(merged, null, 2) + '\n', 'utf8');
-    console.log(`[sync-youtube] Successfully written to ${dataPath}`);
+    if (changed) {
+      await withFileLock(dataPath, () => {
+        writeJsonAtomic(dataPath, merged);
+      });
+      console.log(`[sync-youtube] Written updated snapshot to ${dataPath}`);
+    } else {
+      console.log('[sync-youtube] Snapshot unchanged; skipping write.');
+    }
+
+    if (shortsOut && shorts.length > 0) {
+      let existingShorts = [];
+      if (fs.existsSync(shortsOut)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(shortsOut, 'utf8'));
+          if (Array.isArray(parsed)) existingShorts = parsed;
+        } catch {
+          existingShorts = [];
+        }
+      }
+      if (stableVideosSnapshot(existingShorts) !== stableVideosSnapshot(shorts)) {
+        await withFileLock(shortsOut, () => {
+          writeJsonAtomic(shortsOut, shorts);
+        });
+        console.log(`[sync-youtube] Written ${shorts.length} shorts to ${shortsOut}`);
+      }
+    }
   } else {
-    console.log('[sync-youtube] Dry-run complete. Pass --execute to write to disk.');
+    console.log(`[sync-youtube] Dry-run complete (changed=${changed}). Pass --execute to write to disk.`);
   }
 
-  return merged;
+  return { merged, pruned, shorts, changed, authoritative };
 }
 
-// Run CLI directly if invoked from command line
-if (process.argv[1] === __filename) {
+const isDirectRun =
+  Boolean(process.argv[1]) &&
+  fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename);
+if (isDirectRun) {
   runSync().catch((err) => {
     console.error('[sync-youtube] Fatal error:', err);
     process.exit(1);

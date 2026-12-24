@@ -1,0 +1,743 @@
+---
+/**
+ * ShortsOverlay (@andrew/ui): accessible Shorts rail with desktop inline
+ * playback and mobile portrait/landscape top-layer <dialog> overlay.
+ *
+ * Adapted from BeUnconventionalHQ's ShortsPlayerRail.astro & hub-tiles.css,
+ * tokenized purely via @andrew/tokens for dark-monochrome or themed sites.
+ *
+ * Hard-rule invariants:
+ * - .short-dialog-glow is a SIBLING of .short-dialog-frame (z-index: -1),
+ *   never an ancestor of the iframe (prevents iOS Safari black-box clipping).
+ * - iframe teardown sets src = 'about:blank' before remove() via inline-player.ts.
+ * - External Watch on YouTube escape link is always rendered, never gated.
+ */
+import CinematicPlayMark from './CinematicPlayMark.astro';
+import { SOCIAL_ICONS } from './icons';
+
+export interface ShortItem {
+  youtubeId: string;
+  title: string;
+  date?: string;
+  duration?: string;
+  src: string;
+  srcset?: string;
+  /** Optional override URL; defaults to https://www.youtube.com/shorts/${youtubeId}. */
+  href?: string;
+}
+
+export interface ShortsOverlayProps {
+  /** Unique DOM id for the section and aria-labelledby heading. */
+  id: string;
+  heading: string;
+  /** Accessible label for the horizontal track (e.g. "YouTube Shorts"). */
+  label: string;
+  /** Optional count or kicker beside the heading. */
+  meta?: string;
+  shorts: ShortItem[];
+  /** Optional link to the channel's Shorts tab. */
+  allHref?: string;
+  allLabel?: string;
+  /** Label for the external YouTube escape link (always rendered). */
+  watchLabel?: string;
+  /** Event namespace for cross-player stop coordination (default 'andrew:player-start'). */
+  playerEventName?: string;
+}
+
+export type Props = ShortsOverlayProps;
+
+const {
+  id,
+  heading,
+  label,
+  meta = '',
+  shorts,
+  allHref,
+  allLabel = 'All Shorts',
+  watchLabel = 'Watch on YouTube',
+  playerEventName = 'andrew:player-start',
+} = Astro.props;
+
+const first = shorts[0];
+const watchHref = (item: ShortItem) =>
+  item.href || `https://www.youtube.com/shorts/${encodeURIComponent(item.youtubeId)}`;
+const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
+---
+
+{first && (
+  <section
+    class="shorts-player"
+    id={id}
+    aria-labelledby={`${id}-heading`}
+    data-shorts-player
+    data-player-event={playerEventName}
+  >
+    <div class="shorts-player-head">
+      <div class="shorts-player-heading-wrap">
+        <h2 class="shorts-player-heading" id={`${id}-heading`}>{heading}</h2>
+        {meta && <span class="shorts-player-meta">{meta}</span>}
+      </div>
+      <span class="shorts-player-nav" role="group" aria-label={`Scroll ${label}`}>
+        <button type="button" class="shorts-player-arrow" data-shorts-dir="prev" aria-label="Previous Shorts">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+          </svg>
+        </button>
+        <button type="button" class="shorts-player-arrow" data-shorts-dir="next" aria-label="Next Shorts">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+          </svg>
+        </button>
+      </span>
+    </div>
+
+    <ul
+      class="shorts-player-track"
+      data-shorts-track
+      tabindex="0"
+      aria-label={label}
+    >
+      {shorts.map((short) => {
+        const href = watchHref(short);
+        return (
+          <li
+            class="short-tile"
+            data-short={short.youtubeId}
+            data-short-title={short.title}
+            data-short-href={href}
+            data-inline-host
+          >
+            <a
+              class="short-tile-link"
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-short-link
+              data-play-hover
+            >
+              <span class="short-tile-art">
+                {short.src && (
+                  <img
+                    src={short.src}
+                    srcset={short.srcset || undefined}
+                    sizes={TILE_SIZES}
+                    alt=""
+                    width="360"
+                    height="640"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
+              </span>
+              <CinematicPlayMark variant="compact" class="is-corner" />
+              {short.duration && <span class="short-tile-duration">{short.duration}</span>}
+              <span class="short-tile-copy">
+                {short.date && <span class="short-tile-date">{short.date}</span>}
+                <span class="short-tile-title">
+                  <span class="vh">Play Short: </span>
+                  {short.title}
+                </span>
+              </span>
+            </a>
+            <div class="inline-player-mount short-inline-mount" data-inline-mount hidden></div>
+          </li>
+        );
+      })}
+    </ul>
+
+    <dialog class="short-dialog" data-short-dialog aria-label="Short" tabindex="-1">
+      <div class="short-dialog-glow" aria-hidden="true">
+        <img data-short-poster alt="" width="360" height="640" hidden />
+      </div>
+      <div class="short-dialog-frame">
+        <button type="button" class="short-close" data-short-close aria-label="Close Short">&times;</button>
+        <div class="short-dialog-video" data-short-stage data-inline-host>
+          <img class="short-dialog-poster" data-short-poster alt="" width="360" height="640" hidden />
+          <div class="inline-player-mount short-inline-mount" data-inline-mount hidden></div>
+        </div>
+        <div class="short-dialog-copy">
+          <span class="short-tile-date" data-short-dialog-date></span>
+          <span class="short-tile-title" data-short-dialog-title></span>
+        </div>
+        <a
+          class="short-text-link short-dialog-watch"
+          href={watchHref(first)}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-short-dialog-watch
+        >
+          <span class="yt-mark" aria-hidden="true" set:html={SOCIAL_ICONS.YouTube} />
+          {watchLabel}
+        </a>
+      </div>
+    </dialog>
+
+    <p class="shorts-player-foot">
+      <a
+        class="short-text-link"
+        href={watchHref(first)}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-shorts-watch
+      >
+        <span class="yt-mark" aria-hidden="true" set:html={SOCIAL_ICONS.YouTube} />
+        {watchLabel}
+      </a>
+      {allHref && (
+        <a class="short-text-link" href={allHref} target="_blank" rel="noopener noreferrer">
+          {allLabel} <span aria-hidden="true">&rarr;</span>
+        </a>
+      )}
+    </p>
+  </section>
+)}
+
+<script>
+  import { initShortsPlayers } from './scripts/inline-player';
+  initShortsPlayers();
+  document.addEventListener('astro:page-load', initShortsPlayers);
+</script>
+
+<style>
+  .shorts-player {
+    margin-bottom: clamp(2.5rem, 5vw, 4rem);
+  }
+
+  .shorts-player-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .shorts-player-heading-wrap {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.9rem;
+  }
+
+  .shorts-player-heading {
+    margin: 0;
+    font-family: var(--font-section, var(--font-display, 'Barlow Condensed', system-ui, sans-serif));
+    font-size: var(--fs-section, clamp(1.75rem, 1rem + 2vw, 2.75rem));
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink, #f0f0f0);
+  }
+
+  .shorts-player-meta {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted, #9a9a9a);
+  }
+
+  .shorts-player-nav {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .shorts-player-nav[hidden] {
+    display: none;
+  }
+
+  .shorts-player-arrow {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface, #111111);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: var(--radius, 0);
+    color: var(--ink, #f0f0f0);
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .shorts-player-arrow:hover:not(:disabled) {
+    border-color: var(--color-accent, #b2b2b2);
+  }
+
+  .shorts-player-arrow svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .shorts-player-arrow:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .shorts-player-arrow:focus-visible {
+    outline: 3px solid var(--focus-ring, #f0f0f0);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.6);
+  }
+
+  @media (max-width: 899px), (pointer: coarse) {
+    .shorts-player-arrow {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .shorts-player-nav {
+      margin-left: auto;
+    }
+  }
+
+  .shorts-player-track {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 44%;
+    align-items: start;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .shorts-player-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .shorts-player-track:focus-visible {
+    outline: 3px solid var(--focus-ring, #f0f0f0);
+    outline-offset: 4px;
+  }
+
+  .short-tile {
+    position: relative;
+    aspect-ratio: 9 / 16;
+    scroll-snap-align: start;
+    border-radius: var(--radius, 0);
+  }
+
+  .short-tile-link {
+    position: absolute;
+    inset: 0;
+    color: var(--ink, #f0f0f0);
+    text-decoration: none;
+  }
+
+  .short-tile-art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--surface, #111111);
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+    border-radius: var(--radius, 0);
+    transition: border-color 0.25s ease;
+  }
+
+  .short-tile-art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(5, 5, 5, 0.94) 0%, rgba(5, 5, 5, 0.65) 26%, rgba(5, 5, 5, 0) 50%);
+    pointer-events: none;
+  }
+
+  .short-tile-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .short-tile-duration {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    padding: 2px 6px;
+    background: rgba(0, 0, 0, 0.78);
+    border-radius: var(--radius, 0);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ink, #f0f0f0);
+  }
+
+  .short-tile-copy {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    z-index: 2;
+    display: grid;
+    gap: 4px;
+  }
+
+  .short-tile-date {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted, #b5b5b5);
+  }
+
+  .short-tile-title {
+    font-family: var(--font-display, 'Barlow Condensed', system-ui, sans-serif);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.15;
+    color: #fff;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .short-inline-mount {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: #000;
+  }
+
+  .short-inline-mount[hidden] {
+    display: none;
+  }
+
+  .short-inline-mount :global(iframe) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .short-tile.is-current .short-tile-art {
+    border-color: var(--color-accent, #b2b2b2);
+  }
+
+  @media (hover: hover) {
+    .short-tile-link:hover .short-tile-art {
+      border-color: var(--color-accent, #b2b2b2);
+    }
+  }
+
+  .short-tile-link:focus-visible {
+    outline: 3px solid var(--focus-ring, #f0f0f0);
+    outline-offset: -3px;
+    z-index: 2;
+  }
+
+  /* Top-layer Shorts overlay dialog (mobile portrait + landscape) */
+  .short-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink, #f0f0f0);
+    outline: none;
+    touch-action: none;
+    overscroll-behavior: contain;
+  }
+
+  .short-dialog[open] {
+    display: grid;
+    place-items: center;
+  }
+
+  .short-dialog::backdrop {
+    background: var(--color-black, #0a0a0a);
+    animation: short-fade 240ms ease both;
+  }
+
+  .short-dialog.is-closing::backdrop {
+    opacity: 0;
+    transition: opacity 240ms ease;
+    animation: none;
+  }
+
+  :global(html.short-open) {
+    overflow: hidden;
+  }
+
+  :global(html.short-open body) {
+    visibility: hidden;
+    transition: visibility 0s 240ms;
+  }
+
+  :global(html.short-open) .short-dialog[open] {
+    visibility: visible;
+  }
+
+  @keyframes short-fade {
+    from { opacity: 0; }
+  }
+
+  .short-dialog-frame {
+    --short-open-w: min(92vw, calc((100svh - 124px) * 9 / 16));
+    display: grid;
+    grid-template: 'x' 44px 'video' auto 'link' 44px / var(--short-open-w);
+    gap: 6px;
+  }
+
+  .short-dialog-video {
+    position: relative;
+    grid-area: video;
+    aspect-ratio: 9 / 16;
+    background: #000;
+    transform-origin: 0 0;
+  }
+
+  .short-dialog-poster {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .short-dialog-watch {
+    grid-area: link;
+    justify-self: center;
+    align-self: center;
+  }
+
+  .short-dialog-copy,
+  .short-dialog-glow {
+    display: none;
+  }
+
+  .short-dialog :is(.short-close, .short-dialog-watch, .short-dialog-copy, .short-dialog-glow) {
+    transition: color 0.3s ease, transform 0.3s ease, opacity 200ms ease;
+  }
+
+  .short-dialog.is-closing :is(.short-close, .short-dialog-watch, .short-dialog-copy, .short-dialog-glow) {
+    opacity: 0;
+  }
+
+  /* Landscape phone layout: full-height video left, title + watch link right */
+  @media (max-height: 599px) and (orientation: landscape) {
+    .short-dialog-frame {
+      --short-open-w: calc((100dvh - 24px) * 9 / 16);
+      grid-template: 'video copy' 1fr 'video link' auto / var(--short-open-w) min(320px, calc(100vw - var(--short-open-w) - 148px));
+      gap: 16px 28px;
+    }
+
+    .short-dialog-copy {
+      grid-area: copy;
+      align-self: end;
+      display: grid;
+      gap: 8px;
+    }
+
+    .short-dialog-copy .short-tile-title {
+      font-size: 26px;
+      line-height: 1.12;
+      -webkit-line-clamp: 4;
+      line-clamp: 4;
+    }
+
+    .short-dialog-watch {
+      align-self: start;
+      justify-self: start;
+      margin-bottom: 25%;
+    }
+
+    .short-dialog .short-close {
+      grid-area: auto;
+      justify-self: auto;
+      position: absolute;
+      top: 12px;
+      right: 12px;
+    }
+
+    /* Sibling of .short-dialog-frame, NEVER an ancestor of the iframe */
+    .short-dialog-glow {
+      display: block;
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+      animation: short-fade 320ms ease both;
+    }
+
+    .short-dialog-glow img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 25%;
+      transform: scale(1.2);
+      filter: blur(32px) brightness(0.62) saturate(1.2);
+    }
+  }
+
+  .short-close {
+    grid-area: x;
+    justify-self: end;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    color: var(--ink, #f0f0f0);
+    font-size: 2.25rem;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (hover: hover) {
+    .short-close:hover {
+      color: var(--color-accent-text, #ededed);
+    }
+  }
+
+  .short-close.is-turning {
+    color: var(--color-accent-text, #ededed);
+    transform: rotate(90deg);
+  }
+
+  .short-close:focus-visible {
+    outline: 2px solid var(--focus-ring, #f0f0f0);
+    outline-offset: -6px;
+  }
+
+  .shorts-player-foot {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+    margin: 16px 0 0;
+  }
+
+  .short-text-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 28px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-accent-text, #ededed);
+    text-decoration: none;
+  }
+
+  .short-text-link::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2px;
+    height: 1px;
+    background: var(--nav-underline, #f0f0f0);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.25s ease;
+  }
+
+  .short-text-link:hover::after,
+  .short-text-link:focus-visible::after {
+    transform: scaleX(1);
+  }
+
+  .short-text-link:focus-visible {
+    outline: 3px solid var(--focus-ring, #f0f0f0);
+    outline-offset: 2px;
+  }
+
+  .yt-mark {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .yt-mark :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  @media (pointer: coarse), (max-width: 899px) {
+    .short-text-link {
+      min-height: var(--tap-min, 44px);
+    }
+  }
+
+  @media (min-width: 900px) and (min-height: 600px) {
+    .shorts-player-track {
+      grid-auto-columns: clamp(200px, calc((100svh - var(--nav-bar-h, 76px) - 150px) * 9 / 16), 270px);
+      gap: 16px;
+    }
+
+    .shorts-player-foot {
+      justify-content: flex-start;
+    }
+
+    .short-tile-copy {
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+    }
+
+    .short-tile-date {
+      font-size: 11.5px;
+    }
+
+    .short-tile-title {
+      font-size: 20px;
+    }
+
+    .short-tile :global(.is-corner) {
+      width: 36px;
+      height: 36px;
+    }
+
+    .short-tile :global(.is-corner .cinematic-play-button svg) {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  @media (max-height: 599px) and (min-width: 640px) {
+    .shorts-player-track {
+      grid-auto-columns: max(130px, calc((100svh - var(--nav-bar-h, 76px) - 96px) * 9 / 16));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .short-tile-art,
+    .short-text-link::after,
+    .short-dialog :is(.short-close, .short-dialog-watch, .short-dialog-copy, .short-dialog-glow) {
+      transition: none;
+    }
+    .short-dialog::backdrop,
+    .short-dialog-glow {
+      animation: none;
+    }
+  }
+</style>

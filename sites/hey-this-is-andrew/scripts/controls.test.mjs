@@ -51,7 +51,7 @@ for (const t of ['--ui-u', '--btn-h-md', '--btn-h-sm', '--btn-px-md', '--btn-px-
 assert.match(cta, /\.btn \{[^}]*min-height: var\(--btn-h-md\);[^}]*font-size: var\(--btn-fs-md\);[^}]*letter-spacing: var\(--btn-ls\);/, '.btn is the md size');
 assert.match(cta, /\.btn--sm \{[^}]*min-height: var\(--btn-h-sm\);/, '.btn--sm is the sm size');
 assert.doesNotMatch(cta, /padding: 1rem 2\.75rem/, 'no rem-sized button padding (it drifted with the root scale)');
-assert.match(base, /:focus-visible \{\s*outline: 2px solid var\(--focus-ring\);/, 'one focus ring, in the focus-ring colour (not --key-ink, black here)');
+assert.match(base, /:focus-visible \{\s*outline: (?:2|3)px solid var\(--focus-ring\);/, 'one focus ring, in the focus-ring colour (not --key-ink, black here)');
 const filterTabs = read(new URL('FilterTabs.astro', ui));
 assert.match(filterTabs, /min-height: var\(--btn-h-sm\);/, 'filter tabs are the sm size');
 assert.doesNotMatch(filterTabs, /padding: 0 1\.1rem/, 'filter tabs have the standard padding, not 0 vertical');

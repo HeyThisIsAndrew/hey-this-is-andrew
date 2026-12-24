@@ -1,0 +1,431 @@
+---
+/**
+ * VideoCard (@andrew/ui): unified dark-monochrome square video/story tile.
+ * Reads @andrew/tokens exclusively so personal sites render monochrome and
+ * themed sites (such as HQ) pick up their own accent tokens.
+ *
+ * Interaction modes (never nests <a> inside <button>):
+ * - 'link' (default): entire card is an <a> navigating directly to href.
+ * - 'inline': <button> triggers in-place playback via inline-player.ts with
+ *   a sibling <a> escape link to YouTube.
+ * - 'modal': <button data-video-player={videoId}> triggers an external modal
+ *   handler with a sibling <a> escape link.
+ */
+import CinematicPlayMark from './CinematicPlayMark.astro';
+
+export interface VideoCardArt {
+  src: string;
+  srcset?: string;
+  width?: number;
+  height?: number;
+  focus?: 'left' | 'center' | 'right';
+}
+
+export interface VideoCardProps {
+  /** Video or story title (normalized plain text, no raw HTML entities or em dashes). */
+  title: string;
+  /** Destination URL (direct YouTube watch URL or internal article/page URL). */
+  href: string;
+  /** Interaction mode: 'link' (default), 'inline', or 'modal'. */
+  mode?: 'link' | 'inline' | 'modal';
+  /** YouTube video ID (required when mode is 'inline' or 'modal'). */
+  videoId?: string;
+  /** Responsive poster image; omitted renders typographic fallback card. */
+  art?: VideoCardArt | null;
+  /** Optional format badge chip (e.g. "VIDEO", "SHORT", "ARTICLE"). */
+  format?: string;
+  /** Eyebrow metadata line (e.g. formatted publish date or brand label). */
+  meta?: string;
+  /** Optional duration badge (e.g. "12:45") rendered bottom-right of media. */
+  duration?: string;
+  /** Optional footer caption line (e.g. channel name or watch CTA text). */
+  foot?: string;
+  /** Responsive image sizes attribute. */
+  sizes?: string;
+  /** Screen-reader verb prefix before title (e.g. "Watch video" or "Read article"). */
+  verb?: string;
+  /** True for above-the-fold LCP candidate cards. */
+  eager?: boolean;
+  /** Open external links in a new tab with rel="noopener noreferrer". */
+  external?: boolean;
+  /** Aspect ratio of media box: '16/9' (default) or '9/16'. */
+  aspect?: '16/9' | '9/16';
+  /** Show standardized play mark overlay (default true for video modes). */
+  showPlayMark?: boolean;
+}
+
+export type Props = VideoCardProps;
+
+const {
+  title,
+  href,
+  mode = 'link',
+  videoId = '',
+  art = null,
+  format = '',
+  meta = '',
+  duration = '',
+  foot = '',
+  sizes = '(max-width: 767px) 100vw, (max-width: 1199px) 50vw, 33vw',
+  verb = mode === 'link' ? 'Watch' : 'Play video',
+  eager = false,
+  external = /^https?:\/\//.test(href),
+  aspect = '16/9',
+  showPlayMark = mode !== 'link' || Boolean(videoId) || /youtube\.com|youtu\.be/i.test(href),
+} = Astro.props;
+
+const isInteractive = mode === 'inline' || mode === 'modal';
+const hasArt = Boolean(art?.src);
+const artWidth = art?.width ?? (aspect === '9/16' ? 360 : 640);
+const artHeight = art?.height ?? (aspect === '9/16' ? 640 : 360);
+const linkAttrs = external ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+const escapeLabel = foot || 'Watch on YouTube';
+const isPortrait = aspect === '9/16';
+---
+
+{isInteractive ? (
+  <article
+    class:list={['vc-card', 'vc-card--interactive', { 'vc-card--portrait': isPortrait, 'is-typographic': !hasArt }]}
+    data-inline-host={mode === 'inline' ? '' : undefined}
+    data-inline-card={mode === 'inline' ? '' : undefined}
+  >
+    <div class="vc-media-wrap">
+      <button
+        type="button"
+        class="vc-trigger"
+        data-play-hover
+        data-inline-play={mode === 'inline' ? videoId : undefined}
+        data-inline-title={mode === 'inline' ? title : undefined}
+        data-video-player={mode === 'modal' ? videoId : undefined}
+        aria-label={`${verb}: ${title}`}
+      >
+        <span class="vc-media" style={`aspect-ratio: ${aspect};`}>
+          {hasArt && art ? (
+            <img
+              src={art.src}
+              srcset={art.srcset || undefined}
+              sizes={sizes}
+              width={artWidth}
+              height={artHeight}
+              data-focus={art.focus || 'center'}
+              alt=""
+              loading={eager ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          ) : (
+            <span class="vc-typographic-fallback" aria-hidden="true">{title}</span>
+          )}
+          {format && <span class="vc-format">{format}</span>}
+          {showPlayMark && <CinematicPlayMark variant={isPortrait ? 'compact' : 'card'} class={isPortrait ? 'is-corner' : ''} />}
+          {duration && <span class="vc-duration">{duration}</span>}
+        </span>
+      </button>
+      {mode === 'inline' && <div class="inline-player-mount vc-inline-mount" data-inline-mount hidden></div>}
+    </div>
+    <div class="vc-body">
+      {meta && <p class="vc-meta">{meta}</p>}
+      <h3 class="vc-title">{title}</h3>
+      <a class="vc-foot-link" href={href} {...linkAttrs}>
+        {escapeLabel}
+        {external && <span aria-hidden="true"> &#8599;</span>}
+      </a>
+    </div>
+  </article>
+) : (
+  <a
+    class:list={['vc-card', 'vc-card--link', { 'vc-card--portrait': isPortrait, 'is-typographic': !hasArt }]}
+    href={href}
+    data-play-hover
+    {...linkAttrs}
+  >
+    <span class="vc-media" style={`aspect-ratio: ${aspect};`}>
+      {hasArt && art ? (
+        <img
+          src={art.src}
+          srcset={art.srcset || undefined}
+          sizes={sizes}
+          width={artWidth}
+          height={artHeight}
+          data-focus={art.focus || 'center'}
+          alt=""
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+        />
+      ) : (
+        <span class="vc-typographic-fallback" aria-hidden="true">{title}</span>
+      )}
+      {format && <span class="vc-format">{format}</span>}
+      {showPlayMark && <CinematicPlayMark variant={isPortrait ? 'compact' : 'card'} class={isPortrait ? 'is-corner' : ''} />}
+      {duration && <span class="vc-duration">{duration}</span>}
+    </span>
+    <span class="vc-body">
+      {meta && <span class="vc-meta">{meta}</span>}
+      <span class="vc-title">
+        {verb && <span class="vh">{verb}: </span>}
+        {title}
+      </span>
+      {foot && (
+        <span class="vc-foot">
+          {foot}
+          {external && <span aria-hidden="true"> &#8599;</span>}
+        </span>
+      )}
+    </span>
+  </a>
+)}
+
+{mode === 'inline' && (
+  <script>
+    import { initInlineCards } from './scripts/inline-player';
+    initInlineCards();
+    document.addEventListener('astro:page-load', initInlineCards);
+  </script>
+)}
+
+<style>
+  .vc-card {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface, #111111);
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border-radius: var(--radius, 0);
+    color: var(--ink, #f0f0f0);
+    text-decoration: none;
+    overflow: hidden;
+    transition: border-color 0.25s ease, background-color 0.25s ease;
+  }
+
+  .vc-card--link:hover,
+  .vc-card--link:focus-visible,
+  .vc-card--interactive:hover,
+  .vc-card--interactive:focus-within {
+    border-color: var(--color-accent, #b2b2b2);
+  }
+
+  .vc-card--link:focus-visible {
+    outline: 3px solid var(--focus-ring, #f0f0f0);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.6);
+  }
+
+  .vc-media-wrap {
+    position: relative;
+  }
+
+  .vc-trigger {
+    display: block;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .vc-trigger:focus-visible {
+    outline: 3px solid var(--focus-ring, #f0f0f0);
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.6);
+  }
+
+  .vc-media {
+    position: relative;
+    display: block;
+    width: 100%;
+    background: var(--color-black, #0a0a0a);
+    overflow: hidden;
+    border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  }
+
+  .vc-media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(8, 8, 8, 0.55) 0%, transparent 45%);
+    pointer-events: none;
+  }
+
+  .vc-media img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), filter 0.3s ease;
+  }
+
+  .vc-media img[data-focus='left'] {
+    object-position: left center;
+  }
+
+  .vc-media img[data-focus='right'] {
+    object-position: right center;
+  }
+
+  .vc-card:hover .vc-media img,
+  .vc-card:focus-within .vc-media img {
+    transform: scale(1.03);
+    filter: brightness(1.06);
+  }
+
+  .vc-typographic-fallback {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 100%;
+    padding: 1rem;
+    box-sizing: border-box;
+    font-family: var(--font-display, 'Barlow Condensed', system-ui, sans-serif);
+    font-size: clamp(1.25rem, 2vw, 1.85rem);
+    font-weight: 700;
+    line-height: 1.05;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--ink, #f0f0f0);
+    background: linear-gradient(135deg, #161616 0%, #0a0a0a 100%);
+  }
+
+  .vc-format {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
+    padding: 3px 7px;
+    background: rgba(8, 8, 8, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: var(--radius, 0);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--ink, #f0f0f0);
+  }
+
+  .vc-duration {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 3;
+    padding: 2px 6px;
+    background: rgba(8, 8, 8, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius, 0);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ink, #f0f0f0);
+  }
+
+  .vc-inline-mount {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: #000;
+  }
+
+  .vc-inline-mount[hidden] {
+    display: none;
+  }
+
+  .vc-inline-mount :global(iframe) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .vc-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.9rem 1rem 1rem;
+    flex: 1 1 auto;
+  }
+
+  .vc-meta {
+    margin: 0;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted, #9a9a9a);
+  }
+
+  .vc-title {
+    margin: 0;
+    font-family: var(--font-display, 'Barlow Condensed', system-ui, sans-serif);
+    font-size: clamp(1.15rem, 1.35vw, 1.4rem);
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: var(--ink, #f0f0f0);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .vc-foot,
+  .vc-foot-link {
+    margin-top: auto;
+    padding-top: 0.35rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-text, #ededed);
+    text-decoration: none;
+  }
+
+  .vc-foot-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    min-height: 28px;
+  }
+
+  .vc-foot-link::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2px;
+    height: 1px;
+    background: var(--nav-underline, #f0f0f0);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.25s ease;
+  }
+
+  .vc-foot-link:hover::after,
+  .vc-foot-link:focus-visible::after {
+    transform: scaleX(1);
+  }
+
+  @media (pointer: coarse), (max-width: 767px) {
+    .vc-foot-link {
+      min-height: var(--tap-min, 44px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .vc-card,
+    .vc-media img,
+    .vc-foot-link::after {
+      transition: none;
+    }
+    .vc-card:hover .vc-media img,
+    .vc-card:focus-within .vc-media img {
+      transform: none;
+    }
+  }
+</style>

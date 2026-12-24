@@ -1,0 +1,234 @@
+---
+/**
+ * Compact "Latest from Andrew" YouTube + Shorts section on the homepage.
+ *
+ * Supplements (never replaces or duplicates) the protected BrandAccordion
+ * carousel. Uses shared @andrew/ui VideoCard (direct-to-YouTube links) and
+ * ShortsOverlay (inline desktop / accessible <dialog> mobile).
+ * Reads `src/data/videos.json` and `src/data/social-latest.json` strictly
+ * read-only, with safe fallbacks for missing or stale data.
+ */
+import SectionHeader from '@andrew/ui/SectionHeader.astro';
+import VideoCard from '@andrew/ui/VideoCard.astro';
+import ShortsOverlay, { type ShortItem } from '@andrew/ui/ShortsOverlay.astro';
+import committedVideos from '../data/videos.json';
+import { getSocialLatest } from '../lib/social-latest';
+import { cleanFeedText } from '../lib/feed-text';
+import { formatFeedDate } from '../lib/dates';
+import { REAL_YOUTUBE_VIDEOS } from '../lib/latest-content';
+import { homeUrl } from '../data/nav';
+
+const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@HeyThisIsAndrew';
+const YOUTUBE_SUBSCRIBE_URL = `${YOUTUBE_CHANNEL_URL}?sub_confirmation=1`;
+const YOUTUBE_SHORTS_URL = `${YOUTUBE_CHANNEL_URL}/shorts`;
+
+interface RawVideo {
+  id?: string;
+  title?: string;
+  published_at?: string;
+  date?: string;
+  url?: string;
+  thumbnail?: string;
+  imageSrcset?: string;
+  duration?: string;
+  isShort?: boolean;
+  contentType?: string;
+}
+
+const stripEmDash = (text: string): string =>
+  cleanFeedText(text).replace(/\s*\u2014\s*/g, ': ');
+
+const formatDateShort = (iso?: string | null): string | undefined => {
+  if (!iso) return undefined;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return undefined;
+  return formatFeedDate(new Date(ms), { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+const rawVideos = Array.isArray(committedVideos) ? (committedVideos as RawVideo[]) : [];
+const longFormFromJson = rawVideos
+  .filter((v) => v && v.id && v.title && !v.isShort && v.contentType !== 'short')
+  .slice(0, 3)
+  .map((v) => {
+    const id = String(v.id);
+    const thumb = v.thumbnail || `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+    return {
+      id,
+      title: stripEmDash(String(v.title)),
+      href: v.url || `https://www.youtube.com/watch?v=${id}`,
+      date: formatDateShort(v.published_at || v.date),
+      duration: typeof v.duration === 'string' && v.duration.trim() ? v.duration.trim() : undefined,
+      art: {
+        src: thumb,
+        srcset: v.imageSrcset || `https://i.ytimg.com/vi/${id}/maxresdefault.jpg 1280w, https://i.ytimg.com/vi/${id}/sddefault.jpg 640w`,
+        width: 1280,
+        height: 720,
+      },
+    };
+  });
+
+const videos =
+  longFormFromJson.length > 0
+    ? longFormFromJson
+    : REAL_YOUTUBE_VIDEOS.slice(0, 3).map((v) => {
+        const match = v.url.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
+        const id = match ? match[1] : v.title;
+        return {
+          id,
+          title: stripEmDash(v.title),
+          href: v.url,
+          date: formatDateShort(v.date),
+          duration: undefined,
+          art: v.image
+            ? {
+                src: v.image,
+                srcset: v.imageSrcset,
+                width: 1280,
+                height: 720,
+              }
+            : null,
+        };
+      });
+
+const socialSnapshot = getSocialLatest();
+const shortsFromSnapshot: ShortItem[] = (socialSnapshot.latest?.youtube_shorts ?? [])
+  .filter((s) => s && typeof s.id === 'string' && s.id.trim() && typeof s.title === 'string' && s.title.trim())
+  .slice(0, 6)
+  .map((s) => ({
+    youtubeId: s.id,
+    title: stripEmDash(s.title as string),
+    date: formatDateShort(s.published_at),
+    src: s.thumbnail || `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`,
+    href: `https://www.youtube.com/shorts/${s.id}`,
+  }));
+---
+
+<section
+  id="latest-videos"
+  class="latest-videos-section section-hairline"
+  aria-labelledby="latest-videos-heading"
+  data-pn-entry
+  data-pn-label="Videos"
+>
+  <div class="container">
+    <div class="lv-head">
+      <SectionHeader
+        variant="chip"
+        id="latest-videos-heading"
+        kicker="YouTube"
+        title="Latest from Andrew"
+        lede="Creator workflows, gear tests, and building in public."
+      />
+      <div class="lv-actions">
+        <a
+          class="btn btn-primary lv-btn"
+          href={YOUTUBE_SUBSCRIBE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Subscribe on YouTube <span aria-hidden="true">&#8599;</span>
+        </a>
+        <a class="btn btn-secondary lv-btn" href={`${homeUrl}latest/`}>
+          All updates <span aria-hidden="true">&rarr;</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="lv-grid" role="list">
+      {videos.map((video) => (
+        <div class="lv-grid-item" role="listitem">
+          <VideoCard
+            title={video.title}
+            href={video.href}
+            mode="link"
+            external={true}
+            aspect="16/9"
+            format="Video"
+            meta={video.date}
+            duration={video.duration}
+            foot="Watch on YouTube"
+            verb="Watch video on YouTube"
+            sizes="(max-width: 767px) 88vw, (max-width: 1199px) 46vw, 31vw"
+            art={video.art}
+          />
+        </div>
+      ))}
+    </div>
+
+    {shortsFromSnapshot.length > 0 && (
+      <div class="lv-shorts-wrap">
+        <ShortsOverlay
+          id="andrew-latest-shorts"
+          heading="Shorts"
+          label="Latest YouTube Shorts from Andrew"
+          shorts={shortsFromSnapshot}
+          allHref={YOUTUBE_SHORTS_URL}
+          allLabel="All Shorts"
+          watchLabel="Watch on YouTube"
+        />
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .latest-videos-section {
+    padding-block: clamp(2.5rem, 4.5vw, 3.75rem);
+    scroll-margin-top: calc(var(--nav-h, 70px) + 20px);
+  }
+  .lv-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.25rem 2rem;
+    margin-bottom: clamp(1.25rem, 2.5vw, 2rem);
+  }
+  .lv-head :global(.sec-head) {
+    margin-bottom: 0;
+  }
+  .lv-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    align-items: center;
+  }
+  .lv-btn {
+    white-space: nowrap;
+  }
+  .lv-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(1rem, 2vw, 1.5rem);
+  }
+  .lv-grid-item {
+    min-width: 0;
+    display: flex;
+  }
+  .lv-grid-item > :global(*) {
+    width: 100%;
+  }
+  .lv-shorts-wrap {
+    margin-top: clamp(1.75rem, 3vw, 2.5rem);
+    padding-top: clamp(1.25rem, 2vw, 1.75rem);
+    border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  }
+  @media (max-width: 900px) {
+    .lv-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 600px) {
+    .lv-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lv-actions {
+      width: 100%;
+    }
+    .lv-btn {
+      flex: 1 1 auto;
+      justify-content: center;
+      white-space: normal;
+    }
+  }
+</style>

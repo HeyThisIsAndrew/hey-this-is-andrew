@@ -52,8 +52,8 @@ const {
   compact = false,
   inline = false,
   kicker = 'Photography',
-  title = 'Shot on the job.',
-  lede = 'Bar and beverage photography. The work behind Capture Create Caffeinate. Available for select photography work.',
+  title = 'Gallery',
+  lede = '',
   headerVariant = 'default',
 } = Astro.props;
 const Wrapper = embedded || inline ? 'div' : 'section';
@@ -136,11 +136,12 @@ const SETS = [0, 1];
         <div class="photo-track">
           {SETS.map((set) => (
           <div class="photo-set" aria-hidden={set === 1 ? 'true' : undefined}>
-            {col.map((pi) => {
+            {col.map((pi, colPos) => {
               const p = displayPhotos[pi];
               if (!p) return null;
               const playable = p.video && Boolean(p.videoSrc);
               const instagramOnly = p.video && !playable;
+              const isSeedTile = set === 0 && (colPos < 3 || colPos >= col.length - 2);
               return (
                 <button
                   type="button"
@@ -159,7 +160,7 @@ const SETS = [0, 1];
                     widths={[360, 540, 720, 1080, 1440, 1920]}
                     sizes="(max-width: 767px) 50vw, (min-width: 1440px) 1080px, 720px"
                     format="webp"
-                    loading="lazy"
+                    loading={isSeedTile ? 'eager' : 'lazy'}
                     decoding="async"
                   />
                   <span class="photo-tag">
@@ -1437,17 +1438,38 @@ const SETS = [0, 1];
 
     reels.forEach(measure);
 
-    /* Load every photo once the section is near: lazy images inside the
-       clipped, moving reels were left as empty dark tiles. */
-    const section = photoSection;
-    if (section && 'IntersectionObserver' in window) {
-      const near = new IntersectionObserver((entries) => {
-        if (!entries.some((en) => en.isIntersecting)) return;
-        section.querySelectorAll<HTMLImageElement>('.photo-item img').forEach((img) => { img.loading = 'eager'; });
-        near.disconnect();
-      }, { rootMargin: '800px 0px' });
-      near.observe(section);
-      cleanup(() => near.disconnect());
+    /* Load and decode every photo once the elevator approaches the viewport:
+       lazy images inside GPU-translated, clipped reels (especially downward
+       columns 1 and 3) can stay blank on direct scroll-in if left lazy/async. */
+    const observeTarget = photoRoot || photoSection;
+    if (observeTarget) {
+      let warmed = false;
+      const warmImages = () => {
+        if (warmed) return;
+        warmed = true;
+        observeTarget.querySelectorAll<HTMLImageElement>('.photo-item img').forEach((img) => {
+          img.loading = 'eager';
+          img.setAttribute('loading', 'eager');
+          if (!img.complete) {
+            img.decoding = 'sync';
+            img.decode?.().catch(() => {});
+          }
+        });
+      };
+      const rect = observeTarget.getBoundingClientRect();
+      if (rect.top < window.innerHeight + 1200 && rect.bottom > -1200) {
+        warmImages();
+      } else if ('IntersectionObserver' in window) {
+        const near = new IntersectionObserver((entries) => {
+          if (!entries.some((en) => en.isIntersecting)) return;
+          warmImages();
+          near.disconnect();
+        }, { rootMargin: '1200px 0px' });
+        near.observe(observeTarget);
+        cleanup(() => near.disconnect());
+      } else {
+        warmImages();
+      }
     }
 
     /* ---- Camera: translate(X, Y) scale(s) about the stage's top-left ----

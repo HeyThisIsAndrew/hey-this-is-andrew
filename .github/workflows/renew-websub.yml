@@ -6,9 +6,12 @@ on:
     - cron: '0 4 */3 * *'
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   renew:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check secret and subscribe
         env:
@@ -23,7 +26,7 @@ jobs:
           TOPIC_URL="https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCNn5badDO7pbspeS6noInCw"
 
           echo "Subscribing to WebSub hub for topic: $TOPIC_URL"
-          RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" -X POST https://pubsubhubbub.appspot.com/subscribe \
+          RESPONSE=$(curl -sS --retry 3 -w "\nHTTP_STATUS:%{http_code}" -X POST https://pubsubhubbub.appspot.com/subscribe \
             -d "hub.callback=$CALLBACK_URL" \
             -d "hub.mode=subscribe" \
             -d "hub.topic=$TOPIC_URL" \
@@ -33,7 +36,7 @@ jobs:
           echo "Response status: $HTTP_STATUS"
 
           if [ "$HTTP_STATUS" -ne 202 ] && [ "$HTTP_STATUS" -ne 204 ]; then
-            echo "Warning: Subscription returned status $HTTP_STATUS"
-          else
-            echo "Subscription request accepted by hub."
+            echo "::error::YouTube WebSub subscription failed with status $HTTP_STATUS"
+            exit 1
           fi
+          echo "Subscription request accepted by hub."

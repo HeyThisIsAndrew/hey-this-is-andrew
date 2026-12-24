@@ -85,6 +85,7 @@ import { CCC_EMAIL } from '../../data/ccc';
             <option value="Half-day photo session">Half-day photo session</option>
             <option value="Vertical reel add-on">Vertical reel add-on</option>
             <option value="Events or multi-day coverage">Events or multi-day coverage</option>
+            <option value="Photo / video licensing & usage rights">Photo / video licensing &amp; usage rights</option>
             <option value="Other / Let's talk">Other / Let's talk</option>
           </select>
         </div>
@@ -100,7 +101,7 @@ import { CCC_EMAIL } from '../../data/ccc';
         ></textarea>
       </div>
 
-      <button type="submit" class="btn btn-primary ccc-submit-btn">
+      <button type="submit" id="ccc-submit-btn" class="btn btn-primary ccc-submit-btn">
         Open email draft <span aria-hidden="true">&rarr;</span>
       </button>
     </form>
@@ -499,6 +500,23 @@ import { CCC_EMAIL } from '../../data/ccc';
     const copyPayload = document.getElementById('ccc-copy-payload') as HTMLTextAreaElement | null;
     const mailtoLink = document.getElementById('ccc-mailto-link') as HTMLAnchorElement | null;
     const serviceSelect = document.getElementById('ccc-service') as HTMLSelectElement | null;
+    const submitBtn = document.getElementById('ccc-submit-btn') as HTMLButtonElement | null;
+    let apiCapabilityChecked = false;
+
+    function checkApiCapability() {
+      if (apiCapabilityChecked || !submitBtn) return;
+      apiCapabilityChecked = true;
+      fetch(`${import.meta.env.BASE_URL.replace(/\/?$/, '/')}api/contact`, { method: 'GET' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && typeof data === 'object' && data.configured === true) {
+            submitBtn.innerHTML = 'Send inquiry <span aria-hidden="true">&rarr;</span>';
+          }
+        })
+        .catch(() => {
+          // Keep default static fallback button copy ("Open email draft").
+        });
+    }
 
     let unlockBody: (() => void) | null = null;
     let lastTriggerEl: HTMLElement | null = null;
@@ -605,6 +623,7 @@ import { CCC_EMAIL } from '../../data/ccc';
       }
       closeBtn?.classList.remove('is-turning');
       if (!dialog.open) {
+        checkApiCapability();
         unlockBody = lockBody();
         dialog.showModal();
         dialog.focus();

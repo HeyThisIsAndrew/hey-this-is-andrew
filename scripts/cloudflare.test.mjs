@@ -10,6 +10,7 @@ import {
   previewUrl,
   parseJsonc,
   buildShaIn,
+  mergePreviewHeaders,
   NEVER_DEPLOY,
   MAX_DNS_LABEL,
 } from './cloudflare.mjs';
@@ -30,8 +31,8 @@ function graphWithContentPipeline() {
   return g;
 }
 
-test('the three Cloudflare sites are registered, and HQ is not', () => {
-  assert.deepEqual(ALL, ['hey-this-is-andrew', 'netta-henna-and-feathered-soul', 'reelay']);
+test('all Cloudflare sites are registered, and HQ is not', () => {
+  assert.deepEqual(ALL, ['hey-this-is-andrew', 'netta-henna-and-feathered-soul', 'reelay', 'venomslab']);
   assert.ok(NEVER_DEPLOY.has('be-unconventional-hq'));
   assert.ok(!ALL.includes('be-unconventional-hq'));
 });
@@ -66,9 +67,11 @@ test('dependencies are followed through other packages', () => {
 });
 
 test('packages/local-cms selects only the sites that use it', () => {
+  const expected = dirs(sites.filter((s) => workspaceDepsOf(s.pkgName, realGraph).has('@andrew/local-cms')));
   const out = dirs(changed(null, null, { files: ['packages/local-cms/src/index.ts'], sites }));
   assert.ok(!out.includes('reelay'), 'reelay does not use local-cms');
-  assert.deepEqual(out, ['hey-this-is-andrew', 'netta-henna-and-feathered-soul']);
+  assert.deepEqual(out, expected);
+  assert.deepEqual(out, ['hey-this-is-andrew', 'netta-henna-and-feathered-soul', 'venomslab']);
 });
 
 test('global build inputs select every site', () => {
@@ -142,6 +145,32 @@ test('buildShaIn reads the build stamp', () => {
   const sha = 'a'.repeat(40);
   assert.equal(buildShaIn(`<head><meta name="build-sha" content="${sha}"></head>`), sha);
   assert.equal(buildShaIn('<head></head>'), '');
+});
+
+test('mergePreviewHeaders inserts X-Robots-Tag inside existing /* block without duplicating /*', () => {
+  const existing = [
+    '/*',
+    '  X-Content-Type-Options: nosniff',
+    '  X-Frame-Options: SAMEORIGIN',
+    '',
+    '/api/*',
+    '  X-Robots-Tag: noindex, nofollow',
+    '',
+  ].join('\n');
+
+  const merged = mergePreviewHeaders(existing);
+  const wildcardMatches = merged.match(/^\/\*$/gm) || [];
+  assert.equal(wildcardMatches.length, 1, 'must keep a single /* block');
+  assert.ok(merged.includes('X-Content-Type-Options: nosniff'));
+  assert.ok(merged.includes('X-Frame-Options: SAMEORIGIN'));
+  const beforeApi = merged.split('/api/*')[0];
+  assert.ok(beforeApi.includes('  X-Robots-Tag: noindex, nofollow'));
+
+  // Idempotent when called twice
+  assert.equal(mergePreviewHeaders(merged), merged);
+
+  // Creates a single /* block when empty
+  assert.equal(mergePreviewHeaders(''), '/*\n  X-Robots-Tag: noindex, nofollow\n');
 });
 
 test('pnpmCommand runs JS pnpm with node and the native @pnpm/exe binary directly', async () => {

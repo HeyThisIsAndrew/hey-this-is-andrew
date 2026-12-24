@@ -1,109 +1,45 @@
 ---
 /**
- * /brands/sip-the-magic/: Unlisted dev preview page for Sip the Magic.
+ * /brands/sip-the-magic/: Photography-first Sip the Magic destination.
  *
- * Excluded from HTML/XML sitemaps and navigation until launch, with
- * <meta name="robots" content="noindex, nofollow" /> via BaseLayout.
- * Uses the shared PhotoElevator full-scale directly under the hero and
- * includes only real photos from src/assets/sip-the-magic/ that exist.
+ * Uses the shared @andrew/ui PhotoElevator full-scale directly under the hero,
+ * fed strictly by isolated STM assets and `src/data/stm-instagram-feed.json`
+ * via `src/data/stm.ts` (never reads CCC's Instagram feed or assets).
+ * Remains unlisted (`noindex={true}`) until STM photography and confirmed
+ * social credentials are supplied.
  */
-import type { ImageMetadata } from 'astro';
 import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PhotoElevator from '@andrew/ui/PhotoElevator.astro';
 import SectionHeader from '@andrew/ui/SectionHeader.astro';
+import {
+  STM_GUIDE_AREAS,
+  STM_META,
+  STM_SOCIAL_LINKS,
+  getStmHeroPhoto,
+  getStmPhotos,
+} from '../../data/stm';
+import { homeUrl } from '../../data/nav';
 
-const SUPPLIED_PHOTOS = import.meta.glob<ImageMetadata>(
-  '../../assets/sip-the-magic/*.{jpg,jpeg,png,webp}',
-  { eager: true, import: 'default' },
-);
-
-const photoFor = (filename: string): ImageMetadata | undefined =>
-  SUPPLIED_PHOTOS[`../../assets/sip-the-magic/${filename}`];
-
-const heroFilename = 'king-arthur-carrousel.jpg';
-const heroPhoto = photoFor(heroFilename);
-
-const PHOTO_DIARY_SPECS = [
-  {
-    id: 'king-arthur-carrousel',
-    filename: 'king-arthur-carrousel.jpg',
-    caption: 'King Arthur Carrousel, Fantasyland, Mar 3, 2026, Sony A7C R, 16-35 GM II.',
-    location: 'Fantasyland · Mar 3, 2026',
-  },
-  {
-    id: 'flos-v8-cafe-carousel',
-    filename: 'flos-v8-cafe-carousel.jpg',
-    caption: "Flo's V8 Cafe, Cars Land, May 7, 2025, Sony A7C R, 16-35 GM II, Moment Cinebloom 20 percent.",
-    location: 'Cars Land · May 7, 2025',
-  },
-  {
-    id: 'flos-v8-cafe-single',
-    filename: 'flos-v8-cafe-single.jpg',
-    caption: "Flo's V8 Cafe, Cars Land, May 7, 2025 (single image).",
-    location: 'Cars Land · May 7, 2025',
-  },
-  {
-    id: 'disneyland-reintroduction',
-    filename: 'disneyland-reintroduction.jpg',
-    caption: '"Finally made it to Disneyland!" reintroduction, Apr 7, 2025.',
-    location: 'Disneyland · Apr 7, 2025',
-  },
-] as const;
-
-const elevatorPhotos = PHOTO_DIARY_SPECS.flatMap((entry) => {
-  const image = photoFor(entry.filename);
-  if (!image) return [];
-  return [
-    {
-      id: entry.id,
-      image,
-      caption: entry.caption,
-      category: 'disneyland',
-      location: entry.location,
-      video: false,
-    },
-  ];
-});
-
-const DRINK_DIARY_PLACES = [
-  {
-    name: 'Disneyland',
-    status: 'Diary entries for Disneyland are coming.',
-  },
-  {
-    name: 'Disney California Adventure',
-    status: 'Diary entries for Disney California Adventure are coming.',
-  },
-  {
-    name: 'Downtown Disney',
-    status: 'Diary entries for Downtown Disney are coming.',
-  },
-] as const;
-
-const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@sipthemagic';
-
-const SOCIAL_LINKS = [
-  { label: 'Instagram', href: 'https://www.instagram.com/sipthemagic/' },
-  { label: 'YouTube', href: YOUTUBE_CHANNEL_URL },
-  { label: 'TikTok', href: 'https://www.tiktok.com/@sipthemagic' },
-] as const;
+const heroPhoto = getStmHeroPhoto();
+const elevatorPhotos = getStmPhotos();
+const hasPhotos = elevatorPhotos.length > 0;
 ---
 
 <BaseLayout
   title="Sip the Magic · HEY_THISISANDREW"
-  description="A Little Bit of Magic, A Lot of Booze. And Coffee! A Grown-Up's Guide to Disneyland."
+  description={STM_META.description}
   pane="Sip the Magic"
   topLabel="Overview"
   noindex={true}
 >
-  <div class="stm-page">
+  <div class="stm-page" data-brand-id="sip-the-magic">
     <section id="hero" class="stm-hero" aria-labelledby="stm-hero-title" data-pn-top>
       <div class="stm-hero-media" aria-hidden="true">
         {heroPhoto ? (
           <Image
             src={heroPhoto}
-            alt="King Arthur Carrousel, Fantasyland"
+            alt="Disneyland Resort photography for Sip the Magic"
             widths={[640, 960, 1280, 1600, 2400]}
             sizes="100vw"
             class="stm-hero-img"
@@ -111,11 +47,7 @@ const SOCIAL_LINKS = [
             fetchpriority="high"
           />
         ) : (
-          <div class="stm-hero-pending" data-photo-pending={heroFilename}>
-            <span class="stm-pending-badge font-mono">
-              Hero photo pending: src/assets/sip-the-magic/{heroFilename}
-            </span>
-          </div>
+          <div class="stm-hero-backdrop"></div>
         )}
         <div class="stm-hero-scrim"></div>
         <div class="stm-hero-tint"></div>
@@ -123,87 +55,91 @@ const SOCIAL_LINKS = [
 
       <div class="container stm-hero-inner">
         <p class="stm-wordmark">SIP THE MAGIC</p>
-        <p class="stm-age-notice font-mono">21+ Drink Responsibly.</p>
+        <p class="stm-age-notice font-mono">{STM_META.ageNotice}</p>
         <h1 id="stm-hero-title" class="stm-hero-title">
-          A Little Bit of Magic, A Lot of Booze. And Coffee!
+          {STM_META.tagline}
         </h1>
-        <p class="stm-hero-sub">A Grown-Up's Guide to Disneyland.</p>
+        <p class="stm-hero-sub">{STM_META.subtitle}</p>
+        <div class="btn-group btn-group--row stm-hero-actions">
+          <a class="btn btn-primary" href="#photo-diary">
+            Explore the Diary <span aria-hidden="true">&darr;</span>
+          </a>
+          <a class="btn btn-secondary" href={`${homeUrl}brands/`}>
+            All Brands
+          </a>
+        </div>
       </div>
     </section>
 
-    <div class="stm-elevator-wrap">
-      <PhotoElevator
-        photos={elevatorPhotos}
-        kicker="Photography"
-        title="The Disney Drink Diaries."
-        lede="Disneyland photography. The work behind Sip the Magic."
-        headerVariant="chip"
-      />
+    <div id="photo-diary" class="stm-elevator-wrap">
+      {hasPhotos ? (
+        <PhotoElevator
+          photos={elevatorPhotos}
+          kicker="Photography"
+          title="The Disney Drink Diaries"
+          lede="Field photography from Disneyland, Disney California Adventure, and Downtown Disney."
+          headerVariant="chip"
+        />
+      ) : (
+        <section class="stm-section stm-gallery-ready" aria-labelledby="stm-gallery-heading">
+          <div class="container">
+            <SectionHeader
+              variant="chip"
+              id="stm-gallery-heading"
+              kicker="Photography"
+              title="The Disney Drink Diaries"
+              lede="The dedicated photo wall activates automatically once the first Sip the Magic gallery is synced."
+            />
+            <div class="stm-ready-panel">
+              <p class="stm-ready-kicker font-mono">Isolated Media Stream</p>
+              <p class="stm-ready-copy">
+                Sip the Magic runs on its own photography feed, separate from Capture Create Caffeinate and BE Unconventional HQ. New park photography and drink notes will populate this full-screen gallery directly as each set publishes.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
 
     <section id="drink-diaries" class="stm-section section-hairline" aria-labelledby="stm-diaries-heading">
       <div class="container">
-        <SectionHeader variant="chip"
+        <SectionHeader
+          variant="chip"
           id="stm-diaries-heading"
+          kicker="Locations"
           title="The Guide"
-          lede="A guide to drinks at Disneyland, Disney California Adventure, and Downtown Disney."
+          lede="Field notes organized across the three areas of Disneyland Resort."
         />
 
         <div class="stm-places-grid">
-          {DRINK_DIARY_PLACES.map((place, index) => (
+          {STM_GUIDE_AREAS.map((place, index) => (
             <article class="stm-place-card">
               <span class="stm-place-index font-mono">0{index + 1}</span>
               <h3 class="stm-place-title">{place.name}</h3>
-              <p class="stm-place-status">{place.status}</p>
+              <p class="stm-place-status">{place.summary}</p>
             </article>
           ))}
-        </div>
-        <p class="stm-places-note">The photos above are the content for now.</p>
-      </div>
-    </section>
-
-    <section id="video" class="stm-section section-hairline" aria-labelledby="stm-video-heading">
-      <div class="container">
-        <SectionHeader variant="chip"
-          id="stm-video-heading"
-          kicker="YouTube"
-          title="Video"
-        />
-
-        <div class="stm-video-card">
-          <div class="stm-video-copy">
-            <span class="stm-video-kicker font-mono">@sipthemagic on YouTube</span>
-            <h3 class="stm-video-title">
-              Welcome To Sip The Magic! Live Photo Editing Session! + Disney Trip Recap!
-            </h3>
-          </div>
-          <div class="stm-video-actions btn-group btn-group--row">
-            <a
-              class="btn btn-primary"
-              href={YOUTUBE_CHANNEL_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              YouTube <span aria-hidden="true">&#8599;</span>
-            </a>
-          </div>
         </div>
       </div>
     </section>
 
     <section id="connect" class="stm-section section-hairline" aria-labelledby="stm-connect-heading">
       <div class="container">
-        <SectionHeader variant="chip"
+        <SectionHeader
+          variant="chip"
           id="stm-connect-heading"
           kicker="Connect"
-          title="Socials & Contact"
+          title="Follow Along"
         />
 
         <div class="stm-connect-grid">
           <div class="stm-connect-block">
-            <h3 class="stm-block-heading font-mono">Social Channels</h3>
+            <h3 class="stm-block-heading font-mono">Channels</h3>
+            <p class="stm-connect-copy">
+              Follow Sip the Magic on Instagram, TikTok, and YouTube for park drinks, coffee stops, and photo diaries.
+            </p>
             <div class="stm-social-actions btn-group">
-              {SOCIAL_LINKS.map((social) => (
+              {STM_SOCIAL_LINKS.map((social) => (
                 <a
                   class="btn btn-secondary"
                   href={social.href}
@@ -217,11 +153,16 @@ const SOCIAL_LINKS = [
           </div>
 
           <div class="stm-connect-block stm-contact-block">
-            <h3 class="stm-block-heading font-mono">Contact</h3>
-            <p class="stm-contact-line">Available for collaborations</p>
+            <h3 class="stm-block-heading font-mono">Collaborations</h3>
+            <p class="stm-connect-copy">
+              Interested in beverage, hospitality, or theme-park photography collaborations? Reach out through the main hub.
+            </p>
             <div class="stm-contact-actions btn-group btn-group--row">
-              <a class="btn btn-primary stm-email-btn" href="mailto:SipTheMagic@gmail.com">
-                SipTheMagic@gmail.com
+              <a class="btn btn-primary" href={`${homeUrl}work-with-me/`}>
+                Work With Me
+              </a>
+              <a class="btn btn-secondary" href={homeUrl}>
+                Return Home
               </a>
             </div>
           </div>
@@ -257,9 +198,9 @@ const SOCIAL_LINKS = [
 
   .stm-hero {
     position: relative;
-    min-height: clamp(32rem, 72dvh, 48rem);
-    padding-top: calc(var(--nav-h, 6.9rem) + clamp(3rem, 7vw, 5.5rem));
-    padding-bottom: clamp(3.5rem, 7vw, 6rem);
+    min-height: clamp(30rem, 68dvh, 44rem);
+    padding-top: calc(var(--nav-h, 6.9rem) + clamp(3rem, 6vw, 5rem));
+    padding-bottom: clamp(3rem, 6vw, 5rem);
     display: flex;
     align-items: flex-end;
     border-bottom: 1px solid var(--stm-border);
@@ -282,28 +223,12 @@ const SOCIAL_LINKS = [
     border-radius: 0;
   }
 
-  .stm-hero-pending {
+  .stm-hero-backdrop {
     width: 100%;
     height: 100%;
-    display: flex;
-    align-items: flex-start;
-    justify-content: flex-end;
-    padding: calc(var(--nav-h, 6.9rem) + 1.25rem) clamp(1rem, 3vw, 2.5rem);
     background:
-      linear-gradient(135deg, rgba(201, 169, 110, 0.18) 0%, rgba(14, 12, 10, 0.92) 55%, #070709 100%);
-    box-sizing: border-box;
-  }
-
-  .stm-pending-badge {
-    display: inline-block;
-    padding: 0.4rem 0.7rem;
-    border: 1px solid var(--stm-border);
-    background: rgba(8, 8, 10, 0.85);
-    color: var(--stm-ink-accent);
-    font-size: 0.68rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    border-radius: 0;
+      radial-gradient(circle at 75% 25%, rgba(201, 169, 110, 0.22) 0%, transparent 52%),
+      linear-gradient(135deg, rgba(201, 169, 110, 0.12) 0%, rgba(14, 12, 10, 0.96) 55%, #070709 100%);
   }
 
   .stm-hero-scrim {
@@ -368,10 +293,6 @@ const SOCIAL_LINKS = [
     color: var(--stm-cream);
     text-wrap: balance;
     hyphens: none;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
 
   .stm-hero-sub {
@@ -381,13 +302,18 @@ const SOCIAL_LINKS = [
     max-width: 48ch;
   }
 
-  /* Full-scale edge-to-edge photo elevator section */
+  .stm-hero-actions {
+    margin-top: 0.75rem;
+    margin-inline: 0;
+  }
+
   .stm-elevator-wrap {
     width: 100%;
     max-width: none;
     margin: 0;
     padding: 0;
     border-bottom: 1px solid var(--stm-border);
+    scroll-margin-top: calc(var(--nav-h, 70px) + 1rem);
   }
 
   .stm-elevator-wrap :global(.photo-section) {
@@ -413,6 +339,28 @@ const SOCIAL_LINKS = [
       height: auto;
       min-height: 0;
     }
+  }
+
+  .stm-ready-panel {
+    padding: clamp(1.5rem, 3vw, 2.5rem);
+    border: 1px solid var(--stm-border);
+    background: linear-gradient(135deg, rgba(201, 169, 110, 0.12) 0%, #0b0a08 70%);
+    border-radius: 0;
+  }
+
+  .stm-ready-kicker {
+    margin: 0 0 0.6rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--stm-ink-accent);
+  }
+
+  .stm-ready-copy {
+    margin: 0;
+    max-width: 64ch;
+    color: rgba(245, 239, 230, 0.88);
+    line-height: 1.65;
   }
 
   .stm-section {
@@ -453,53 +401,8 @@ const SOCIAL_LINKS = [
 
   .stm-place-status {
     margin: 0;
-    color: var(--muted, #b5b5c0);
+    color: rgba(245, 239, 230, 0.78);
     line-height: 1.6;
-  }
-
-  .stm-places-note {
-    margin: 1.5rem 0 0;
-    color: var(--muted, #b5b5c0);
-    font-size: 0.92rem;
-  }
-
-  .stm-video-card {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.5rem 2rem;
-    padding: clamp(1.5rem, 3vw, 2.5rem);
-    border: 1px solid var(--stm-border);
-    background: rgba(201, 169, 110, 0.1);
-    border-radius: 0;
-  }
-
-  .stm-video-copy {
-    flex: 1 1 28rem;
-    min-width: 0;
-  }
-
-  .stm-video-kicker {
-    display: block;
-    margin-bottom: 0.55rem;
-    font-size: 0.72rem;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--stm-ink-accent);
-  }
-
-  .stm-video-title {
-    margin: 0;
-    font-family: var(--stm-font-display);
-    font-weight: 600;
-    font-size: clamp(1.15rem, 2vw, 1.65rem);
-    line-height: 1.25;
-    color: var(--stm-cream);
-  }
-
-  .stm-video-actions {
-    margin-inline: 0;
   }
 
   .stm-connect-grid {
@@ -531,26 +434,23 @@ const SOCIAL_LINKS = [
     color: var(--stm-ink-accent);
   }
 
+  .stm-connect-copy {
+    margin: 0;
+    max-width: 52ch;
+    color: rgba(245, 239, 230, 0.84);
+    line-height: 1.65;
+  }
+
   .stm-social-actions,
   .stm-contact-actions {
     margin-inline: 0;
   }
 
-  .stm-contact-line {
-    margin: 0;
-    font-size: 1.05rem;
-    color: var(--stm-cream);
-  }
-
-  .stm-email-btn {
-    text-transform: none;
-  }
-
   .stm-age-notice,
   .stm-place-card,
-  .stm-video-actions .btn,
   .stm-social-actions .btn,
-  .stm-contact-actions .btn {
+  .stm-contact-actions .btn,
+  .stm-hero-actions .btn {
     max-width: 100%;
     height: auto;
     white-space: normal;
@@ -572,7 +472,7 @@ const SOCIAL_LINKS = [
   @media (max-width: 600px) {
     .stm-social-actions,
     .stm-contact-actions,
-    .stm-video-actions {
+    .stm-hero-actions {
       width: 100%;
     }
   }

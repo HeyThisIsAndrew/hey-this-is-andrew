@@ -6,7 +6,12 @@ import { WORK_WITH_ME_HREF } from '../data/nav';
 import { getSocialLatest } from '../lib/social-latest';
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
-const socialTotals = getSocialLatest().totals;
+const socialSnapshot = getSocialLatest();
+const socialTotals = socialSnapshot.totals;
+const snapshotDateMs = Date.parse(socialSnapshot.generated_at);
+const snapshotDateLabel = Number.isFinite(snapshotDateMs)
+  ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(snapshotDateMs)
+  : null;
 const formatCount = (n: number) => new Intl.NumberFormat('en-US').format(n);
 const LIVE_STAT_VALUES: Record<string, string | undefined> = {
   YouTube: typeof socialTotals.youtube?.subscribers === 'number' ? formatCount(socialTotals.youtube.subscribers) : undefined,
@@ -43,7 +48,7 @@ const PARTNERSHIPS: Array<{ name: string; note?: string; href?: string }> = [];
           ))}
         </dl>
         <p class="stats-footnote">
-          Numbers are updated as they are confirmed. No estimates published here.
+          Numbers are updated as they are confirmed. No estimates published here.{snapshotDateLabel ? ` Snapshot synced ${snapshotDateLabel}.` : ''}
         </p>
       </div>
 

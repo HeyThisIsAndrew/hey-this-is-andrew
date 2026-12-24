@@ -1,64 +1,51 @@
 import type { APIRoute } from 'astro';
+import { getSecret } from 'astro:env/server';
+import {
+  handleYouTubeWebhookGet,
+  handleYouTubeWebhookPost,
+  youtubeTopicUrls,
+} from '@andrew/content-pipeline/youtube/websub';
 
 export const prerender = false;
+
+const CHANNEL_ID = 'UCNn5badDO7pbspeS6noInCw';
+const CANONICAL_WORKERS_HOST = 'hey-this-is-andrew.heythisisandrewb.workers.dev';
+const DEFAULT_REPO = 'HeyThisIsAndrew/hey-this-is-andrew';
+const ALLOWED_TOPICS = youtubeTopicUrls(CHANNEL_ID);
+
+// Read secrets via astro:env/server (Cloudflare Worker bindings + Node process.env).
+function getEnvVar(key: string): string | undefined {
+  try {
+    return getSecret(key) || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * YouTube WebSub webhook endpoint for real-time video upload notifications.
  *
- * GET: Handles WebSub hub handshake / challenge verification (echoes hub.challenge).
- * POST: Handles video publish notifications and dispatches repository_dispatch
- *       event 'content-published' if GITHUB_DISPATCH_TOKEN is configured.
+ * GET: Validates WebSub hub handshake (hub.mode + hub.challenge + exact hub.topic).
+ * POST: Fails closed without WEBSUB_SECRET / GITHUB_DISPATCH_TOKEN, blocks
+ *       previews, verifies X-Hub-Signature-256 or X-Hub-Signature with
+ *       constant-time HMAC verification, and dispatches `content-published`.
  */
 export const GET: APIRoute = async ({ request }) => {
-  const url = new URL(request.url);
-  const challenge = url.searchParams.get('hub.challenge');
-  const mode = url.searchParams.get('hub.mode');
-
-  if (mode === 'subscribe' || mode === 'unsubscribe') {
-    if (challenge) {
-      return new Response(challenge, {
-        status: 200,
-        headers: { 'Content-Type': 'text/plain' },
-      });
-    }
-  }
-
-  return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+  return handleYouTubeWebhookGet({
+    request,
+    getEnv: getEnvVar,
+    allowedTopics: ALLOWED_TOPICS,
+    canonicalWorkersHost: CANONICAL_WORKERS_HOST,
+  });
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  try {
-    await request.text();
-
-    // Trigger repository dispatch if token exists in environment
-    const dispatchToken = typeof process !== 'undefined' ? process.env?.GITHUB_DISPATCH_TOKEN : undefined;
-    if (dispatchToken) {
-      const dispatchUrl = 'https://api.github.com/repos/heythisisandrew/hey-this-is-andrew/dispatches';
-      await fetch(dispatchUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${dispatchToken}`,
-          Accept: 'application/vnd.github.v3+json',
-          'User-Agent': 'HeyThisIsAndrew-WebSub/1.0',
-        },
-        body: JSON.stringify({
-          event_type: 'content-published',
-          client_payload: {
-            source: 'youtube-websub',
-            timestamp: new Date().toISOString(),
-          },
-        }),
-      });
-    }
-
-    return new Response('Notification received', {
-      status: 200,
-      headers: { 'Content-Type': 'text/plain' },
-    });
-  } catch (err: any) {
-    return new Response(`Error: ${err?.message || 'Unknown'}`, {
-      status: 500,
-      headers: { 'Content-Type': 'text/plain' },
-    });
-  }
+  return handleYouTubeWebhookPost({
+    request,
+    getEnv: getEnvVar,
+    allowedTopics: ALLOWED_TOPICS,
+    canonicalWorkersHost: CANONICAL_WORKERS_HOST,
+    defaultRepo: DEFAULT_REPO,
+    userAgent: 'HeyThisIsAndrew-WebSub/1.0',
+  });
 };

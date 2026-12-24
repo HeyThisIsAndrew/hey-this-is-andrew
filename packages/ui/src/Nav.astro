@@ -18,6 +18,10 @@ interface Props {
   links: NavItem[];
   /** Accessible name for the logo link. */
   homeLabel?: string;
+  /** 'masthead-centered' (default: 3-zone masthead with brand left, centered primary nav links, right actions) or 'classic' (flex space-between). */
+  layout?: 'masthead-centered' | 'classic';
+  /** Optional right-side CTA link (e.g. Subscribe or Work With Me). */
+  cta?: { label: string; href: string; external?: boolean };
   /** Renders the search trigger buttons (desktop bar and mobile menu). No
    *  visible key hint (Andrew's call, 2026-10-02): the shortcut still works
    *  and is announced to assistive tech through `keyShortcuts`
@@ -26,7 +30,17 @@ interface Props {
   labels?: { menu?: string; close?: string; sections?: string; sectionsMenu?: string };
 }
 
-const { logo, brand, homeHref, links, homeLabel = `${logo?.alt ?? brand?.title ?? 'Home'}, home`, search, labels = {} } = Astro.props;
+const {
+  logo,
+  brand,
+  homeHref,
+  links,
+  homeLabel = `${logo?.alt ?? brand?.title ?? 'Home'}, home`,
+  layout = 'masthead-centered',
+  cta,
+  search,
+  labels = {},
+} = Astro.props;
 const L = { menu: 'Menu', close: 'Close', sections: 'Sections', sectionsMenu: 'Sections menu', ...labels };
 const homePath = homeHref.replace(/\/$/, '');
 const currentPath = Astro.url.pathname.replace(/\/$/, '');
@@ -48,7 +62,7 @@ const hasCurrentSub = (item: NavItem) =>
     tall, which is 0 under HQ's viewport (no viewport-fit=cover). The black
     status bar comes from the FIXED header below, as on HQ. */}
 <div class="safe-area-blackout" aria-hidden="true"></div>
-<header class:list={['site-nav', { 'site-nav--home': isHome, 'at-top': isHome }]} id="site-header" data-home-path={homePath}>
+<header class:list={['site-nav', { 'site-nav--home': isHome, 'at-top': isHome, 'site-nav--centered': layout === 'masthead-centered' }]} id="site-header" data-home-path={homePath}>
   <div class="nav-inner">
     <a class="wordmark" href={homeHref} aria-label={homeLabel} data-logo-home={isHome ? true : undefined}>
       {logo ? (logo.darkSrc ? (
@@ -111,6 +125,17 @@ const hasCurrentSub = (item: NavItem) =>
       </ul>
     </nav>
     <div class="nav-right-actions">
+      <slot name="actions" />
+      {cta && (
+        <a
+          class="nav-cta-link"
+          href={cta.href}
+          target={cta.external ? '_blank' : undefined}
+          rel={cta.external ? 'noopener noreferrer' : undefined}
+        >
+          {cta.label}
+        </a>
+      )}
       {search && (
       <button type="button" class="nav-search-btn" id="nav-search-trigger" data-action="open-search" aria-label={search.ariaLabel} title={search.title} aria-keyshortcuts={search.keyShortcuts}>
         <svg class="search-trigger-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -191,6 +216,18 @@ const hasCurrentSub = (item: NavItem) =>
         ))}
       </ul>
     </nav>
+    {cta && (
+      <div class="mobile-cta-row">
+        <a
+          class="mobile-cta-link"
+          href={cta.href}
+          target={cta.external ? '_blank' : undefined}
+          rel={cta.external ? 'noopener noreferrer' : undefined}
+        >
+          {cta.label}
+        </a>
+      </div>
+    )}
   </div>
   <slot />
 </header>
@@ -382,14 +419,49 @@ const hasCurrentSub = (item: NavItem) =>
     });
   });
 
-  // Mobile menu: designed open/close: panel slides down, links displayed with subsections.
-  const menuBtn = document.querySelector('.menu-btn');
+  // Mobile menu: designed open/close: full-height drawer with inert background,
+  // focus trap, Escape dismissal, and clean Astro View Transition teardown.
+  const menuBtn = document.querySelector<HTMLButtonElement>('.menu-btn');
   const mobileMenu = document.getElementById('mobile-menu');
   if (menuBtn && mobileMenu) {
     const label = menuBtn.querySelector('.menu-btn-label');
-    const menuLinks = Array.from(mobileMenu.querySelectorAll('a'));
+    const mobileSearchBtn = mobileMenu.querySelector<HTMLElement>('#mobile-search-trigger');
+    const menuLinks = Array.from(mobileMenu.querySelectorAll<HTMLAnchorElement>('a'));
     const reduced = () => prefersReducedMotion();
+    const header = mobileMenu.closest('header');
     let closeTimer = 0;
+    let lockedOverflow = '';
+    const inertedElements: HTMLElement[] = [];
+
+    const bgSelectors = [
+      '#site-camera-stage',
+      'main',
+      '.site-footer',
+      '.client-work-footer-contact',
+    ];
+
+    const setBackgroundInert = (inert: boolean) => {
+      if (inert) {
+        if (inertedElements.length) return;
+        const targets = new Set<HTMLElement>();
+        bgSelectors.forEach((sel) => {
+          document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
+            if (!header || !header.contains(el)) targets.add(el);
+          });
+        });
+        targets.forEach((el) => {
+          if (!el.inert) {
+            el.inert = true;
+            inertedElements.push(el);
+          }
+        });
+      } else {
+        while (inertedElements.length) {
+          const el = inertedElements.pop();
+          if (el) el.inert = false;
+        }
+      }
+    };
 
     const setOpen = (open: boolean, immediate = false) => {
       window.clearTimeout(closeTimer);
@@ -397,19 +469,23 @@ const hasCurrentSub = (item: NavItem) =>
       if (label) label.textContent = open ? menuLabels.close : menuLabels.menu;
       if (open) {
         mobileMenu.hidden = false;
-        // The panel scrolls inside whatever the screen leaves below the bar
-        // (taller on a phone now that the bar clears the status bar).
         mobileMenu.scrollTop = 0;
-        // Layout position, not the client rect: the closed panel is still
-        // translated 12px up for its entrance.
         const bar = mobileMenu.offsetParent as HTMLElement | null;
         const menuTop = (bar ? bar.getBoundingClientRect().top : 0) + mobileMenu.offsetTop;
         mobileMenu.style.setProperty('--menu-top', `${Math.max(0, menuTop)}px`);
+        lockedOverflow = document.documentElement.style.overflow;
+        document.documentElement.style.overflow = 'hidden';
+        document.documentElement.classList.add('nav-drawer-open');
+        setBackgroundInert(true);
         void mobileMenu.offsetWidth;
         mobileMenu.classList.add('open');
-        if (menuLinks.length) menuLinks[0].focus();
+        const firstFocus = mobileSearchBtn || menuLinks[0];
+        if (firstFocus) firstFocus.focus();
       } else {
         mobileMenu.classList.remove('open');
+        setBackgroundInert(false);
+        document.documentElement.classList.remove('nav-drawer-open');
+        document.documentElement.style.overflow = lockedOverflow;
         if (immediate || reduced()) {
           mobileMenu.hidden = true;
         } else {
@@ -419,47 +495,45 @@ const hasCurrentSub = (item: NavItem) =>
         }
       }
     };
-    const isOpen = () => !mobileMenu.hidden;
+    const isOpen = () => !mobileMenu.hidden && mobileMenu.classList.contains('open');
     menuBtn.addEventListener('click', () => setOpen(!isOpen()));
     menuLinks.forEach((a) =>
       a.addEventListener('click', () => {
         setOpen(false, true);
-        (menuBtn as HTMLElement)?.focus();
       })
     );
     on(document, 'keydown', (e) => {
-      if (e.key === 'Escape' && isOpen()) {
-        setOpen(false);
-        (menuBtn as HTMLElement)?.focus();
+      if (!isOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false, true);
+        menuBtn.focus();
+        return;
       }
-    });
-
-    // Keyboard Tab focus trap inside open mobile menu
-    mobileMenu.addEventListener('keydown', (e) => {
-      if (e.key !== 'Tab') return;
-      const focusable = [menuBtn, ...menuLinks].filter(Boolean) as HTMLElement[];
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else {
-        if (document.activeElement === last) {
+      if (e.key === 'Tab') {
+        const focusable = [menuBtn, mobileSearchBtn, ...menuLinks].filter(
+          (el): el is HTMLElement => Boolean(el && !el.hidden && el.offsetParent !== null)
+        );
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !header?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !header?.contains(document.activeElement)) {
           e.preventDefault();
           first.focus();
         }
       }
     });
 
-    // The menu closes ONLY on Close, a link, a tap outside it, or Escape.
-    // It used to close on a swipe up or left as well, and an upward swipe is
-    // exactly what scrolling its links is: it shut itself under the reader's
-    // finger on every iPhone (100% repro on an iPhone 17 Pro Max).
-    const header = mobileMenu.closest('header');
+    // Always release inert and scroll lock before Astro swaps pages.
+    on(document, 'astro:before-preparation', () => setOpen(false, true));
+    on(document, 'astro:before-swap', () => setOpen(false, true));
+
+    // Close on tap outside the header, Escape, link click, or Close button.
     on(document, 'click', (e) => {
       if (!isOpen()) return;
       const t = e.target as Node | null;
@@ -469,7 +543,7 @@ const hasCurrentSub = (item: NavItem) =>
     // Same query as the CSS that swaps the links for the Menu button.
     const compact = window.matchMedia('(max-width: 860px), (orientation: landscape) and (max-height: 500px)');
     on(window, 'resize', () => {
-      if (!compact.matches && isOpen()) setOpen(false);
+      if (!compact.matches && isOpen()) setOpen(false, true);
     });
   }
 
@@ -626,7 +700,7 @@ const hasCurrentSub = (item: NavItem) =>
     align-items: center;
     justify-content: space-between;
     width: 100% !important;
-    max-width: 100% !important;
+    max-width: none !important;
     padding: 1rem clamp(1.5rem, 3.5vw, 4rem) !important;
     margin: 0 !important;
     opacity: 1;
@@ -636,6 +710,42 @@ const hasCurrentSub = (item: NavItem) =>
       opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.14s,
       transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.14s,
       visibility 0s linear 0s;
+  }
+  @media (min-width: 861px) {
+    .site-nav--centered .nav-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: clamp(1rem, 2vw, 2.5rem);
+    }
+    .site-nav--centered .wordmark {
+      justify-self: start;
+      margin-right: 0;
+    }
+    .site-nav--centered .desktop-nav {
+      justify-self: center;
+    }
+    .site-nav--centered .nav-right-actions {
+      justify-self: end;
+    }
+  }
+  @media (min-width: 861px) and (max-width: 1099px) {
+    .site-nav--centered .wordmark-logo {
+      height: clamp(2rem, 2.5vw, 2.75rem);
+    }
+  }
+  @media (min-width: 2240px) {
+    .nav-inner {
+      max-width: none !important;
+      padding: clamp(1rem, 1.15vw, 1.5rem) clamp(2rem, 3.5vw, 4.5rem) !important;
+    }
+    .nav-links {
+      gap: clamp(2rem, 1.8vw, 3.25rem);
+    }
+    .nav-link {
+      font-size: clamp(0.78rem, 0.5vw, 0.92rem);
+      letter-spacing: 0.2em;
+    }
   }
   :global(html.photo-zoom-open:not(.photo-zoom-closing)) .site-nav,
   :global(html.bacc-view-open) .site-nav,
@@ -718,8 +828,10 @@ const hasCurrentSub = (item: NavItem) =>
   .nav-link {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
     position: relative;
+    min-height: 44px;
     font-family: var(--font-display);
     font-size: 0.75rem;
     font-weight: 700;
@@ -728,7 +840,7 @@ const hasCurrentSub = (item: NavItem) =>
     white-space: nowrap;
     color: rgba(245, 245, 245, 0.8);
     text-decoration: none;
-    padding: 0.75rem 0.35rem;
+    padding: 0.5rem 0.35rem;
     transition: color 0.25s ease, text-shadow 0.25s ease, transform 0.18s cubic-bezier(0.2, 0.9, 0.25, 1);
   }
   @media (max-width: 1099px) {
@@ -747,14 +859,14 @@ const hasCurrentSub = (item: NavItem) =>
     bottom: 0.35rem;
     left: 0.35rem;
     right: 0.35rem;
-    height: 1px;
-    /* HQ's underline reveal: scales in from the left. Monochrome: a white
-       line with a soft white glow (tokens; HQ's theme makes it red). */
+    height: 2px;
+    /* Single link hover (d61837b3): no underline at rest; scales in from the
+       left on hover/focus/active using --nav-underline (monochrome by default). */
     background: var(--nav-underline, #f0f0f0);
     box-shadow: var(--nav-underline-glow, none);
     transform: scaleX(0);
     transform-origin: left;
-    transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.2, 1);
+    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.2, 1);
   }
   .nav-link:hover,
   .nav-link:focus-visible,
@@ -902,6 +1014,35 @@ const hasCurrentSub = (item: NavItem) =>
     align-items: center;
     gap: 0.75rem;
   }
+  .nav-cta-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--btn-h-sm, 32px);
+    padding: 0 var(--btn-px-sm, 14px);
+    border: 1px solid var(--hairline-strong, rgba(255, 255, 255, 0.25));
+    border-radius: var(--btn-radius, 0);
+    color: var(--ink, #f0f0f0);
+    font-family: var(--font-display);
+    font-size: var(--btn-fs-sm, 11px);
+    font-weight: 700;
+    letter-spacing: var(--btn-ls, 0.18em);
+    text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+  .nav-cta-link:hover,
+  .nav-cta-link:focus-visible {
+    background: var(--ink, #f0f0f0);
+    border-color: var(--ink, #f0f0f0);
+    color: var(--color-black, #0a0a0a);
+  }
+  @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
+    .nav-cta-link {
+      display: none;
+    }
+  }
 
   /* The search trigger: the magnifier alone, at every width (Andrew,
      2026-10-02). No label, no box, no border; a 44px square to tap. Its
@@ -1034,9 +1175,30 @@ const hasCurrentSub = (item: NavItem) =>
     transform: translateY(0);
   }
   .mobile-menu {
-    max-height: calc(100dvh - var(--menu-top, 0px));
+    height: calc(100dvh - var(--menu-top, var(--nav-bar-h, 76px)));
+    min-height: calc(100dvh - var(--menu-top, var(--nav-bar-h, 76px)));
+    max-height: calc(100dvh - var(--menu-top, var(--nav-bar-h, 76px)));
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .mobile-cta-row {
+    padding: 0 1.5rem 1.5rem;
+  }
+  .mobile-cta-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap-min, 44px);
+    padding: 0 1rem;
+    border: 1px solid var(--ink, #f0f0f0);
+    border-radius: var(--btn-radius, 0);
+    color: var(--ink, #f0f0f0);
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    text-decoration: none;
   }
   .mobile-menu[hidden] {
     display: none;

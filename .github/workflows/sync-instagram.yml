@@ -5,21 +5,34 @@ on:
     # Run once daily at 06:00 UTC
     - cron: '0 6 * * *'
   workflow_dispatch:
+    inputs:
+      execute:
+        description: 'Write Instagram snapshots and assets (uncheck for dry run)'
+        type: boolean
+        default: true
+      refresh_media:
+        description: 'Refetch existing media covers (e.g. updated Reel cover)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: sync-instagram
+  # Shared with sync-youtube.yml and sync-substack.yml to prevent push races on main.
+  group: content-sync-push
   cancel-in-progress: false
 
 jobs:
   sync:
     name: Fetch and self-host latest Instagram media
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -31,22 +44,56 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter hey-this-is-andrew... --filter .
 
-      - name: Sync Instagram photos
-        run: pnpm --filter hey-this-is-andrew run sync:instagram
+      - name: Sync Capture Create Caffeinate (ccc profile)
         env:
           CCC_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.CCC_INSTAGRAM_ACCESS_TOKEN }}
           CCC_INSTAGRAM_USER_ID: ${{ secrets.CCC_INSTAGRAM_USER_ID }}
-
-      - name: Commit and push new assets
         run: |
+          FLAGS="--profile ccc"
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.execute }}" != "false" ]; then
+            FLAGS="$FLAGS --execute"
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.refresh_media }}" = "true" ]; then
+            FLAGS="$FLAGS --refresh-media"
+          fi
+          pnpm --filter hey-this-is-andrew run sync:instagram -- $FLAGS
+
+      - name: Sync Sip the Magic (stm profile, isolated)
+        env:
+          STM_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.STM_INSTAGRAM_ACCESS_TOKEN }}
+          STM_INSTAGRAM_USER_ID: ${{ secrets.STM_INSTAGRAM_USER_ID }}
+        run: |
+          FLAGS="--profile stm"
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.execute }}" != "false" ]; then
+            FLAGS="$FLAGS --execute"
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.refresh_media }}" = "true" ]; then
+            FLAGS="$FLAGS --refresh-media"
+          fi
+          pnpm --filter hey-this-is-andrew run sync:instagram -- $FLAGS
+
+      - name: Commit and push updated Instagram assets
+        if: github.event_name != 'workflow_dispatch' || inputs.execute
+        run: |
+          for target in \
+            sites/hey-this-is-andrew/src/assets/instagram \
+            sites/hey-this-is-andrew/src/assets/stm-instagram \
+            sites/hey-this-is-andrew/src/data/instagram-feed.json \
+            sites/hey-this-is-andrew/src/data/instagram-media-todo.md \
+            sites/hey-this-is-andrew/src/data/stm-instagram-feed.json \
+            sites/hey-this-is-andrew/src/data/stm-instagram-media-todo.md; do
+            if [ -e "$target" ]; then
+              git add "$target"
+            fi
+          done
+          if git diff --cached --quiet; then
+            echo "No Instagram media changes to commit."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add sites/hey-this-is-andrew/src/assets/instagram/ sites/hey-this-is-andrew/src/data/
-          if ! git diff-index --quiet HEAD; then
-            git commit -m "chore(instagram): sync latest self-hosted photos"
-            git push
-          else
-            echo "No new Instagram photos to commit."
-          fi
+          git commit -m "chore(instagram): sync latest self-hosted photos"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main

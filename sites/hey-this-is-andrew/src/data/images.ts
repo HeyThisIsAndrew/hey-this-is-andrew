@@ -9,7 +9,7 @@ import cmsConfig from '../../local-cms.config.mjs';
 
 /* The folders an image field may point into. Instagram photos and raw
    masters are left out: they are not picked in the CMS. */
-const IMAGES = import.meta.glob<ImageMetadata>('../assets/{brand-logos,hero-media,uploads,projects}/**/*.{png,jpg,jpeg,webp}', {
+const IMAGES = import.meta.glob<ImageMetadata>('../assets/{brand-logos,brands,hero-media,sip-the-magic,uploads,projects}/**/*.{png,jpg,jpeg,webp}', {
   eager: true,
   import: 'default',
 });

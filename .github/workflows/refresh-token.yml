@@ -2,13 +2,16 @@ name: Auto-Refresh Instagram Tokens
 
 on:
   schedule:
-    # Run at 00:00 on day 1 of every month (tokens expire after 60 days, refreshing every 30 days ensures continuous validity)
-    - cron: '0 0 1 * *'
+    # Run twice monthly (1st and 15th at 06:00 UTC) so a transient outage leaves retry headroom before 60-day expiry.
+    - cron: '0 6 1,15 * *'
   workflow_dispatch:
+
+permissions: {}
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,4 +26,5 @@ jobs:
         working-directory: sites/hey-this-is-andrew
         env:
           CCC_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.CCC_INSTAGRAM_ACCESS_TOKEN }}
+          STM_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.STM_INSTAGRAM_ACCESS_TOKEN }}
           HEY_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.HEY_INSTAGRAM_ACCESS_TOKEN }}
