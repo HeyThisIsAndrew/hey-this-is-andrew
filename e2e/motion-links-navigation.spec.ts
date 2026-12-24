@@ -7,15 +7,15 @@ async function navigateWithHeader(page: Page, name: string) {
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1440, height: 900 }, { width: 3840, height: 2160 }]) {
-  test(`show-all gear tiles keep their text contained at ${viewport.width}`, async ({ page }) => {
+  test(`all 59 gear products keep their text contained at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto(`${base}gear/`);
-    await page.locator('[data-all-toggle]').click();
-    await expect(page.locator('#gear-all-products')).toHaveAttribute('data-open', 'true');
-    await expect(page.locator('.all-grid-card:visible')).toHaveCount(59);
-    const issues = await page.locator('.all-grid-card').evaluateAll(cards => cards.flatMap(card => {
+    // Every product is on the shelves from the start: no "show all" to press.
+    await expect(page.locator('[data-grid-count]')).toHaveText('59 products');
+    await expect(page.locator('[data-gear-item]:visible')).toHaveCount(59);
+    const issues = await page.locator('[data-gear-item]').evaluateAll(cards => cards.flatMap(card => {
       const outer = card.getBoundingClientRect();
-      return Array.from(card.querySelectorAll('.all-card-name, .all-card-spec, .all-card-type, .all-card-cta, .all-card-tag')).filter(el => { const r = el.getBoundingClientRect(); return r.left < outer.left - 1 || r.right > outer.right + 1 || r.bottom > outer.bottom + 1 || el.scrollWidth > el.clientWidth + 1; }).map(el => el.textContent);
+      return Array.from(card.querySelectorAll('h3, p, .store-cta')).filter(el => { const r = el.getBoundingClientRect(); return r.left < outer.left - 1 || r.right > outer.right + 1 || r.bottom > outer.bottom + 1 || el.scrollWidth > el.clientWidth + 1; }).map(el => el.textContent);
     }));
     expect(issues).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -81,8 +81,10 @@ for (const width of [390, 1440]) {
       await navigateWithHeader(page,'Gear');
       await expect(page).toHaveURL(`${base}gear/`);
       await page.locator('#gear-search-input').fill('90mm');
-      await expect(page.locator('#gear-lenses .deck-card.active .card-title')).toContainText('90mm');
+      await expect(page.locator('[data-gear-item]:visible').first()).toContainText('90mm');
+      await expect(page.locator('[data-grid-count]')).not.toHaveText('59 products');
       await page.locator('#gear-search-clear').click();
+      await expect(page.locator('[data-gear-item]:visible')).toHaveCount(59);
       expect(await page.evaluate(()=>(window as any).__navigationIdentity)).toBe('same-document');
     }
     await navigateWithHeader(page,'Home');
