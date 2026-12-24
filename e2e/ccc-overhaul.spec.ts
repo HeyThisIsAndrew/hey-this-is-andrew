@@ -164,10 +164,10 @@ test.describe('CCC Page Overhaul & Regression Acceptance (CCC-01 through CCC-07)
       }
     }
 
-    // Verify 4K calibration (headline ~51.2px, logo ~347px, CTA row ~475px)
+    // Verify 4K calibration (condensed headline ~69px, logo ~347px, CTA row ~475px)
     const m4k = metrics[metrics.length - 1];
-    expect(m4k.heroTitleFs).toBeGreaterThanOrEqual(48);
-    expect(m4k.heroTitleFs).toBeLessThanOrEqual(55);
+    expect(m4k.heroTitleFs).toBeGreaterThanOrEqual(66);
+    expect(m4k.heroTitleFs).toBeLessThanOrEqual(73);
     expect(m4k.heroLogoW).toBeGreaterThanOrEqual(330);
     expect(m4k.heroLogoW).toBeLessThanOrEqual(365);
     expect(m4k.heroActionsW).toBeGreaterThanOrEqual(450);

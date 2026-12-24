@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { followHeaderLink } from './helpers/header';
+import articles from '../sites/hey-this-is-andrew/src/data/articles.json' with { type: 'json' };
 
 async function navigate(page: Page, name: string, path: string) {
   await followHeaderLink(page, name);
@@ -66,6 +67,7 @@ test('Build redirect stub and /writing/ remain readable without JavaScript', asy
   await expect(page.locator('#goals .goals-pill')).toHaveText('Goals');
   await expect(page.locator('#goals .goal-box')).toHaveCount(4);
   await expect(page.locator('#goals .goal-preview-label')).toHaveCount(4);
-  await expect(page.locator('#articles .writing-card-link')).toHaveCount(1);
+  // The magazine spread takes the newest four; every other article is a card.
+  await expect(page.locator('#articles .writing-card-link')).toHaveCount(articles.length - 4);
   await context.close();
 });
