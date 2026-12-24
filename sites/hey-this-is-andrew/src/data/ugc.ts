@@ -15,7 +15,7 @@ const GROUPS: { id: string; name: string; line: string; picks: Pick[] }[] = [
   {
     id: 'camera-gear',
     name: 'Gear',
-    line: 'Cameras, mics, and the things around them.',
+    line: 'Microphones, tested and unboxed.',
     picks: [
       { id: '-338FyxzqmQ', name: 'Sony ECM-M1', made: 'A hands-only walkthrough on my Sony A7CR, with the features called out on screen.' },
       { id: '4KaJm3Zz6oo', name: 'Hollyland Lark A1', made: 'An ASMR unboxing, filmed up close.' },
