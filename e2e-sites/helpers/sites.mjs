@@ -21,6 +21,18 @@ export const SITES = ['sites', 'templates'].flatMap((group) =>
 /** Each site gets its own address, so each has its own cookies and storage. */
 export const address = (site, page = '') => `http://${site}.localhost:${PORT}/${page}`;
 
+/** The same site with TEST_TRACKERS in place of its own list, for consent.spec.ts. */
+export const trackedAddress = (site, page = '') => `http://${site}.tracked.localhost:${PORT}/${page}`;
+export const TEST_TRACKERS = [
+  {
+    id: 'gtm-test', name: 'Google Tag Manager', purpose: 'Test',
+    load: { kind: 'gtm', container: 'GTM-TEST' },
+    hosts: ['www.googletagmanager.com', 'www.google-analytics.com', 'connect.facebook.net'],
+    cookies: ['_ga', '_ga_*', '_fbp'], storage: ['_test_*'],
+  },
+  { id: 'extra', name: 'One plain script', purpose: 'Test', load: { kind: 'script', src: 'https://static.tracker.test/t.js' }, hosts: ['static.tracker.test'], cookies: ['_extra'] },
+];
+
 const walk = (dir, prefix = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (
   entry.isDirectory() ? walk(path.join(dir, entry.name), `${prefix}${entry.name}/`)
     : entry.name.endsWith('.html') ? [`${prefix}${entry.name}`] : []));

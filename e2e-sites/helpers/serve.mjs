@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { PORT, SITES, pagesOf } from './sites.mjs';
+import { PORT, SITES, TEST_TRACKERS, pagesOf } from './sites.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -12,16 +12,19 @@ const TYPES = {
 };
 const roots = new Map(SITES.map((site) => [site.name, path.join(site.dir, 'dist')]));
 SITES.forEach(pagesOf); // stops here, with a clear message, when one is not built
+const LIST = JSON.stringify(TEST_TRACKERS).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 const isFile = (file) => fs.existsSync(file) && fs.statSync(file).isFile();
 
 http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const root = roots.get(url.hostname.replace(/\.?localhost$/, ''));
+  const [name, tracked] = url.hostname.split('.');
+  const root = roots.get(name);
   if (!root) return res.writeHead(url.pathname === '/' ? 200 : 404).end('ok');
   const file = path.join(root, path.normalize(decodeURIComponent(url.pathname)));
   const hit = [file, path.join(file, 'index.html'), `${file.replace(/\/$/, '')}.html`].find(isFile);
-  const missing = path.join(root, '404.html');
-  if (!hit && !isFile(missing)) return res.writeHead(404).end();
-  res.writeHead(hit ? 200 : 404, { 'content-type': TYPES[path.extname(hit ?? missing)] ?? 'application/octet-stream' });
-  fs.createReadStream(hit ?? missing).pipe(res);
+  const send = hit ?? path.join(root, '404.html');
+  if (!isFile(send)) return res.writeHead(404).end();
+  res.writeHead(hit ? 200 : 404, { 'content-type': TYPES[path.extname(send)] ?? 'application/octet-stream' });
+  if (tracked !== 'tracked' || !send.endsWith('.html')) return fs.createReadStream(send).pipe(res);
+  res.end(fs.readFileSync(send, 'utf8').replace(/data-trackers="[^"]*"/, () => `data-trackers="${LIST}"`));
 }).listen(PORT);
