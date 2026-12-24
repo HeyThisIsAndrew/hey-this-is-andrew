@@ -1,4 +1,5 @@
 import {
+  NormalBlending,
   AdditiveBlending,
   BufferGeometry,
   CatmullRomCurve3,
@@ -15,12 +16,66 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { taperedTube } from './sculptures.ts';
 
 // Venom's fluorescent deep-sea accents (shader-only; Doc 2 palette).
-const ORCHID: [number, number, number] = [0.8353, 0.2941, 0.9216]; // #D54BEB Electric Orchid
-const CORAL: [number, number, number] = [1.0, 0.3294, 0.4392]; // #FF5470 Cellular Coral
-const CYAN: [number, number, number] = [0.2078, 0.851, 0.9098]; // #35D9E8 Fluorescent Cyan
+const ORCHID: [number, number, number] = [0.9529, 0.302, 1.0]; // #F34DFF Electric Orchid
+const CORAL: [number, number, number] = [0.9529, 0.302, 1.0]; // #F34DFF Cellular Coral
+const CYAN: [number, number, number] = [0.0, 0.9608, 1.0]; // #00F5FF Fluorescent Cyan
+
+/** A bubble as the eye sees it: clear centre, refracted rim, specular glints. */
+export const GLSL_BUBBLE_SPRITE = /* glsl */ `
+  // A sphere imposter: per-pixel normal of a real 3D bubble, so it shades
+  // like one from any angle. Thin-film iridescence by view angle, a bright
+  // environment from the surface above, a dark abyss below, a specular key
+  // and fill, the focused caustic on the far side and a gentle wobble.
+  // Returns premultiplied colour; a is coverage for normal blending.
+  vec3 bubbleSprite(vec2 pc, float seed, float t, out float a) {
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
+    vec3 orchid = vec3(0.9529, 0.302, 1.0);
+    vec3 bio = vec3(0.0, 0.851, 0.5647);
+    vec3 abyss = vec3(0.0275, 0.1098, 0.0824);
+    vec2 p = (pc - 0.5) * 2.0;
+    p.y = -p.y;
+    // Wobble: an oscillating squash along a slowly turning axis.
+    float ang = seed * 6.2832 + t * 0.6;
+    float cs = cos(ang), sn = sin(ang);
+    vec2 q = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y);
+    float w = 0.06 * sin(t * (5.0 + seed * 4.0) + seed * 31.0);
+    q *= vec2(1.0 + w, 1.0 - w) * 1.1;
+    p = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
+    float r2 = dot(p, p);
+    if (r2 >= 1.0) { a = 0.0; return vec3(0.0); }
+    float r = sqrt(r2);
+    vec3 N = vec3(p, sqrt(1.0 - r2));
+    float ndv = N.z;
+    vec3 R = 2.0 * ndv * N - vec3(0.0, 0.0, 1.0);
+    float fres = 0.03 + 0.97 * pow(1.0 - ndv, 3.2);
+    // Environment: the lit surface above, the abyss below.
+    float sky = smoothstep(-0.25, 0.85, R.y);
+    vec3 env = mix(abyss + cyan * 0.12, mix(cyan, ivory, 0.6) * 1.2, sky);
+    // Thin-film interference shifts with angle and time, kept on palette.
+    float film = ndv * 2.6 + seed * 3.0 + t * 0.15;
+    vec3 band = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.33, 0.67)));
+    vec3 irid = (cyan * band.x + uvc * band.y + orchid * band.z * 0.6 + bio * 0.25) / (band.x + band.y + band.z * 0.6 + 0.25);
+    vec3 col = env * fres * 0.8 + irid * fres * 0.75;
+    // Specular key (upper left) and a soft fill (lower right).
+    vec3 L1 = normalize(vec3(-0.45, 0.62, 0.64));
+    vec3 L2 = normalize(vec3(0.55, -0.4, 0.73));
+    float s1 = pow(max(dot(R, L1), 0.0), 120.0) * 2.6;
+    float s2 = pow(max(dot(R, L2), 0.0), 26.0) * 0.35;
+    col += ivory * s1 + cyan * s2;
+    // Light focused through the sphere lands on the far side.
+    float caus = smoothstep(0.42, 0.0, length(p - vec2(0.3, -0.36))) * (0.18 + 0.1 * sin(t * 2.0 + seed * 9.0));
+    col += mix(cyan, ivory, 0.4) * caus;
+    // Dark refracted interior ring just inside the rim (total internal reflection).
+    float tir = smoothstep(0.7, 0.9, r) * (1.0 - smoothstep(0.9, 0.985, r));
+    float aa = 1.0 - smoothstep(0.965, 1.0, r);
+    a = clamp(0.1 + fres * 0.85 + tir * 0.22 + s1 + caus * 0.5, 0.0, 1.0) * aa;
+    return col * aa;
+  }
+`;
 
 const FOG_DENSITY = 0.028;
 
@@ -31,53 +86,6 @@ const FOG = /* glsl */ `
 `;
 
 // ── State 06: botanical veins framing the L-03 knot ─────────────────────────
-const VEIN_VERT = /* glsl */ `
-  uniform float uTime, uSeed;
-  varying vec3 vN, vEye;
-  varying vec2 vUv;
-  varying float vFogDepth;
-  void main() {
-    vUv = uv;
-    vec3 p = position;
-    // Tips drift like roots in a slow current; roots stay anchored.
-    float sway = uv.x * uv.x;
-    p.x += sin(uTime * 0.45 + uSeed * 9.0 + p.y * 0.35) * 0.18 * sway;
-    p.z += cos(uTime * 0.38 + uSeed * 7.0 + p.y * 0.3) * 0.14 * sway;
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    vN = normalMatrix * normal;
-    vEye = -mv.xyz;
-    vFogDepth = -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const VEIN_FRAG = /* glsl */ `
-  uniform float uTime, uSeed, uGain;
-  varying vec3 vN, vEye;
-  varying vec2 vUv;
-  ${FOG}
-  void main() {
-    vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-    vec3 V = normalize(vEye);
-    float nv = abs(dot(N, V));
-    float fres = pow(1.0 - nv, 2.2);
-    vec3 R = reflect(-V, N);
-    vec3 col = vec3(0.012, 0.045, 0.034);
-    col += vec3(0.0, 0.5608, 0.3961) * fres * 0.55;
-    col += vec3(0.2706, 0.8392, 0.6275) * pow(1.0 - nv, 5.0) * 0.6;
-    float sd = 1.0 - dot(R, normalize(vec3(0.6, 0.7, 0.3)));
-    col += vec3(0.9, 0.97, 0.9) * exp(-sd * sd / 0.004) * 0.45;
-    // Sap pulse travelling root → tip.
-    float pulse = pow(0.5 + 0.5 * sin(vUv.x * 9.0 - uTime * 0.9 + uSeed * 6.2831), 18.0);
-    col += vec3(0.2706, 0.8392, 0.6275) * pulse * 0.9;
-    float tip = 1.0 - smoothstep(0.62, 1.0, vUv.x);
-    float root = smoothstep(0.0, 0.06, vUv.x);
-    float alpha = tip * root * (0.5 + 0.5 * fres) * uGain * (1.0 - fogFactor());
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// ── State 07: oceanic caustic water surface, light sheets and jellyfish ──
 const WATER_SURFACE_VERT = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
@@ -85,9 +93,10 @@ const WATER_SURFACE_VERT = /* glsl */ `
   varying vec3 vViewVec;
   varying float vFogDepth;
   float h(vec2 p) {
-    return sin(p.x * 0.75 + uTime * 1.1) * cos(p.y * 0.62 - uTime * 0.9) * 0.22
-      + sin((p.x + p.y) * 1.25 - uTime * 1.6) * 0.08
-      + sin(p.x * 2.7 - p.y * 1.9 + uTime * 2.3) * 0.03;
+    return sin(p.x * 0.55 + uTime * 0.9) * cos(p.y * 0.42 - uTime * 0.7) * 0.2
+      + sin(dot(p, vec2(0.8, 0.6)) * 1.1 - uTime * 1.3) * 0.09
+      + sin(dot(p, vec2(-0.5, 0.86)) * 1.9 + uTime * 1.9) * 0.045
+      + sin(dot(p, vec2(0.97, -0.24)) * 3.3 - uTime * 2.6) * 0.018;
   }
   void main() {
     vUv = uv;
@@ -110,6 +119,15 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   ${FOG}
+  // Fine ripples (fragment-rate) layered on the vertex swell.
+  vec2 ripple(vec2 p, float t) {
+    vec2 g = vec2(0.0);
+    g += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 3.0 - t * 1.6) * 0.05;
+    g += vec2(-0.6, 0.8) * cos(dot(p, vec2(-0.6, 0.8)) * 4.6 + t * 2.0) * 0.035;
+    g += vec2(0.2, -0.98) * cos(dot(p, vec2(0.2, -0.98)) * 7.4 - t * 2.6) * 0.022;
+    g += vec2(-0.93, -0.37) * cos(dot(p, vec2(-0.93, -0.37)) * 11.0 + t * 3.3) * 0.012;
+    return g;
+  }
   float caustic(vec2 p, float t) {
     vec2 q = p;
     float c = 0.0;
@@ -123,24 +141,56 @@ const WATER_SURFACE_FRAG = /* glsl */ `
   }
   void main() {
     vec2 centered = (vUv - 0.5) * 2.0;
-    float radial = clamp(1.0 - dot(centered, centered), 0.0, 1.0);
-    if (radial < 0.01) discard;
-    float c = caustic(vUv * 14.0, uTime * 0.8);
-    float c2 = caustic(vUv * 22.0 + 3.1, -uTime * 0.65);
-    float caustics = clamp(c * 0.8 + c2 * 0.45, 0.0, 1.0);
-    vec3 N = normalize(vNormalDir) * (gl_FrontFacing ? 1.0 : -1.0);
+    float radial = 1.0 - smoothstep(0.55, 1.0, length(centered));
+    if (radial < 0.005) discard;
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uvc = vec3(0.5922, 0.2784, 1.0);
+    vec3 ivory = vec3(0.898, 0.882, 0.839);
+    vec3 deep = vec3(0.0275, 0.1098, 0.0824);
+    vec3 carbon = vec3(0.0314, 0.0431, 0.0353);
+    vec2 wp = vUv * 48.0;
+    vec2 g = ripple(wp, uTime);
+    // Fine ripples fade with distance so they never alias into blocks.
+    float near = 1.0 - smoothstep(5.0, 16.0, length(vViewVec));
+    vec3 N = normalize(normalize(vNormalDir) + vec3(g.x, 0.0, g.y) * 0.9 * near);
     vec3 V = normalize(vViewVec);
-    float fres = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.0);
-    // Snell's window: looking up, the sky through the surface reads as a bright disc.
-    float window = smoothstep(0.55, 0.05, length(centered)) * 0.35;
-    vec3 deepWater = vec3(0.027, 0.110, 0.082);
-    vec3 biolum = vec3(0.271, 0.839, 0.627);
-    vec3 electric = vec3(0.208, 0.851, 0.910);
-    vec3 uvRim = vec3(0.545, 0.361, 0.965);
-    vec3 col = deepWater * 0.8 + mix(biolum, electric, 0.6) * (caustics * 1.25 + window);
-    col += mix(electric, uvRim, 0.4) * fres * 0.45;
-    float alpha = radial * (0.32 + caustics * 0.55 + window + fres * 0.18) * (1.0 - 0.55 * fogFactor());
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+    float col_a;
+    vec3 col;
+    if (gl_FrontFacing) {
+      // From above: Schlick fresnel between the deep body and a reflected
+      // night sky (ultraviolet → cyan haze), with moving sun glints.
+      float cosT = clamp(dot(N, V), 0.0, 1.0);
+      float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+      vec3 R = reflect(-V, N);
+      vec3 sky = mix(uvc * 0.35, cyan * 0.55, smoothstep(-0.1, 0.5, R.y)) + ivory * 0.05;
+      float c = caustic(wp * 0.3, uTime * 0.8);
+      vec3 body = deep * 0.7 + cyan * c * 0.08 + uvc * 0.03;
+      col = mix(body, sky, F);
+      vec3 sun = normalize(vec3(-0.35, 0.55, -0.75));
+      // Broad, soft glints: sharp ones alias on the ripples and bloom into blocks.
+      float glint = pow(max(dot(R, sun), 0.0), 48.0);
+      // Broad sun path plus tight glints riding the ripples.
+      float path = pow(max(dot(R, sun), 0.0), 18.0);
+      col += ivory * (glint * 0.22 + path * 0.06);
+      col = min(col, vec3(0.75));
+      col += cyan * pow(1.0 - cosT, 3.0) * 0.12;
+      col_a = 0.62 + F * 0.3;
+    } else {
+      // From below: Snell's window overhead (refracted sky, bright ring at
+      // the critical angle) and total internal reflection everywhere else.
+      vec3 Nd = -N;
+      float cosI = clamp(dot(Nd, V), 0.0, 1.0);
+      float inWindow = smoothstep(0.62, 0.7, cosI);
+      float c = caustic(wp * 0.35, uTime * 0.9);
+      float c2 = caustic(wp * 0.55 + 3.1, -uTime * 0.7);
+      vec3 window = mix(cyan * 0.7, ivory * 0.85, smoothstep(0.75, 1.0, cosI)) * (0.55 + c * 0.6);
+      float ring = exp(-pow((cosI - 0.665) * 40.0, 2.0));
+      vec3 tir = carbon * 0.6 + deep * 0.8 + cyan * (c * 0.32 + c2 * 0.18) + uvc * 0.06 * c2;
+      col = mix(tir, window, inWindow) + mix(cyan, ivory, 0.5) * ring * 0.6;
+      col_a = mix(0.78, 0.92, inWindow);
+    }
+    float alpha = radial * col_a * (1.0 - 0.5 * fogFactor());
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
   }
 `;
 
@@ -170,7 +220,7 @@ const LIGHT_SHAFT_FRAG = /* glsl */ `
     float s2 = sin(x * 13.0 - uTime * 0.8 + uSeed * 9.0);
     float striation = 0.45 + 0.35 * s * s + 0.2 * s2;
     float flicker = 0.75 + 0.25 * sin(uTime * 0.9 + uSeed * 12.0);
-    vec3 col = mix(vec3(0.271, 0.839, 0.627), vec3(0.208, 0.851, 0.910), vUv.y);
+    vec3 col = mix(vec3(0.0, 0.851, 0.5647), vec3(0.0, 0.9608, 1.0), vUv.y);
     float a = horiz * vert * striation * flicker * uGain * (1.0 - fogFactor());
     gl_FragColor = vec4(col * a, 1.0);
   }
@@ -179,17 +229,20 @@ const LIGHT_SHAFT_FRAG = /* glsl */ `
 const JELLY_VERT = /* glsl */ `
   uniform float uTime;
   uniform float uPhase;
+  uniform float uNebula;
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   varying vec3 vObj;
   varying float vFogDepth;
+  varying float vNebula;
   void main() {
     vec3 pos = position;
     float pulse = sin(uTime * 1.6 + uPhase);
     float skirt = smoothstep(0.3, -0.1, pos.y);
-    pos.xz *= 1.0 + skirt * pulse * 0.16;
-    pos.y *= 1.0 - pulse * 0.06;
+    pos.xz *= 1.0 + skirt * pulse * 0.16 + uNebula * (1.8 + 0.9 * sin(uPhase + pos.x * 4.0));
+    pos.y = pos.y * (1.0 - pulse * 0.06 - uNebula * 0.55) + sin(pos.x * 3.0 + uTime) * 0.45 * uNebula;
     vObj = position;
+    vNebula = uNebula;
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
     vNormalDir = normalize(normalMatrix * normal);
     vViewVec = -mv.xyz;
@@ -202,6 +255,7 @@ const JELLY_FRAG = /* glsl */ `
   varying vec3 vNormalDir;
   varying vec3 vViewVec;
   varying vec3 vObj;
+  varying float vNebula;
   uniform vec3 uTint;
   uniform vec3 uRim;
   uniform float uTime;
@@ -209,17 +263,18 @@ const JELLY_FRAG = /* glsl */ `
   ${FOG}
   void main() {
     float nv = clamp(abs(dot(normalize(vNormalDir), normalize(vViewVec))), 0.0, 1.0);
-    float fres = pow(1.0 - nv, 3.0);
-    vec3 biolum = vec3(0.271, 0.839, 0.627);
+    float fres = pow(1.0 - nv, mix(3.0, 1.35, vNebula));
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 uvViolet = vec3(0.5922, 0.2784, 1.0);
     float ribs = pow(abs(sin(atan(vObj.z, vObj.x) * 8.0)), 24.0);
     float gonad = smoothstep(0.1, 0.0, abs(length(vObj.xz) - 0.16)) * smoothstep(0.05, 0.3, vObj.y);
     float throb = 0.82 + 0.18 * sin(uTime * 1.7 + uPhase);
-    // Fluorescent bell: saturated body glow, hot rim, emerald ribs and a luminous core.
-    vec3 col = uTint * (0.16 + 0.84 * fres) * 1.05 * throb;
-    col += uRim * pow(fres, 2.2) * 0.55;
+    vec3 col = mix(uTint, uvViolet, vNebula * 0.65) * (0.16 + 0.84 * fres) * 1.05 * throb;
+    col += uRim * pow(fres, 2.2) * (0.55 + 0.45 * vNebula);
     col += mix(biolum, uRim, 0.4) * ribs * 0.22 * (0.3 + fres);
     col += uRim * gonad * 0.5 * throb;
-    float a = (1.0 - fogFactor()) * smoothstep(-0.32, 0.05, vObj.y + 0.3);
+    float nebulaFade = 1.0 - smoothstep(0.65, 1.0, vNebula);
+    float a = (1.0 - fogFactor()) * smoothstep(-0.32, 0.05, vObj.y + 0.3) * nebulaFade;
     gl_FragColor = vec4(col * a, 1.0);
   }
 `;
@@ -257,16 +312,22 @@ attribute vec3 aSeed;
 uniform float uTime;
 uniform float uHeight;
 varying float vAlpha;
+varying float vSeed;
 
 void main() {
   vec3 pos = position;
   float cycle = fract(aSeed.x + uTime * (0.045 + aSeed.y * 0.04));
   pos.y = -uHeight + cycle * uHeight;
-  pos.x += sin(uTime * (0.9 + aSeed.z) + aSeed.x * 12.0) * 0.24;
-  pos.z += cos(uTime * (0.7 + aSeed.y) + aSeed.z * 10.0) * 0.22;
+  // Bubbles spiral as they rise (bigger ones zig-zag wider), and the whole
+  // column sways with the current.
+  float ph = uTime * (2.2 + aSeed.y * 2.6) + aSeed.x * 40.0;
+  float rad = 0.08 + 0.28 * aSeed.z;
+  pos.x += sin(ph) * rad + sin(uTime * 0.35 + aSeed.x * 12.0) * 0.45;
+  pos.z += cos(ph) * rad * 0.8 + cos(uTime * 0.28 + aSeed.z * 10.0) * 0.35;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp((10.0 + aSeed.z * 14.0) / max(1.0, -mv.z), 1.5, 5.5);
+  gl_PointSize = clamp((60.0 + aSeed.z * aSeed.z * 220.0) / max(1.0, -mv.z), 3.0, 72.0);
+  vSeed = aSeed.x;
   vAlpha = smoothstep(0.0, 0.14, cycle) * smoothstep(1.0, 0.82, cycle) * (0.35 + aSeed.y * 0.45);
 }
 `;
@@ -274,23 +335,22 @@ void main() {
 const BUBBLE_FRAG = /* glsl */ `
 precision highp float;
 varying float vAlpha;
-
+varying float vSeed;
+uniform float uTime;
+${GLSL_BUBBLE_SPRITE}
 void main() {
-  vec2 p = gl_PointCoord - 0.5;
-  float r = length(p);
-  if (r > 0.5) discard;
-  float ring = smoothstep(0.5, 0.28, r) * (0.45 + 0.55 * smoothstep(0.18, 0.42, r));
-  vec3 col = mix(vec3(0.271, 0.839, 0.627), vec3(0.208, 0.851, 0.910), 0.6);
-  gl_FragColor = vec4(col, ring * vAlpha);
+  float a;
+  vec3 col = bubbleSprite(gl_PointCoord, vSeed, uTime, a);
+  if (a * vAlpha < 0.004) discard;
+  gl_FragColor = vec4(col * vAlpha * 1.3, a * vAlpha);
 }
 `;
 
 export interface BotanicalOceanicController {
-  botanicalGroup: Group;
   oceanicGroup: Group;
   /** Anchor the layers to the hero sculptures for the current viewport. */
   layout: (opts: { knotX: number; organismX: number; mobile: boolean }) => void;
-  update: (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => void;
+  update: (elapsed: number, cameraY: number, ptrX: number, ptrY: number, morph?: number) => void;
 }
 
 export const KNOT_Y = -68;
@@ -307,87 +367,6 @@ export function createBotanicalOceanicLayers(options: {
 }): BotanicalOceanicController {
   const { isMobile, disposables } = options;
   const rand = rng(77123);
-
-  // ── 1. State 06: organic veins orbiting the knot at radius 3.8–5.2 ───────
-  // They stay outside the knot's 2.5 bounding radius and sweep around the
-  // right-hand side and the back, so they frame the sculpture without ever
-  // crossing the typography column on the left.
-  const botanicalGroup = new Group();
-  botanicalGroup.position.set(1.5, KNOT_Y, -1.6);
-  botanicalGroup.visible = false;
-  const leftVeins = new Group();
-  const rightVeins = new Group();
-  botanicalGroup.add(rightVeins, leftVeins);
-
-  const veinMats: ShaderMaterial[] = [];
-  const makeVeinMat = (seed: number, gain: number) => {
-    const mat = new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uSeed: { value: seed },
-        uGain: { value: gain },
-        uFogDensity: { value: FOG_DENSITY },
-      },
-      vertexShader: VEIN_VERT,
-      fragmentShader: VEIN_FRAG,
-    });
-    veinMats.push(mat);
-    disposables.push(mat);
-    return mat;
-  };
-
-  const veinCount = isMobile ? 4 : 7;
-  const segs = isMobile ? 90 : 150;
-  const radial = isMobile ? 5 : 7;
-  const buildVein = (theta0: number, sweep: number, r0: number, mirror: boolean, index: number) => {
-    const pts: Vector3[] = [];
-    const steps = 8;
-    const top = 5.6 + rand() * 1.6;
-    const fall = 11.5 + rand() * 2.5;
-    for (let k = 0; k <= steps; k += 1) {
-      const t = k / steps;
-      const theta = theta0 + sweep * t + 0.16 * Math.sin(t * Math.PI * 2 + index);
-      const r = r0 + 0.55 * Math.sin(t * Math.PI * 1.3 + index * 1.7);
-      const x = r * Math.cos(theta);
-      // Veins that wrap in front are pulled back so they never pass between camera and knot.
-      const sinT = Math.sin(theta);
-      const z = sinT > 0 ? -r * sinT * 0.95 - 0.6 : -r * sinT * 0.8 - 0.3;
-      pts.push(new Vector3(mirror ? -x : x, top - t * fall + 0.35 * Math.sin(t * 7 + index), z));
-    }
-    const geo = taperedTube(pts, segs, radial, 0.034 + rand() * 0.018, 0.0025);
-    const mat = makeVeinMat(rand(), 0.85);
-    const mesh = new Mesh(geo, mat);
-    disposables.push(geo);
-
-    // One fine side root branching off the main vein.
-    const at = Math.floor(steps * (0.3 + rand() * 0.25));
-    const origin = pts[at];
-    const outward = new Vector3(origin.x, 0, origin.z).normalize();
-    const branchPts = [0, 1, 2, 3].map((j) => {
-      const t = j / 3;
-      return origin
-        .clone()
-        .addScaledVector(outward, t * 1.1)
-        .add(new Vector3(0, -t * 2.2 - t * t * 0.6, -t * 0.5));
-    });
-    const bGeo = taperedTube(branchPts, Math.round(segs / 3), radial - 2, 0.014, 0.0015);
-    const bMesh = new Mesh(bGeo, makeVeinMat(rand(), 0.7));
-    disposables.push(bGeo);
-    return [mesh, bMesh];
-  };
-
-  for (let i = 0; i < veinCount; i += 1) {
-    const f = i / (veinCount - 1);
-    const theta0 = MathUtils.lerp(-1.05, 1.35, f) + (rand() - 0.5) * 0.2;
-    const sweep = (rand() - 0.5) * 1.1;
-    const r0 = 3.8 + rand() * 1.4;
-    rightVeins.add(...buildVein(theta0, sweep, r0, false, i));
-    leftVeins.add(...buildVein(theta0, sweep, r0, true, i + 11));
-  }
-  leftVeins.visible = isMobile;
 
   // ── 2. State 07: oceanic caustic water surface & abyss ──────────────────
   const oceanicGroup = new Group();
@@ -475,7 +454,10 @@ export function createBotanicalOceanicLayers(options: {
     fragmentShader: BUBBLE_FRAG,
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    // Premultiplied normal blending: the bubble body slightly occludes what
+    // is behind it, as a real refracting sphere does, instead of only adding light.
+    blending: NormalBlending,
+    premultipliedAlpha: true,
     uniforms: {
       uTime: { value: 0 },
       uHeight: { value: bubbleHeight },
@@ -516,6 +498,7 @@ export function createBotanicalOceanicLayers(options: {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: js.phase },
+        uNebula: { value: 0 },
         uTint: { value: new Color(...js.tint) },
         uRim: { value: new Color(...js.rim) },
         uFogDensity: { value: FOG_DENSITY },
@@ -530,6 +513,7 @@ export function createBotanicalOceanicLayers(options: {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: js.phase },
+        uNebula: { value: 0 },
         uTint: { value: new Color(...js.tint) },
         uRim: { value: new Color(...js.rim) },
         uFogDensity: { value: FOG_DENSITY },
@@ -555,36 +539,33 @@ export function createBotanicalOceanicLayers(options: {
   }
 
   const layout = ({ knotX, organismX, mobile }: { knotX: number; organismX: number; mobile: boolean }) => {
-    botanicalGroup.position.x = knotX;
-    botanicalGroup.scale.setScalar(mobile ? 0.62 : 1);
-    leftVeins.visible = mobile;
+    void knotX;
+    void mobile;
     oceanicGroup.position.x = organismX;
   };
 
-  const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number) => {
-    const botVisible = cameraY < -52 && cameraY > -84;
-    botanicalGroup.visible = botVisible;
-    if (botVisible) {
-      botanicalGroup.rotation.y = Math.sin(elapsed * 0.12) * 0.06 + (ptrX - 0.5) * 0.08;
-      for (const m of veinMats) m.uniforms.uTime.value = elapsed;
-    }
-
-    const oceanVisible = cameraY < -64 && cameraY > -98;
+  const update = (elapsed: number, cameraY: number, ptrX: number, ptrY: number, morph = 3.5) => {
+    const oceanVisible = cameraY < -64 && cameraY > -106;
     oceanicGroup.visible = oceanVisible;
     if (oceanVisible) {
+      const nebMorph = MathUtils.smoothstep(morph, 4.15, 4.65);
       waterMat.uniforms.uTime.value = elapsed;
       bubbleMat.uniforms.uTime.value = elapsed;
       for (const sm of shaftMats) {
         sm.uniforms.uTime.value = elapsed;
       }
       for (const j of jellies) {
-        for (const m of j.mats) m.uniforms.uTime.value = elapsed;
-        j.group.position.y = j.baseY + Math.sin(elapsed * 0.5 + j.phase) * 0.45;
-        j.group.position.x = j.baseX + Math.cos(elapsed * 0.3 + j.phase) * 0.25 + (ptrX - 0.5) * 0.2;
+        for (const m of j.mats) {
+          m.uniforms.uTime.value = elapsed;
+          if (m.uniforms.uNebula) m.uniforms.uNebula.value = nebMorph;
+        }
+        j.group.position.y = j.baseY + Math.sin(elapsed * 0.5 + j.phase) * 0.45 - nebMorph * 7.5;
+        j.group.position.x = j.baseX * (1 + nebMorph * 0.9) + Math.cos(elapsed * 0.3 + j.phase) * 0.25 + (ptrX - 0.5) * 0.2;
+        j.group.position.z = -5.5 - nebMorph * 12.0;
         j.group.rotation.z = Math.sin(elapsed * 0.4 + j.phase) * 0.12 + MathUtils.clamp((ptrY - 0.5) * 0.12, -0.12, 0.12);
       }
     }
   };
 
-  return { botanicalGroup, oceanicGroup, layout, update };
+  return { oceanicGroup, layout, update };
 }

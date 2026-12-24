@@ -38,3 +38,20 @@ Start the local preview (`pnpm --filter venomslab dev`) and open **`http://local
 ### Step 3 — Remove the `TEMP` Label
 In that entry's CMS form (or JSON object), toggle **`temp` from `true` to `false`**.
 - Setting `"temp": false` automatically removes the `TEMP — PLACEHOLDER ART` badge and the placeholder caption for that item across the entire site.
+
+---
+
+## 3D Creature Models & Licences (Phase B — Lazy-Loaded Meshopt GLBs)
+
+All external 3D creature models sit under `sites/venomslab/public/models/` and are lazy-loaded only when the scroll timeline approaches each chapter (`morph >= chapterStart - 0.6`), keeping initial mobile homepage transfer under 2.0 MB. Procedural stand-ins remain as instant offline fallbacks.
+
+| Model File | Creature / Subject | Creator & Licence | Source |
+|---|---|---|---|
+| `husky.glb` (224 KB) | Vinci (summit husky) | Quaternius — **CC0 1.0 Public Domain** | `quaternius.com` / `trebeljahr/quaternius-showcase` (`animals_pack/Husky.glb`) |
+| `shark.glb` (24 KB) | Crystal Shark | Quaternius — **CC0 1.0 Public Domain** | `quaternius.com` / `trebeljahr/quaternius-showcase` (`fish_pack/Shark.glb`) |
+| `whale.glb` (24 KB) | Starry Whale | Quaternius — **CC0 1.0 Public Domain** | `quaternius.com` / `trebeljahr/quaternius-showcase` (`fish_pack/Whale.glb`) |
+| `fish.glb` (48 KB) | Instanced Schooling Fish | Quaternius — **CC0 1.0 Public Domain** | `quaternius.com` / `trebeljahr/quaternius-showcase` (`cute_fish_pack/BlueTang.glb`) |
+| `cow.glb` (240 KB) | Space Cow | Quaternius — **CC0 1.0 Public Domain** | `quaternius.com` / `trebeljahr/quaternius-showcase` (`animals_pack/Cow.glb`) |
+| `ufo.glb` (55 KB) | Metallic UFO | Polygonal Mind — **CC0 1.0 Public Domain** | `github.com/ToxSam/cc0-models-Polygonal-Mind` (`Colony_UFO_Art.glb`) |
+| `astronaut.glb` (59 KB) | Floating Astronaut | Google Model Viewer / Poly — **CC-BY 4.0** | `github.com/google/model-viewer` (`shared-assets/models/Astronaut.glb`) |
+| Procedural sculpted (`ocean-life.ts`) | Axolotl (feathery glowing gills) | Custom procedural sculpture (zero external licence needed) | `sites/venomslab/src/scripts/world/ocean-life.ts` |

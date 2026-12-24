@@ -34,18 +34,25 @@ const v3 = (c: RGB) => new Vector3(c[0], c[1], c[2]);
 
 // Brand palette (linear-ish values used straight in shaders).
 export const PALETTE = {
-  carbon: [0.0353, 0.0549, 0.0471] as RGB, // #090E0C
+  carbon: [0.0314, 0.0431, 0.0353] as RGB, // #080B09
   blackEmerald: [0.0275, 0.1098, 0.0824] as RGB, // #071C15
   impEmerald: [0.0275, 0.3608, 0.2588] as RGB, // #075C42
   venomEmerald: [0.0, 0.5608, 0.3961] as RGB, // #008F65
-  biolum: [0.2706, 0.8392, 0.6275] as RGB, // #45D6A0
-  cyan: [0.2078, 0.851, 0.9098] as RGB, // #35D9E8 (shader-only token)
-  ultraviolet: [0.5451, 0.3608, 0.9647] as RGB, // #8B5CF6 (shader-only token)
-  orchid: [0.8353, 0.2941, 0.9216] as RGB, // #D54BEB Electric Orchid (shader-only token)
-  coral: [1.0, 0.3294, 0.4392] as RGB, // #FF5470 Cellular Coral (shader-only token)
+  biolum: [0.0, 0.851, 0.5647] as RGB, // #00D990
+  cyan: [0.0, 0.9608, 1.0] as RGB, // #00F5FF (shader-only token)
+  ultraviolet: [0.5922, 0.2784, 1.0] as RGB, // #9747FF (shader-only token)
+  orchid: [0.9529, 0.302, 1.0] as RGB, // #F34DFF Electric Orchid (shader-only token)
+  /** Coral is retired (not in the Dec 4 palette): alias of Electric Orchid. */
+  coral: [0.9529, 0.302, 1.0] as RGB, // #F34DFF
+  lime: [0.7686, 1.0, 0.2118] as RGB, // #C4FF36 Electric Lime
+  acid: [0.5137, 1.0, 0.0] as RGB, // #83FF00 Acid Green
+  teal: [0.0, 1.0, 0.8118] as RGB, // #00FFCF Bioluminescent Teal
+  blue: [0.2549, 0.4118, 1.0] as RGB, // #4169FF Electric Blue
   oxblood: [0.3961, 0.1686, 0.2078] as RGB, // #652B35
-  gold: [0.702, 0.6039, 0.4392] as RGB, // #B39A70
-  pearl: [0.91, 0.96, 0.9] as RGB,
+  gold: [0.702, 0.6039, 0.4392] as RGB, // #B39A70 Antique Gold (discoveries, coordinates, seals)
+  ivory: [0.898, 0.8824, 0.8392] as RGB, // #E5E1D6 Laboratory Ivory
+  paper: [0.8039, 0.7843, 0.7216] as RGB, // #CDC8B8 Archival Paper
+  pearl: [0.898, 0.8824, 0.8392] as RGB, // alias of Laboratory Ivory (specular highlights)
 };
 
 export const FOG_DENSITY = 0.028;
@@ -57,11 +64,11 @@ export const GLSL_FOG = /* glsl */ `
     float d = uFogDensity * vFogDepth;
     return 1.0 - exp(-d * d);
   }
-  vec3 applyFog(vec3 c) { return mix(c, vec3(0.0353, 0.0549, 0.0471), fogFactor()); }
+  vec3 applyFog(vec3 c) { return mix(c, vec3(0.0314, 0.0431, 0.0353), fogFactor()); }
 `;
 
 // Ashima / Stefan Gustavson 3D simplex noise (MIT).
-const GLSL_SNOISE = /* glsl */ `
+export const GLSL_SNOISE = /* glsl */ `
   vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
   vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
   vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
@@ -131,15 +138,41 @@ const GLSL_CAUSTIC = /* glsl */ `
   }
 `;
 
+// Liquid morph: the whole form slowly warps, bulges flow along the tube
+// (uv.x) like peristalsis, and a noise swell ripples the skin. Normals are
+// tilted by the swell's gradient so the chrome reflections flow with it.
 const STUDIO_VERT = /* glsl */ `
   varying vec3 vN, vEye, vLocal;
   varying vec2 vUv;
   varying float vFogDepth;
+  uniform float uTime, uLiquid, uLiquidFreq, uFlow, uWarp;
+  ${GLSL_SNOISE}
   void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vLocal = position;
+    vec3 p = position;
+    vec3 nrm = normal;
+    if (uLiquid > 0.0) {
+      float t = uTime;
+      float F = uLiquidFreq;
+      vec3 q = position * F + vec3(0.0, t * 0.32, t * 0.21);
+      float nz = snoise(q);
+      float e = 0.12;
+      vec3 g = vec3(snoise(q + vec3(e, 0.0, 0.0)), snoise(q + vec3(0.0, e, 0.0)), snoise(q + vec3(0.0, 0.0, e))) - nz;
+      g *= F / e;
+      float wave = uFlow > 0.0 ? sin(uv.x * 6.2832 * uFlow - t * 1.5) : 0.0;
+      float wave2 = uFlow > 0.0 ? sin(uv.x * 6.2832 * (uFlow * 0.5 + 1.0) + t * 0.9) : 0.0;
+      float h = uLiquid * (0.75 * wave + 0.35 * wave2 + 0.3 * nz);
+      p += nrm * h;
+      nrm = normalize(nrm - (g - dot(g, nrm) * nrm) * uLiquid * 0.18);
+      // Slow whole-form warp, so the object itself keeps changing shape.
+      p += uWarp * vec3(
+        sin(position.y * 1.15 + t * 0.52),
+        sin(position.z * 1.3 + t * 0.44 + 1.7),
+        sin(position.x * 1.2 + t * 0.61 + 3.1));
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vLocal = p;
     vUv = uv;
-    vN = normalMatrix * normal;
+    vN = normalMatrix * nrm;
     vEye = -mv.xyz;
     vFogDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -188,7 +221,7 @@ const STUDIO_FRAG = /* glsl */ `
     c += uRim * pulse * (0.35 + 0.9 * (1.0 - nv));
     c += 0.008 * sin(L.y * 730.0 + L.x * 85.0);
     float f = fogFactor();
-    gl_FragColor = vec4(mix(c, vec3(0.0353, 0.0549, 0.0471), f), uOpacity * (1.0 - 0.6 * f * step(uOpacity, 0.999)));
+    gl_FragColor = vec4(mix(c, vec3(0.0314, 0.0431, 0.0353), f), uOpacity * (1.0 - 0.6 * f * step(uOpacity, 0.999)));
   }
 `;
 
@@ -205,6 +238,13 @@ export interface StudioOptions {
   pulseFreq?: number;
   sheen?: number;
   instanced?: boolean;
+  /** Liquid morph amplitude (object units); 0 keeps the form rigid. */
+  liquid?: number;
+  liquidFreq?: number;
+  /** Peristaltic bulges per uv.x cycle (tubes and bands). */
+  flow?: number;
+  /** Whole-form warp amplitude. */
+  warp?: number;
 }
 
 /** Generalised `polishedMetal()`: tinted studio-strip chrome with an optional inner pulse. */
@@ -222,6 +262,10 @@ export function studioChrome(o: StudioOptions): ShaderMaterial {
       uPulse: { value: o.pulse ?? 0 },
       uPulseFreq: { value: o.pulseFreq ?? 1 },
       uSheen: { value: o.sheen ?? 1 },
+      uLiquid: { value: o.liquid ?? 0 },
+      uLiquidFreq: { value: o.liquidFreq ?? 1.6 },
+      uFlow: { value: o.flow ?? 0 },
+      uWarp: { value: o.warp ?? 0 },
       uBase: { value: v3(o.base) },
       uBand: { value: v3(o.band) },
       uHot: { value: v3(o.hot) },
@@ -254,7 +298,9 @@ const MEMBRANE_VERT = /* glsl */ `
   uniform float uTime;
   void main() {
     vObj = position;
-    vec3 p = position * (1.0 + 0.012 * sin(uTime * 1.3 + position.y * 3.0));
+    // Living membrane: slow lobes and a fast shimmer, like a drop of liquid.
+    float lobe = sin(uTime * 0.7 + position.y * 2.2) * sin(uTime * 0.53 + position.x * 1.9 + 1.3);
+    vec3 p = position * (1.0 + 0.045 * lobe + 0.014 * sin(uTime * 1.3 + position.y * 3.0 + position.z * 2.0));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     vN = normalMatrix * normal;
     vEye = -mv.xyz;
@@ -298,9 +344,9 @@ const MEMBRANE_FRAG = /* glsl */ `
     vec2 w = worley(q);
     float wall = 1.0 - smoothstep(0.015, 0.11, w.y - w.x);
     float pore = smoothstep(0.32, 0.0, w.x);
-    vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 pearl = vec3(0.91, 0.98, 0.92);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 pearl = vec3(0.898, 0.8824, 0.8392);
     vec3 col = vec3(0.0275, 0.1098, 0.0824) * 0.18;
     col += mix(biolum, cyan, smoothstep(0.35, 1.0, fres)) * fres * 0.95;
     col += biolum * wall * (0.05 + 0.6 * fres);
@@ -346,9 +392,9 @@ const NUCLEUS_FRAG = /* glsl */ `
     float nv = abs(dot(N, normalize(vEye)));
     float n = snoise(vObj * 5.0 + uTime * 0.25) * 0.5 + 0.5;
     vec3 deep = vec3(0.0, 0.32, 0.22);
-    vec3 col = mix(deep, vec3(0.2706, 0.8392, 0.6275) * 1.25, pow(nv, 1.6) * (0.65 + 0.35 * n));
+    vec3 col = mix(deep, vec3(0.0, 0.851, 0.5647) * 1.25, pow(nv, 1.6) * (0.65 + 0.35 * n));
     col += vec3(0.92, 1.0, 0.94) * pow(nv, 9.0) * 0.9;
-    col += vec3(0.2078, 0.851, 0.9098) * pow(1.0 - nv, 3.0) * 0.55;
+    col += vec3(0.0, 0.9608, 1.0) * pow(1.0 - nv, 3.0) * 0.55;
     gl_FragColor = vec4(applyFog(col), 1.0);
   }
 `;
@@ -377,7 +423,7 @@ const GRANULE_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float core = smoothstep(0.5, 0.0, d);
-    vec3 c = mix(vec3(0.2706, 0.8392, 0.6275), vec3(0.85, 0.75, 0.52), step(0.86, vTint));
+    vec3 c = mix(vec3(0.0, 0.851, 0.5647), vec3(0.85, 0.75, 0.52), step(0.86, vTint));
     gl_FragColor = vec4(c * core * core * vAlpha, 1.0);
   }
 `;
@@ -449,8 +495,8 @@ export function createArtificialCell(isMobile: boolean, disposables: Disposables
   const organelleMat = studioChrome({
     base: [0.01, 0.035, 0.028],
     band: PALETTE.venomEmerald,
-    hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    hot: PALETTE.coral,
+    warm: PALETTE.orchid,
     rim: PALETTE.biolum,
     rimPower: 2.0,
     localScale: 4,
@@ -474,7 +520,7 @@ export function createArtificialCell(isMobile: boolean, disposables: Disposables
     base: [0.02, 0.05, 0.04],
     band: PALETTE.biolum,
     hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    warm: PALETTE.cyan,
     rim: PALETTE.biolum,
     opacity: 0.85,
     localScale: 2,
@@ -569,7 +615,7 @@ export function setPointPixels(root: Group, pixels: number) {
 
 // ════════════════════════════════════════════════════════════════════════
 // L-03 · TREFOIL KNOT & MÖBIUS STRIP — liquid obsidian with an Oxblood
-// subsurface pulse and a thin antique-gold Möbius band.
+// subsurface pulse and a thin ivory-chrome Möbius band.
 // ════════════════════════════════════════════════════════════════════════
 
 function mobiusGeometry(radius: number, width: number, segments: number): BufferGeometry {
@@ -607,36 +653,45 @@ function mobiusGeometry(radius: number, width: number, segments: number): Buffer
 
 export function createTrefoil(isMobile: boolean, disposables: Disposables): Sculpture {
   const root = new Group();
-  const knotGeo = new TorusKnotGeometry(1.18, 0.27, isMobile ? 220 : 360, isMobile ? 20 : 32, 2, 3);
+  const R = 1.18;
+  // Liquid oxblood chrome: opaque, ivory studio highlights, antique-gold
+  // warmth. The tube flows and swells, and the whole knot slowly re-forms.
+  const knotGeo = new TorusKnotGeometry(R, 0.29, isMobile ? 260 : 420, isMobile ? 24 : 40, 2, 3);
   const knotMat = studioChrome({
     base: [0.012, 0.016, 0.015],
     band: [0.3, 0.1, 0.13],
-    hot: [0.95, 0.93, 0.9],
+    hot: PALETTE.ivory,
     warm: PALETTE.gold,
     rim: [0.42, 0.12, 0.17],
     rimPower: 2.1,
     localScale: 0.55,
     pulse: 1.1,
     pulseFreq: 2,
+    liquid: 0.07,
+    liquidFreq: 0.8,
+    flow: 6,
+    warp: 0.18,
   });
   const knot = new Mesh(knotGeo, knotMat);
 
-  const mobiusGeo = mobiusGeometry(2.05, 0.15, isMobile ? 220 : 360);
-  const mobiusMat = studioChrome({
+  // The antique-gold band that frames it, also gently liquid.
+  const bandGeo = mobiusGeometry(2.05, 0.15, isMobile ? 220 : 360);
+  const bandMat = studioChrome({
     base: [0.03, 0.025, 0.018],
     band: [0.45, 0.36, 0.24],
-    hot: [1.0, 0.95, 0.85],
+    hot: PALETTE.ivory,
     warm: PALETTE.gold,
     rim: [0.6, 0.5, 0.33],
     rimPower: 2.2,
     localScale: 0.6,
     pulse: 0.6,
     pulseFreq: 1,
+    liquid: 0.03,
+    flow: 3,
+    warp: 0.05,
   });
-  const mobius = new Mesh(mobiusGeo, mobiusMat);
-  mobius.rotation.set(1.02, 0.28, 0.24);
-
-  // A faint second hairline orbit gives the gold band a sense of scale.
+  const band = new Mesh(bandGeo, bandMat);
+  band.rotation.set(1.02, 0.28, 0.24);
   const orbitGeo = new TorusGeometry(2.42, 0.004, 6, 220);
   const orbitMat = studioChrome({
     base: [0.05, 0.03, 0.03],
@@ -647,11 +702,11 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
     opacity: 0.55,
   });
   const orbit = new Mesh(orbitGeo, orbitMat);
-  orbit.rotation.set(-0.72, -0.42, 0.38);
+  orbit.rotation.set(-0.7, 0.4, 0.2);
 
-  root.add(knot, mobius, orbit);
-  disposables.push(knotGeo, knotMat, mobiusGeo, mobiusMat, orbitGeo, orbitMat);
-  const animated = [knotMat, mobiusMat, orbitMat];
+  root.add(knot, band, orbit);
+  disposables.push(knotGeo, knotMat, bandGeo, bandMat, orbitGeo, orbitMat);
+  const animated = [knotMat, bandMat, orbitMat];
 
   return {
     root,
@@ -659,7 +714,63 @@ export function createTrefoil(isMobile: boolean, disposables: Disposables): Scul
       tick(animated, time);
       knot.rotation.y = time * 0.16 + (ptrX - 0.5) * 0.35;
       knot.rotation.x = Math.sin(time * 0.23) * 0.16 + (ptrY - 0.5) * 0.2;
-      mobius.rotation.y = 0.28 + time * 0.12;
+      // Breathing: the knot stretches and settles like a held drop.
+      const b = Math.sin(time * 0.7);
+      knot.scale.set(1 + 0.05 * b, 1 - 0.04 * b, 1 + 0.03 * Math.sin(time * 0.53));
+      band.rotation.y = 0.28 + time * 0.07;
+      band.rotation.z = 0.24 + Math.sin(time * 0.19) * 0.1;
+      orbit.rotation.z = 0.2 - time * 0.04;
+    },
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// STATE 08 · THE MÖBIUS STRUCTURE — ivory chrome band with an oxblood edge
+// and a faint ultraviolet hairline orbit for scale.
+// ════════════════════════════════════════════════════════════════════════
+
+export function createMobius(isMobile: boolean, disposables: Disposables): Sculpture {
+  const root = new Group();
+  const mobiusGeo = mobiusGeometry(2.05, 0.62, isMobile ? 220 : 360);
+  const mobiusMat = studioChrome({
+    base: [0.03, 0.025, 0.018],
+    band: [0.4, 0.392, 0.373], // Laboratory Ivory chrome
+    hot: PALETTE.ivory,
+    warm: PALETTE.ultraviolet,
+    rim: [0.55, 0.24, 0.29], // Oxblood iridescent edge
+    rimPower: 2.2,
+    localScale: 0.6,
+    pulse: 0.6,
+    pulseFreq: 1,
+    liquid: 0.05,
+    liquidFreq: 0.8,
+    flow: 3,
+    warp: 0.16,
+  });
+  const mobius = new Mesh(mobiusGeo, mobiusMat);
+  mobius.rotation.set(0.62, 0.28, 0.24);
+
+  const orbitGeo = new TorusGeometry(2.62, 0.006, 6, 220);
+  const orbitMat = studioChrome({
+    base: [0.05, 0.03, 0.03],
+    band: PALETTE.oxblood,
+    hot: PALETTE.ivory,
+    warm: PALETTE.ultraviolet,
+    rim: PALETTE.ultraviolet,
+    opacity: 0.55,
+  });
+  const orbit = new Mesh(orbitGeo, orbitMat);
+  orbit.rotation.set(-0.72, -0.42, 0.38);
+
+  root.add(mobius, orbit);
+  disposables.push(mobiusGeo, mobiusMat, orbitGeo, orbitMat);
+  const animated = [mobiusMat, orbitMat];
+  return {
+    root,
+    update(time, ptrX, ptrY) {
+      tick(animated, time);
+      mobius.rotation.y = 0.28 + time * 0.12 + (ptrX - 0.5) * 0.3;
+      mobius.rotation.x = 0.62 + Math.sin(time * 0.2) * 0.12 + (ptrY - 0.5) * 0.15;
       orbit.rotation.z = 0.38 - time * 0.05;
     },
   };
@@ -743,11 +854,11 @@ const FERRO_FRAG = /* glsl */ `
     float nv = clamp(dot(N, V), 0.0, 1.0);
     float fres = pow(1.0 - nv, 3.0);
     vec3 R = reflect(-V, N);
-    vec3 pearl = vec3(0.93, 0.98, 0.94);
+    vec3 pearl = vec3(0.898, 0.8824, 0.8392);
     vec3 jade = vec3(0.09, 0.73, 0.46);
-    vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-    vec3 cyan = vec3(0.2078, 0.851, 0.9098);
-    vec3 uv = vec3(0.5451, 0.3608, 0.9647);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 cyan = vec3(0.0, 0.9608, 1.0);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0);
     // Obsidian base with very sharp studio softboxes: this is what sells "wet".
     vec3 col = vec3(0.012, 0.024, 0.02);
     col += pearl * spot(R, vec3(0.55, 0.75, 0.38), 0.05) * 0.95;
@@ -814,7 +925,7 @@ const HORIZON_FRAG = /* glsl */ `
     float nv = abs(dot(normalize(vN), normalize(vEye)));
     float rim = 1.0 - nv;
     vec3 col = vec3(0.004, 0.008, 0.007);
-    col += vec3(0.2706, 0.8392, 0.6275) * pow(rim, 4.5) * 1.6;
+    col += vec3(0.0, 0.851, 0.5647) * pow(rim, 4.5) * 1.6;
     col += vec3(0.95, 0.88, 0.7) * pow(rim, 14.0) * 1.8;
     col *= 0.92 + 0.08 * sin(uTime * 2.0);
     gl_FragColor = vec4(applyFog(col), 1.0);
@@ -856,12 +967,12 @@ const DISC_FRAG = /* glsl */ `
     float lanes = vnoise(vec2(s1 * 0.6, rn * 9.0 - t * 0.8));
     float fall = pow(1.0 - rn, 1.8) * smoothstep(0.0, 0.06, rn) * smoothstep(1.0, 0.72, rn);
     vec3 emerald = vec3(0.0, 0.5608, 0.3961);
-    vec3 biolum = vec3(0.2706, 0.8392, 0.6275);
-    vec3 pearl = vec3(0.95, 0.97, 0.9);
-    vec3 gold = vec3(0.702, 0.6039, 0.4392);
+    vec3 biolum = vec3(0.0, 0.851, 0.5647);
+    vec3 pearl = vec3(0.898, 0.8824, 0.8392);
+    vec3 uv = vec3(0.5922, 0.2784, 1.0); // Ultraviolet
     vec3 col = mix(emerald * 0.5, biolum, arms) * (0.35 + 0.65 * fine) * (0.55 + 0.45 * lanes);
     col += pearl * pow(1.0 - rn, 9.0) * 1.4 * (0.6 + 0.4 * fine);
-    col += gold * pow(1.0 - rn, 4.0) * arms * 0.35;
+    col += uv * pow(1.0 - rn, 4.0) * arms * 0.35;
     col *= fall * uGain;
     gl_FragColor = vec4(col * (1.0 - fogFactor()), 1.0);
   }
@@ -890,7 +1001,7 @@ const INFALL_FRAG = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float core = smoothstep(0.5, 0.0, d);
-    vec3 c = mix(vec3(0.2706, 0.8392, 0.6275), vec3(0.96, 0.92, 0.8), smoothstep(0.55, 1.0, vHeat));
+    vec3 c = mix(vec3(0.0, 0.851, 0.5647), vec3(0.898, 0.8824, 0.8392), smoothstep(0.55, 1.0, vHeat));
     gl_FragColor = vec4(c * core * core * vAlpha * 0.9, 1.0);
   }
 `;
@@ -972,12 +1083,15 @@ export function createSingularity(isMobile: boolean, disposables: Disposables) {
     base: [0.008, 0.02, 0.016],
     band: PALETTE.venomEmerald,
     hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    warm: PALETTE.cyan,
     rim: PALETTE.biolum,
     rimPower: 2.0,
     localScale: 2.2,
     pulse: 1.2,
     pulseFreq: 3,
+    liquid: 0.04,
+    flow: 5,
+    warp: 0.05,
   });
   const lip = new Mesh(lipGeo, lipMat);
   lip.rotation.x = Math.PI / 2;
@@ -988,7 +1102,7 @@ export function createSingularity(isMobile: boolean, disposables: Disposables) {
     base: [0.01, 0.03, 0.024],
     band: PALETTE.biolum,
     hot: PALETTE.pearl,
-    warm: PALETTE.gold,
+    warm: PALETTE.ultraviolet,
     rim: PALETTE.biolum,
     opacity: 0.8,
     localScale: 1,
@@ -1078,6 +1192,9 @@ export function taperedTube(
   radial: number,
   r0: number,
   r1: number,
+  bump = 0.18,
+  /** Optional radius multiplier along the tube (u = 0 start, 1 end). */
+  profile?: (u: number) => number,
 ): BufferGeometry {
   const verts: number[] = [];
   const uvs: number[] = [];
@@ -1108,7 +1225,7 @@ export function taperedTube(
     normal.normalize();
     prevNormal = normal;
     const binormal = new Vector3().crossVectors(tan, normal).normalize();
-    const radius = MathUtils.lerp(r0, r1, Math.pow(u, 0.8)) * (1 + 0.18 * Math.sin(u * 40));
+    const radius = MathUtils.lerp(r0, r1, Math.pow(u, 0.8)) * (1 + bump * Math.sin(u * 40)) * (profile ? profile(u) : 1);
     for (let j = 0; j <= radial; j += 1) {
       const ang = (j / radial) * Math.PI * 2;
       const nx = Math.cos(ang);
