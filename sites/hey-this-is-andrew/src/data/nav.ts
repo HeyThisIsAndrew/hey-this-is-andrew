@@ -7,6 +7,8 @@ const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 export const homeUrl = base ? `${base}/` : '/';
 const page = (slug: string) => `${base}/${slug}/`;
 export const WORK_WITH_ME_HREF = page('work-with-me');
+export const RESUME_HREF = page('resume');
+export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@HeyThisIsAndrew';
 
 const toSubsections = (sections: { id: string; label: string; kicker?: string }[], baseUrl: string) =>
   sections.map((s) => ({
@@ -59,6 +61,7 @@ export const NAV_LINKS: NavItem[] = [
     section: 'about',
     subsections: toSubsections(ABOUT_SECTIONS, page('about')),
   },
+  { label: 'Résumé', href: RESUME_HREF, section: 'resume', subsections: [] },
   { label: 'Work With Me', href: WORK_WITH_ME_HREF, section: 'client-work', subsections: [] },
 ];
 
@@ -126,8 +129,8 @@ export const SOCIALS: SocialLink[] = [
 export const SEARCH_TRIGGER = {
   label: 'Search',
   ariaLabel: 'Search site',
-  title: 'Search gear, milestones, projects',
+  title: 'Search videos, gear and pages',
   keyShortcuts: 'Meta+K Control+K /',
-  mobileText: 'Search gear, milestones, projects...',
+  mobileText: 'Search videos, gear and pages',
   mobileAria: 'Open search',
 };

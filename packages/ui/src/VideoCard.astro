@@ -10,6 +10,10 @@
  *   a sibling <a> escape link to YouTube.
  * - 'modal': <button data-video-player={videoId}> triggers an external modal
  *   handler with a sibling <a> escape link.
+ *
+ * variant="condensed" is the tile a site opts into: the picture fills it and
+ * every word sits on the picture. --k (one design pixel) and --accent are read
+ * when a site sets them.
  */
 import CinematicPlayMark from './CinematicPlayMark.astro';
 
@@ -26,8 +30,9 @@ export interface VideoCardProps {
   title: string;
   /** Destination URL (direct YouTube watch URL or internal article/page URL). */
   href: string;
-  /** Interaction mode: 'link' (default), 'inline', or 'modal'. */
-  mode?: 'link' | 'inline' | 'modal';
+  /** Interaction mode: 'link' (default), 'inline', or 'modal'. The condensed
+      tile adds 'pick': a button that says which tile is chosen. */
+  mode?: 'link' | 'inline' | 'modal' | 'pick';
   /** YouTube video ID (required when mode is 'inline' or 'modal'). */
   videoId?: string;
   /** Responsive poster image; omitted renders typographic fallback card. */
@@ -48,10 +53,24 @@ export interface VideoCardProps {
   eager?: boolean;
   /** Open external links in a new tab with rel="noopener noreferrer". */
   external?: boolean;
-  /** Aspect ratio of media box: '16/9' (default) or '9/16'. */
-  aspect?: '16/9' | '9/16';
+  /** Aspect ratio of the media box: '16/9' (default) or '9/16'. The condensed
+      tile takes the others too. */
+  aspect?: '16/9' | '9/16' | '21/10' | '4/3' | '3/2' | '4/5' | '1/1';
   /** Show standardized play mark overlay (default true for video modes). */
   showPlayMark?: boolean;
+  /** 'condensed': the picture is the whole tile and every word sits on it.
+      Opt-in; the default card is unchanged. */
+  variant?: 'default' | 'condensed';
+  /** Condensed only: "r, g, b" from the picture, for the border on hover. */
+  accent?: string;
+  /** Condensed only: the size of the words. */
+  scale?: 'sm' | 'md' | 'lg';
+  /** Condensed only: a small label, top left. */
+  label?: string;
+  /** Condensed 'pick' only: whether this is the chosen tile. */
+  pressed?: boolean;
+  /** Condensed only: extra attributes for the tile itself. */
+  attrs?: Record<string, string | number | boolean | undefined>;
 }
 
 export type Props = VideoCardProps;
@@ -72,7 +91,22 @@ const {
   external = /^https?:\/\//.test(href),
   aspect = '16/9',
   showPlayMark = mode !== 'link' || Boolean(videoId) || /youtube\.com|youtu\.be/i.test(href),
+  variant = 'default',
+  accent = '',
+  scale = 'md',
+  label = '',
+  pressed = false,
+  attrs = {},
 } = Astro.props;
+
+const condensed = variant === 'condensed';
+const TileTag = mode === 'link' ? 'a' : 'button';
+const tileAttrs =
+  mode === 'link'
+    ? { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }
+    : mode === 'pick'
+      ? { type: 'button' as const, 'aria-pressed': String(pressed) as 'true' | 'false' }
+      : { type: 'button' as const, 'data-video-player': '', 'data-video-url': href, 'data-video-title': title };
 
 const isInteractive = mode === 'inline' || mode === 'modal';
 const hasArt = Boolean(art?.src);
@@ -83,7 +117,40 @@ const escapeLabel = foot || 'Watch on YouTube';
 const isPortrait = aspect === '9/16';
 ---
 
-{isInteractive ? (
+{condensed ? (
+  <TileTag
+    class:list={['vct', `vct--${scale}`, { 'vct--portrait': isPortrait, 'is-typographic': !hasArt }]}
+    style={`--vct-ratio: ${aspect};${accent ? ` --accent: ${accent};` : ''}`}
+    {...tileAttrs}
+    {...attrs}
+  >
+    {hasArt && art && (
+      <img
+        class="vct-img"
+        src={art.src}
+        srcset={art.srcset || undefined}
+        sizes={sizes}
+        width={artWidth}
+        height={artHeight}
+        data-focus={art.focus || 'center'}
+        alt=""
+        loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : undefined}
+        decoding="async"
+      />
+    )}
+    {label && <span class="vct-label">{label}</span>}
+    <span class="vct-copy">
+      {(meta || showPlayMark) && (
+        <span class="vct-meta">
+          {showPlayMark && <span class="vct-play" aria-hidden="true"></span>}
+          <span data-vct-meta>{meta}</span>
+        </span>
+      )}
+      <span class="vct-title">{verb && <span class="vh">{verb}: </span>}<span data-vct-title>{title}</span></span>
+    </span>
+  </TileTag>
+) : isInteractive ? (
   <article
     class:list={['vc-card', 'vc-card--interactive', { 'vc-card--portrait': isPortrait, 'is-typographic': !hasArt }]}
     data-inline-host={mode === 'inline' ? '' : undefined}
@@ -427,5 +494,98 @@ const isPortrait = aspect === '9/16';
     .vc-card:focus-within .vc-media img {
       transform: none;
     }
+  }
+
+  /* ─── Condensed: the picture is the tile, the words sit on it ─── */
+  .vct {
+    --vct-pad: clamp(12px, 1vw, calc(16 * var(--k, 1px)));
+    --vct-size: clamp(22px, 1.9vw, calc(30 * var(--k, 1px)));
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    aspect-ratio: var(--vct-ratio, 16/9);
+    overflow: hidden;
+    background: #0d0d0d;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0;
+    color: #f0f0f0;
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.25s ease;
+  }
+  .vct::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to top, rgba(13, 13, 13, 0.97) 0%, rgba(13, 13, 13, 0.86) 24%, rgba(13, 13, 13, 0.46) 48%, rgba(13, 13, 13, 0) 70%);
+    pointer-events: none;
+  }
+  .vct-img {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    transition: transform 0.7s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .vct-img[data-focus='left'] { object-position: left center; }
+  .vct-img[data-focus='right'] { object-position: right center; }
+  .vct.is-typographic { background: radial-gradient(ellipse 80% 70% at 50% 30%, rgba(var(--accent, 176, 184, 196), 0.3), rgba(var(--accent, 176, 184, 196), 0) 78%), #0d0d0d; }
+  .vct-copy { display: grid; gap: 6px; padding: calc(var(--vct-pad) * 2.4) var(--vct-pad) var(--vct-pad); }
+  .vct-meta { display: flex; align-items: center; gap: 8px; min-height: 1.2em; font: 500 calc(12 * var(--k, 1px)) / 1.25 var(--font-body, sans-serif); color: rgba(255, 255, 255, 0.78); }
+  .vct-play { flex: none; width: 0; height: 0; border-left: 8px solid #fff; border-block: 5px solid transparent; }
+  .vct-title {
+    font: 700 var(--vct-size) / 1 var(--font-display, 'Barlow Condensed', sans-serif);
+    text-transform: uppercase;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    padding-top: 0.06em;
+  }
+  .vct--portrait .vct-title { -webkit-line-clamp: 3; }
+  .vct--sm { --vct-size: clamp(18px, 1.4vw, calc(22 * var(--k, 1px))); --vct-pad: clamp(10px, 0.85vw, calc(14 * var(--k, 1px))); }
+  .vct--lg { --vct-size: clamp(30px, 4vw, calc(64 * var(--k, 1px))); --vct-pad: clamp(14px, 2.2vw, calc(34 * var(--k, 1px))); }
+  .vct--lg .vct-title { -webkit-line-clamp: 3; line-height: 0.94; max-width: 24ch; }
+  .vct--lg .vct-meta { font-size: calc(14 * var(--k, 1px)); }
+  .vct-label {
+    position: absolute;
+    top: var(--vct-pad);
+    left: var(--vct-pad);
+    padding: 6px 10px;
+    border-left: 3px solid rgb(var(--accent, 240, 240, 240));
+    background: rgba(13, 13, 13, 0.82);
+    font: 500 calc(13 * var(--k, 1px)) / 1.2 var(--font-body, sans-serif);
+  }
+  .vct[aria-pressed='true'] { border-color: rgb(var(--accent, 240, 240, 240)); box-shadow: inset 0 0 0 1px rgb(var(--accent, 240, 240, 240)); }
+  .vct:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  @media (hover: hover) {
+    .vct:hover { border-color: rgb(var(--accent, 240, 240, 240)); }
+    .vct:hover .vct-img { transform: scale(1.04); }
+  }
+  /* A phone keeps the whole 16:9 picture; the title sits over its lower edge. */
+  @media (max-width: 767px) {
+    .vct--lg:not(.vct--portrait) { aspect-ratio: auto; min-height: calc(56.25vw + 74px); }
+    .vct--lg:not(.vct--portrait) .vct-img { inset: 0 0 auto; height: auto; aspect-ratio: 16 / 9; }
+    .vct--lg:not(.vct--portrait)::before { background: linear-gradient(to top, #0d0d0d 0, #0d0d0d 74px, rgba(13, 13, 13, 0.62) 128px, rgba(13, 13, 13, 0) 70%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vct, .vct-img { transition: none; }
+    .vct:hover .vct-img { transform: none; }
   }
 </style>

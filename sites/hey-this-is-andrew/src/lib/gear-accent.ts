@@ -40,15 +40,16 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   return [h, s, l];
 }
 
-/** "r, g, b" for a CSS `rgba(var(--accent), a)`. Never throws. */
-export async function sampleAccent(file: string): Promise<string> {
+/** "r, g, b" for a CSS `rgba(var(--accent), a)`. Never throws. `input` is the
+ *  picture when it is not a file on disk (tile-accent.ts); `file` names it. */
+export async function sampleAccent(file: string, input: string | Uint8Array = file): Promise<string> {
   const hit = cache.get(file);
   if (hit) return hit;
   let out = NEUTRAL_ACCENT;
   try {
     const sharpModule = await import('sharp');
     const sharp = sharpModule.default || sharpModule;
-    const { data, info } = await sharp(file)
+    const { data, info } = await sharp(input)
       .resize(72, 72, { fit: 'inside' })
       .removeAlpha()
       .raw()

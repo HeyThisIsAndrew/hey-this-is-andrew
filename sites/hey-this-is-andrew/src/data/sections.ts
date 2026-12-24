@@ -3,10 +3,12 @@ export type PageSection = { id: string; label: string; kicker?: string };
 export const HOME_SECTIONS: PageSection[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'directory', label: 'Brands' },
-  { id: 'latest-videos', label: 'Videos' },
-  { id: 'latest-writing', label: 'Writing' },
+  { id: 'latest-videos', label: 'Latest' },
+  { id: 'building', label: "What I'm building" },
+  { id: 'experience', label: 'Experience' },
+  { id: 'photography', label: 'Photos' },
   { id: 'gear', label: 'Gear' },
-  { id: 'services', label: 'What I do' },
+  { id: 'services', label: 'Work with me' },
   { id: 'newsletter', label: 'Newsletter' }
 ];
 

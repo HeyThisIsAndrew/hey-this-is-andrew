@@ -26,6 +26,7 @@
  * --masthead-ink, -ink-2 and -ink-3 (text, strong to quiet), --masthead-line,
  * --masthead-shadow and --masthead-shade (the page behind the open menu).
  */
+import Disclosure from './Disclosure.astro';
 import type { LogoAsset, NavItem, SocialLink } from './types';
 
 interface Props {
@@ -43,6 +44,9 @@ interface Props {
   /** List the page's own sections in the menu. Off for a site whose side
       panel (PageNav) stays on screen at every width. */
   pageSections?: boolean;
+  /** Opt-in: the page's sections and every group fold to one line each, and
+      are closed again each time the menu opens. Off: they are open columns. */
+  foldGroups?: boolean;
   /** A row of icons at the foot of the menu. */
   socials?: SocialLink[];
   search?: { label?: string; ariaLabel: string; title?: string; mobileText: string; keyShortcuts?: string };
@@ -57,6 +61,7 @@ const {
   action,
   groups = [],
   pageSections = true,
+  foldGroups = false,
   socials = [],
   search,
   labels = {},
@@ -152,7 +157,28 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
             ))}
           </ul>
         </nav>
-        {groups.map((g) => (
+        {foldGroups && (
+          <div class="mh-col mh-folds">
+            {[...(pageSections ? [{ label: L.contents, links: null }] : []), ...groups].map((g, i) => (
+              <nav class="mh-fold" aria-label={g.label} data-mh-contents={g.links ? undefined : ''} hidden={!g.links}>
+                <button type="button" class="mh-fold-btn" aria-expanded="false" aria-controls={`mh-fold-${i}`} data-mh-fold>
+                  <span>{g.label}</span>
+                  <span class="mh-fold-mark" aria-hidden="true"></span>
+                </button>
+                <Disclosure id={`mh-fold-${i}`}>
+                  <ul class="mh-quiet mh-fold-list" data-mh-contents-list={g.links ? undefined : ''}>
+                    {g.links?.map((l) => (
+                      <li>
+                        <a href={l.href} class="mh-quiet-link" target={l.external ? '_blank' : undefined} rel={l.external ? 'noopener noreferrer' : undefined} aria-current={isExact(l.href) ? 'page' : undefined}>{l.label}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </Disclosure>
+              </nav>
+            ))}
+          </div>
+        )}
+        {!foldGroups && groups.map((g) => (
           <nav class="mh-col" aria-label={g.label}>
             <p class="mh-head" aria-hidden="true">{g.label}</p>
             <ul class="mh-quiet">
@@ -164,7 +190,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
             </ul>
           </nav>
         ))}
-        {pageSections && (
+        {!foldGroups && pageSections && (
           <nav class="mh-col mh-col--contents" aria-label={L.contents} data-mh-contents hidden>
             <p class="mh-head" aria-hidden="true">{L.contents}</p>
             <ul class="mh-quiet" data-mh-contents-list></ul>
@@ -186,6 +212,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
 
 <script>
   import { createPageScope } from './scripts/page-scope';
+  import { setDisclosureOpen } from './scripts/disclosure';
 
   function initMasthead() {
     const nav = document.querySelector<HTMLElement>('[data-masthead]');
@@ -246,6 +273,17 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
       contents.hidden = entries.length < 2;
     };
 
+    // Folded groups: one line each, any number open, all shut on each opening.
+    const folds = Array.from(nav.querySelectorAll<HTMLButtonElement>('[data-mh-fold]')).map((button) => ({
+      button,
+      panel: document.getElementById(button.getAttribute('aria-controls') ?? '')!,
+    }));
+    const setFold = ({ button, panel }: (typeof folds)[number], open: boolean) => {
+      button.setAttribute('aria-expanded', String(open));
+      void setDisclosureOpen(panel, open);
+    };
+    folds.forEach((fold) => fold.button.addEventListener('click', () => setFold(fold, fold.button.getAttribute('aria-expanded') !== 'true')));
+
     const inerted: HTMLElement[] = [];
     let closeTimer = 0;
     const setOpen = (open: boolean, focusToggle = false) => {
@@ -253,6 +291,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
       window.clearTimeout(closeTimer);
       if (open) {
         fillContents();
+        folds.forEach((fold) => setFold(fold, false));
         menu.hidden = false;
         void menu.offsetWidth; // so the first frame of the fade is drawn
       }
@@ -735,6 +774,60 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
   .mh-quiet :global(.mh-quiet-link:is(:hover, :focus-visible, [aria-current])) {
     color: var(--masthead-ink, #fff);
   }
+  .mh-fold[hidden] {
+    display: none;
+  }
+  .mh-fold + .mh-fold {
+    border-top: 1px solid var(--masthead-line, #2a2a2a);
+  }
+  .mh-fold-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    min-height: 52px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    color: var(--masthead-ink-2, #d8d8d8);
+    font-family: var(--font-body, sans-serif);
+    font-size: 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: color 160ms ease;
+  }
+  .mh-fold-btn:is(:hover, :focus-visible, [aria-expanded='true']) {
+    color: var(--masthead-ink, #fff);
+  }
+  .mh-fold-mark {
+    position: relative;
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .mh-fold-mark::before,
+  .mh-fold-mark::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 0;
+    width: 14px;
+    height: 2px;
+    background: currentColor;
+    transition: transform 200ms ease;
+  }
+  .mh-fold-mark::after {
+    transform: rotate(90deg);
+  }
+  .mh-fold-btn[aria-expanded='true'] .mh-fold-mark::after {
+    transform: rotate(0deg);
+  }
+  .mh-fold-list {
+    padding-bottom: 12px;
+  }
   .mh-socials {
     display: flex;
     flex-wrap: wrap;
@@ -842,6 +935,15 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
       flex: none;
       color: var(--masthead-ink-3, rgba(245, 245, 245, 0.45));
     }
+    .mh-folds {
+      margin-top: 14px;
+    }
+    .mh-fold-btn {
+      padding-inline: 14px 6px;
+    }
+    .mh-fold-list {
+      padding-inline: 14px;
+    }
     /* The quiet groups read as small print under the big links. */
     .mh-col:not(.mh-col--sections) .mh-head {
       display: block;
@@ -868,6 +970,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.h
   @media (prefers-reduced-motion: reduce) {
     .mh-menu,
     .mh-sub,
+    .mh-fold-mark::after,
     .mh-bars span,
     .nav-link::after,
     .mh-action span::after {
