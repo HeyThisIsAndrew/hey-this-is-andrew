@@ -98,8 +98,15 @@
         instant: prefersReducedMotion(),
         // Focus the player, not the X (the CCC inquiry modal's pattern):
         // focusing the close button on open is what drew a square round it.
-        onDone: () => player.focus({ preventScroll: true }),
+        onDone: () => takeFocus(),
       });
+    }
+
+    /** With Reduce motion on, the player can take a few frames to become visible, and cannot hold the focus before that. */
+    function takeFocus(tries = 60) {
+      if (!player || player.hidden || player.contains(document.activeElement)) return;
+      player.focus({ preventScroll: true });
+      if (document.activeElement !== player && tries > 0) requestAnimationFrame(() => takeFocus(tries - 1));
     }
 
     function close() {
