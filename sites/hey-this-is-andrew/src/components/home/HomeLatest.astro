@@ -1,0 +1,127 @@
+---
+/**
+ * Latest: one big widescreen video with the newest ones to swipe under it, and
+ * a slim row of Shorts. A small tile only changes the big one; the big one
+ * opens the player, growing out of the picture that was tapped.
+ */
+import VideoCard from '@andrew/ui/VideoCard.astro';
+import ShortsOverlay from '@andrew/ui/ShortsOverlay.astro';
+import { getShorts, getVideos } from '../../lib/videos';
+import { tileAccent } from '../../lib/tile-accent';
+import { homeUrl, YOUTUBE_CHANNEL_URL } from '../../data/nav';
+
+const videos = await Promise.all(getVideos(6).map(async (v) => ({ ...v, accent: await tileAccent(v.image) })));
+const shorts = getShorts(8);
+const lead = videos[0];
+---
+<section id="latest-videos" class="hl h-beat" aria-labelledby="latest-title" data-pn-entry data-pn-label="Latest">
+  <div class="hl-screen h-wrap">
+  <div class="hl-head">
+    <h2 id="latest-title" class="h-title">Latest</h2>
+    <a class="h-link" href={`${homeUrl}latest/`}>See everything</a>
+  </div>
+
+  {lead && (
+    <div class="hl-picker" data-video-picker>
+      <div class="hl-lead" data-picker-lead>
+        <VideoCard variant="condensed" mode="modal" scale="lg" aspect="21/10" title={lead.title} href={lead.href} videoId={lead.id} meta={lead.date} accent={lead.accent} eager={false} sizes="(max-width: 767px) 100vw, 78vw" art={{ src: lead.image, srcset: lead.srcset, width: 1280, height: 720 }} />
+      </div>
+      <ul class="hl-row" aria-label="Choose a video">
+        {videos.map((v, i) => (
+          <li>
+            <VideoCard
+              variant="condensed"
+              mode="pick"
+              scale="sm"
+              title={v.title}
+              href={v.href}
+              meta={v.date}
+              accent={v.accent}
+              verb="Show"
+              showPlayMark={false}
+              pressed={i === 0}
+              sizes="(max-width: 767px) 62vw, 17vw"
+              art={{ src: v.image, srcset: v.srcset, width: 640, height: 360 }}
+              attrs={{ 'data-pick': v.id, 'data-pick-url': v.href, 'data-pick-title': v.title, 'data-pick-date': v.date, 'data-pick-accent': v.accent }}
+            />
+          </li>
+        ))}
+      </ul>
+      <p class="vh" role="status" data-picker-status></p>
+    </div>
+  )}
+  </div>
+
+  {shorts.length > 0 && (
+    <div class="hl-shorts h-wrap">
+      <ShortsOverlay id="andrew-latest-shorts" heading="Shorts" label="Latest YouTube Shorts from Andrew" shorts={shorts} allHref={`${YOUTUBE_CHANNEL_URL}/shorts`} allLabel="All Shorts" />
+    </div>
+  )}
+</section>
+
+<script>
+  import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+
+  function initPicker() {
+    const root = document.querySelector<HTMLElement>('[data-video-picker]');
+    const lead = root?.querySelector<HTMLElement>('[data-picker-lead] > .vct');
+    if (!root || !lead || root.dataset.ready) return;
+    root.dataset.ready = 'true';
+    const { on } = createPageScope(root);
+    const picks = [...root.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+    const status = root.querySelector<HTMLElement>('[data-picker-status]');
+
+    const show = (pick: HTMLButtonElement) => {
+      if (pick.getAttribute('aria-pressed') === 'true') return;
+      picks.forEach((p) => p.setAttribute('aria-pressed', String(p === pick)));
+      const { pickUrl = '', pickTitle = '', pickDate = '', pickAccent = '' } = pick.dataset;
+      const from = pick.querySelector('img');
+      const to = lead.querySelector('img');
+      if (from && to) {
+        to.srcset = from.srcset;
+        to.src = from.src;
+      }
+      lead.dataset.videoUrl = pickUrl;
+      lead.dataset.videoTitle = pickTitle;
+      lead.style.setProperty('--accent', pickAccent);
+      lead.querySelector('[data-vct-title]')!.textContent = pickTitle;
+      lead.querySelector('[data-vct-meta]')!.textContent = pickDate;
+      if (status) status.textContent = `Now showing: ${pickTitle}`;
+    };
+    picks.forEach((pick) => on(pick, 'click', () => show(pick)));
+  }
+  initPicker();
+  document.addEventListener('astro:page-load', initPicker);
+</script>
+
+<style>
+  /* The words stand to the left, the screen fills the rest. */
+  .hl { --label: clamp(150px, 21vw, 400px); --aisle: clamp(20px, 2.2vw, 40px); }
+  .hl-screen { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); gap: 0 var(--aisle); }
+  .hl-head { display: grid; align-content: start; justify-items: start; gap: 8px; }
+  .hl-picker { min-width: 0; }
+  .hl-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 5 * 12px) / 6); gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .hl-row li { min-width: 0; }
+  .hl-shorts { margin-top: clamp(24px, 2.8vw, 52px); }
+  .hl-shorts :global(.shorts-player) { display: grid; grid-template: 'head track' auto 'foot track' 1fr / var(--label) minmax(0, 1fr); gap: 0 var(--aisle); margin: 0; padding: 0; }
+  .hl-shorts :global(.shorts-player-head) { grid-area: head; display: grid; justify-items: start; gap: 10px; margin: 0; }
+  .hl-shorts :global(.shorts-player-heading) { font-size: clamp(26px, 2.6vw, 48px); letter-spacing: 0; line-height: 1; }
+  .hl-shorts :global(.shorts-player-foot) { grid-area: foot; display: grid; align-content: start; justify-items: start; margin: 6px 0 0; }
+  .hl-shorts :global(.shorts-player-track) { grid-area: track; grid-auto-columns: calc((100% - 7 * 12px) / 8); }
+  @media (max-width: 1199px) {
+    .hl-row { grid-auto-columns: 27%; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none; padding-block: 3px; }
+    .hl-row::-webkit-scrollbar { display: none; }
+    .hl-row li { scroll-snap-align: start; }
+    .hl-shorts :global(.shorts-player-track) { grid-auto-columns: 21%; }
+  }
+  @media (max-width: 767px) {
+    /* The big video runs edge to edge; the rows bleed off the right. */
+    .hl-screen { display: block; width: 100%; }
+    .hl-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 var(--gutter) 14px; }
+    .hl-row { grid-auto-columns: 60%; gap: 10px; margin-top: 10px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
+    .hl-shorts :global(.shorts-player) { display: block; }
+    .hl-shorts :global(.shorts-player-head) { display: flex; align-items: center; margin-bottom: 12px; }
+    .hl-shorts :global(.shorts-player-foot) { display: flex; margin: 4px 0 0; }
+    .hl-shorts :global(.shorts-player-track) { grid-auto-columns: 38%; gap: 10px; margin-right: calc(var(--gutter) * -1); }
+  }
+</style>

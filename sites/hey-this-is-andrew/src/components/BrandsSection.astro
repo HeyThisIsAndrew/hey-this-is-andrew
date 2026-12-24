@@ -8,12 +8,6 @@
 import BrandAccordion from '@andrew/ui/BrandAccordion.astro';
 import { childBrands } from '../data/brands';
 
-interface Props {
-  /** Tighter heading padding, so the panels reach into the first viewport
-      under a shortened hero (concept D). */
-  tight?: boolean;
-}
-const { tight = false } = Astro.props;
 const isHomepage = Astro.url.pathname.replace(/\/$/, '') === import.meta.env.BASE_URL.replace(/\/$/, '');
 const homeActions: Record<string, string> = {
   be: 'Explore',
@@ -27,11 +21,16 @@ const panels = isHomepage
     })).sort((a, b) => a.name.localeCompare(b.name, 'en'))
   : childBrands;
 ---
-<section id="directory" aria-labelledby="directory-heading" data-pn-entry data-pn-label="Brands" class:list={['brand-accordion-section', { 'is-tight': tight }]}>
+<section id="directory" aria-labelledby="directory-heading" data-pn-entry data-pn-label="Brands" class="brand-accordion-section">
   <span id="brands" class="bacc-anchor" aria-hidden="true"></span>
-  {/* No visible label (Andrew, 2026-11-19): the panels name themselves.
-      The heading stays for the outline and screen readers. */}
-  <h2 id="directory-heading" class="vh">Brands</h2>
+  {isHomepage ? (
+    <div class="bs-head">
+      <h2 id="directory-heading" class="bs-title">My brands</h2>
+      <p class="bs-line">The three things I run besides this one.</p>
+    </div>
+  ) : (
+    <h2 id="directory-heading" class="vh">Brands</h2>
+  )}
   <BrandAccordion {panels} fullscreen focusedActionsOnly={isHomepage} />
 </section>
 
@@ -41,6 +40,10 @@ const panels = isHomepage
     position: relative;
     scroll-margin-top: calc(var(--nav-h, 60px) + 24px);
   }
+  :global(.home) > .brand-accordion-section { padding-block: clamp(36px, 3.4vw, 72px) 0; }
+  .bs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 0 clamp(16px, 4vw, 72px) clamp(14px, 1.6vw, 26px); }
+  .bs-title { margin: 0; font: 700 clamp(24px, 2.2vw, 40px) / 1 var(--font-display); text-transform: uppercase; color: #fff; }
+  .bs-line { margin: 0; font: 400 clamp(16px, 1.25vw, 21px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.72); }
   /* #brands is an alias for #directory (both land on this section). */
   .bacc-anchor {
     position: absolute;

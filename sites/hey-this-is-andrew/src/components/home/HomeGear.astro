@@ -1,0 +1,66 @@
+---
+/** The gear, as one slim strip. Every picture goes to its place on /gear/. */
+import path from 'node:path';
+import sharp from 'sharp';
+import { getCollection } from 'astro:content';
+import { gearSectionId } from '../../lib/gear-anchor';
+import { sitePath } from '../../lib/site-path';
+
+/* The same pictures the gear page opens its parts with. */
+const IMAGES: Record<string, string> = {
+  bodies: '/gear/sony-a7cr.jpg',
+  lenses: '/gear/sony-70-200-gm2.jpg',
+  lighting: '/gear/amaran-200d.jpg',
+  tools: '/gear/switchpod.jpg',
+  audio: '/gear/rode-videomicro.jpg',
+  desk: '/gear/shure-mv6.jpg',
+  cafe: '/gear/ascaso-steel-duo.jpg',
+  gaming: '/gear/playstation-portal.jpg',
+};
+const parts = await Promise.all(
+  (await getCollection('gear'))
+    .sort((a, b) => a.data.order - b.data.order)
+    .filter((c) => IMAGES[c.id])
+    .map(async (c) => {
+      const { width = 800, height = 800 } = await sharp(path.join(process.cwd(), 'public', IMAGES[c.id])).metadata();
+      return { id: gearSectionId(c.id), title: c.data.category, src: sitePath(IMAGES[c.id]), width, height };
+    }),
+);
+---
+<section id="gear" class="hg h-beat" aria-labelledby="gear-title" data-pn-entry data-pn-label="Gear">
+  <div class="hg-strip">
+    <h2 id="gear-title" class="hg-title"><a href={sitePath('/gear/')}>My gear</a></h2>
+    <ul class="hg-list">
+      {parts.map((p) => (
+        <li>
+          <a href={`${sitePath('/gear/')}#${p.id}`}>
+            <span class="hg-pic"><img src={p.src} alt="" width={p.width} height={p.height} loading="lazy" decoding="async" /></span>
+            <span class="hg-name">{p.title}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .hg-strip { display: flex; align-items: stretch; border-block: 1px solid rgba(255, 255, 255, 0.16); }
+  .hg-title { display: flex; flex: none; align-items: center; margin: 0; padding-inline: var(--gutter) clamp(16px, 2.4vw, 44px); font: 700 clamp(26px, 2.4vw, 44px) / 1 var(--font-display); text-transform: uppercase; }
+  .hg-title a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; text-decoration: none; }
+  .hg-title a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+  .hg-list { display: grid; flex: 1; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+  .hg-list a { display: flex; flex-direction: column; height: 100%; color: rgba(255, 255, 255, 0.78); text-align: center; text-decoration: none; }
+  .hg-pic { display: grid; place-items: center; height: clamp(72px, 6vw, 112px); overflow: hidden; background: #fff; }
+  .hg-pic img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1); }
+  .hg-name { padding: 9px 6px 10px; font: 500 13px / 1.2 var(--font-body); }
+  .hg-list a:hover { color: #fff; }
+  .hg-list a:hover img { transform: scale(1.08); }
+  .hg-list a:focus-visible { outline-offset: -3px; outline-color: #fff; }
+  @media (max-width: 1023px) {
+    .hg-title { padding-right: 14px; }
+    .hg-list { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 104px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+    .hg-list::-webkit-scrollbar { display: none; }
+  }
+  @media (max-width: 767px) { .hg-title { max-width: 88px; } }
+  @media (prefers-reduced-motion: reduce) { .hg-pic img { transition: none; } }
+</style>

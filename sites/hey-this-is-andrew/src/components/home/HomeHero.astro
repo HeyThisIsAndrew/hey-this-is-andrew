@@ -1,0 +1,142 @@
+---
+/**
+ * The opening shot: a portrait in its own frame, lit from the side, and three
+ * facts beside it: who, what, and how to hire. The frame keeps the full height
+ * of the photograph at every size, so the head is never cut.
+ */
+import { Image } from 'astro:assets';
+import portrait from '../../assets/hero-media/portrait.jpg';
+import proof from '../../data/proof.json';
+import { getSocialLatest } from '../../lib/social-latest';
+import { tileAccent } from '../../lib/tile-accent';
+import { RESUME_HREF, WORK_WITH_ME_HREF, YOUTUBE_CHANNEL_URL } from '../../data/nav';
+
+const accent = await tileAccent('src/assets/hero-media/portrait.jpg');
+const totalViews = getSocialLatest().totals.youtube?.total_views;
+const facts = proof.items
+  .map((item) => ({
+    ...item,
+    value: item.value === 'youtube-total' ? (totalViews ? `${Math.floor(totalViews / 1000)}K` : '') : item.value,
+  }))
+  .filter((item) => item.value);
+const workedWith: string[] = proof.workedWith;
+---
+<section id="overview" class="hh" aria-labelledby="home-title" data-pn-top data-pn-label="Overview" style={`--accent: ${accent};`}>
+  <div class="hh-stage h-wrap">
+    <div class="hh-frame">
+      <Image
+        class="hh-photo"
+        src={portrait}
+        alt="Andrew Baxter in warm side light"
+        widths={[480, 800, 1200, 1600]}
+        sizes="(max-width: 767px) 170vw, (max-width: 1199px) 80vw, 1100px"
+        loading="eager"
+        fetchpriority="high"
+      />
+    </div>
+    <div class="hh-copy">
+      <p class="hh-who">Andrew Baxter, Southern California</p>
+      <h1 id="home-title" class="hh-title"><span>I test the gear.</span> <span>I build the tools.</span></h1>
+      <p class="hh-text">I'm Andrew, a former PlayStation software engineer. I review Sony cameras and Apple gear, make videos for brands, and build my own apps with AI.</p>
+      <div class="hh-actions">
+        <a class="hh-btn hh-btn--main" href={WORK_WITH_ME_HREF}>Work with me</a>
+        <a class="hh-btn" href={YOUTUBE_CHANNEL_URL} target="_blank" rel="noopener">Watch on YouTube</a>
+      </div>
+      <a class="h-link hh-resume" href={RESUME_HREF}>See my résumé</a>
+    </div>
+  </div>
+
+  <div class="hh-proof h-wrap">
+    <ul class="hh-facts">
+      {facts.map((fact) => (
+        <li><strong>{fact.value}</strong> <span>{fact.label}</span></li>
+      ))}
+    </ul>
+    <p class="hh-asof">{proof.asOf}</p>
+    {workedWith.length > 0 && <p class="hh-worked">Brands I've worked with: {workedWith.join(', ')}</p>}
+  </div>
+</section>
+
+<style>
+  :global(.home) > .hh { position: relative; isolation: isolate; padding-top: clamp(12px, 2vw, 40px); }
+  /* The light off the portrait, spilling into the room. */
+  .hh::before {
+    content: '';
+    position: absolute;
+    inset: -120px 0 auto;
+    z-index: -1;
+    height: min(1100px, 130%);
+    background: radial-gradient(ellipse 52% 62% at 76% 40%, rgba(var(--accent), 0.26), rgba(var(--accent), 0.07) 52%, transparent 76%);
+    pointer-events: none;
+  }
+  .hh-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(28px, 5vw, 104px);
+  }
+  .hh-copy { grid-area: 1 / 1; min-width: 0; }
+  .hh-frame {
+    grid-area: 1 / 2;
+    position: relative;
+    height: clamp(400px, min(66svh, 47vw), 860px);
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border: 1px solid rgba(var(--accent), 0.42);
+    box-shadow: 0 40px 120px -40px rgba(var(--accent), 0.5);
+  }
+  /* Always the photograph's full height: only its empty sides are trimmed. */
+  .hh-photo { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 45.5% 0; }
+
+  .hh-who { margin: 0 0 clamp(12px, 1.3vw, 22px); font: 500 clamp(14px, 1.1vw, 19px) / 1.3 var(--font-body); color: rgba(255, 255, 255, 0.82); }
+  .hh-title {
+    margin: 0;
+    font: 700 clamp(46px, 7.5vw, 156px) / 0.88 var(--font-display);
+    letter-spacing: -0.012em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .hh-title span { display: block; }
+  .hh-text { margin: clamp(14px, 1.7vw, 30px) 0 0; max-width: 40ch; font: 400 clamp(16px, 1.35vw, 23px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.8); }
+  .hh-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(18px, 2.1vw, 36px); }
+  .hh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding: 0 clamp(22px, 2vw, 34px);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    color: #fff;
+    font: 700 16px / 1 var(--font-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+  .hh-btn--main { background: #fff; border-color: #fff; color: #080808; }
+  .hh-btn:hover { background: #fff; border-color: #fff; color: #080808; }
+  .hh-btn--main:hover { background: rgb(var(--accent)); border-color: rgb(var(--accent)); color: #080808; }
+  .hh-resume { margin-top: 10px; }
+
+  .hh-proof { margin-top: clamp(24px, 3.4vw, 60px); }
+  .hh-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 clamp(16px, 3vw, 56px); margin: 0; padding: clamp(14px, 1.5vw, 26px) 0 0; border-top: 1px solid rgba(255, 255, 255, 0.16); list-style: none; }
+  .hh-facts li { min-width: 0; }
+  .hh-facts strong { display: block; font: 700 clamp(28px, 2.7vw, 50px) / 1 var(--font-display); color: #fff; }
+  .hh-facts span { display: block; margin-top: 6px; font: 400 clamp(13px, 0.95vw, 17px) / 1.35 var(--font-body); color: rgba(255, 255, 255, 0.7); }
+  .hh-asof, .hh-worked { margin: 12px 0 0; font: 400 13px / 1.4 var(--font-body); color: rgba(255, 255, 255, 0.58); }
+
+  @media (max-width: 767px) {
+    .hh::before { background: radial-gradient(ellipse 90% 40% at 50% 22%, rgba(var(--accent), 0.28), transparent 76%); }
+    .hh-stage { display: block; }
+    .hh-frame { width: 100%; height: auto; aspect-ratio: 5 / 4; max-height: 38svh; }
+    .hh-copy { margin-top: 16px; }
+    .hh-who { margin-bottom: 8px; }
+    .hh-title { font-size: clamp(44px, 13.4vw, 84px); }
+    .hh-text { margin-top: 12px; line-height: 1.42; }
+    .hh-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .hh-btn { padding: 0 8px; min-height: 50px; font-size: 15px; letter-spacing: 0.03em; }
+    .hh-resume { margin-top: 4px; }
+    .hh-facts { grid-template-columns: 1fr 1fr; gap: 16px 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hh-btn { transition: none; } }
+</style>

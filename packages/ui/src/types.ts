@@ -27,6 +27,9 @@ export interface AccordionPanel {
   wordmark: string;
   /** Preview art. Null/undefined renders the teaser card (never a black box). */
   mediaSrc?: ImageMetadata | RemoteImage | null;
+  /** 'contain': the art is a logo. It is always shown whole, clear of the
+   *  words, in the panel and in the brand view. Default 'cover'. */
+  mediaFit?: 'cover' | 'contain';
   /** Inline SVG markup for the teaser card (authored in the site's data file,
       never user input). Omit for a plain monochrome card. */
   teaserSvg?: string;

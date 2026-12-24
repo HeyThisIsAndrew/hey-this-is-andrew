@@ -28,6 +28,8 @@ interface BrandRow {
   logo?: string;
   wordmark: string;
   media?: string;
+  /** 'contain': the media is a logo, always shown whole. */
+  mediaFit?: 'cover' | 'contain';
   teaserArt?: string;
   accent?: string;
   ctaFillOnPanelHover?: boolean;
@@ -67,6 +69,7 @@ export const childBrands: ChildBrand[] = (rows as BrandRow[]).map((b) => ({
   logoSrc: image(b.logo, `brands.json ${b.id}.logo`),
   wordmark: b.wordmark,
   mediaSrc: image(b.media, `brands.json ${b.id}.media`) ?? null,
+  mediaFit: b.mediaFit,
   teaserSvg: b.teaserArt ? TEASER_ART[b.teaserArt] : undefined,
   accent: b.accent || undefined,
   ctaFillOnPanelHover: b.ctaFillOnPanelHover || undefined,

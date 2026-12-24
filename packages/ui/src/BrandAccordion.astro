@@ -121,6 +121,7 @@ const linkAttrs = (href?: string) =>
                 data-cta-panel-hover={brand.ctaFillOnPanelHover ? '' : undefined}
                 data-bacc-panel
                 data-brand-id={brand.id}
+                data-media-fit={art && brand.mediaFit === 'contain' ? 'contain' : undefined}
               >
                 <div class="bacc-media" aria-hidden="true">
                   {art ? (
@@ -1749,6 +1750,65 @@ const linkAttrs = (href?: string) =>
     }
   }
 
+  /* ─── A LOGO AS THE ART (mediaFit: 'contain') ─────────────────────────
+     The whole logo in the clear half of the panel, on a floor in the
+     brand's own colour. The brand view cannot fill the screen with it (cover
+     cut its sides off), so the script measures the room above the words and
+     the logo is moved and scaled into it against the camera. */
+  .bacc-panel[data-media-fit='contain'] .bacc-media {
+    background: radial-gradient(ellipse 70% 80% at 50% 34%, var(--bacc-contain-glow, #3a0709) 0%, #0d0d0d 78%);
+  }
+  .bacc-panel[data-media-fit='contain'] .bacc-media::after,
+  .bacc-panel[data-media-fit='contain'].is-open .bacc-media::after {
+    background: none;
+  }
+  .bacc-panel[data-media-fit='contain'] .bacc-media > :global(img),
+  .bacc-panel[data-media-fit='contain'].is-open:hover .bacc-media > :global(img) {
+    position: absolute;
+    top: 13%;
+    left: calc((var(--open-w) - var(--contain-w)) / 2);
+    width: var(--contain-w);
+    height: 42%;
+    object-fit: contain;
+    filter: none;
+    transform: none;
+    transition: opacity 0.4s ease, transform 700ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .bacc-panel[data-media-fit='contain'] {
+    --contain-w: min(calc(var(--open-w) * 0.78), 680px);
+  }
+  .bacc-panel[data-media-fit='contain']:not(.is-open) .bacc-media > :global(img) {
+    opacity: 0;
+  }
+  /* The big logo says the name: no second one in the corner. */
+  .bacc-panel[data-media-fit='contain'].is-open .bacc-logo {
+    opacity: 0;
+  }
+  .bacc-viewport.is-zoomed:not(.is-closing) .bacc-panel[data-media-fit='contain'].is-open .bacc-media > :global(img) {
+    transform: translate(var(--fit-x, 0), var(--fit-y, 0)) scale(var(--fit-k, 1));
+  }
+  .bacc-viewport.is-fill .bacc-caption[data-media-fit='contain'] {
+    background: none;
+  }
+  @media (max-width: 767px) {
+    .bacc-panel[data-media-fit='contain'].is-open .bacc-media > :global(img),
+    .bacc-panel[data-media-fit='contain'].is-open:hover .bacc-media > :global(img) {
+      top: 24%;
+      left: 11%;
+      width: 78%;
+      height: 66%;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    .bacc-panel[data-media-fit='contain'].is-open .bacc-media > :global(img),
+    .bacc-panel[data-media-fit='contain'].is-open:hover .bacc-media > :global(img) {
+      top: 16%;
+      left: 25%;
+      width: 50%;
+      height: 32%;
+    }
+  }
+
   /* ─── REDUCED MOTION: no autoplay (script), no zoom effects ─────────── */
   @media (prefers-reduced-motion: reduce) {
     .bacc-panel,
@@ -1990,7 +2050,10 @@ const linkAttrs = (href?: string) =>
         if (chips) caption.appendChild(chips.cloneNode(true));
         /* The brand's logo, bottom right at screen size (the panel's own
            would scale with the camera). */
-        const logo = panel.querySelector<HTMLElement>('.bacc-logo');
+        const contain = panel.dataset.mediaFit === 'contain';
+        if (contain) caption.dataset.mediaFit = 'contain';
+        else delete caption.dataset.mediaFit;
+        const logo = contain ? null : panel.querySelector<HTMLElement>('.bacc-logo');
         if (logo) {
           const box = document.createElement('div');
           box.className = 'bacc-caption-logo';
@@ -2109,6 +2172,28 @@ const linkAttrs = (href?: string) =>
         }
         return { tx: x0 - scale * r.x, ty: y0 - scale * r.y, scale };
       },
+      /* A logo as the art: into the room between the chips and the words, at
+         most 84% of the screen and 900px wide, whatever the camera does. */
+      fitLogo(panel: HTMLElement, cam: { tx: number; ty: number; scale: number }, expanding = false) {
+        const img = panel.querySelector<HTMLImageElement>('.bacc-media img');
+        if (panel.dataset.mediaFit !== 'contain' || !img || !caption) return;
+        const box = this.box(panel, expanding);
+        const media = img.parentElement!;
+        const ratio = Number(img.getAttribute('width')) / Number(img.getAttribute('height')) || 1;
+        const shown = Math.min(img.offsetWidth, img.offsetHeight * ratio);
+        const cx = cam.tx + cam.scale * (box.x + media.offsetLeft + img.offsetLeft + img.offsetWidth / 2);
+        const cy = cam.ty + cam.scale * (box.y + media.offsetTop + img.offsetTop + img.offsetHeight / 2);
+        const chips = caption.querySelector<HTMLElement>('.bacc-chips');
+        const words = caption.querySelector<HTMLElement>('.bacc-content');
+        const top = caption.offsetTop + (chips ? chips.offsetTop + chips.offsetHeight : 0) + 20;
+        const bottom = caption.offsetTop + (words ? words.offsetTop : caption.offsetHeight) - 28;
+        const room = Math.max(40, bottom - top);
+        const width = Math.min(window.innerWidth * 0.84, 900, room * ratio);
+        const y = Math.max(top + width / ratio / 2, Math.min(window.innerHeight * 0.38, bottom - width / ratio / 2));
+        img.style.setProperty('--fit-x', `${(window.innerWidth / 2 - cx) / cam.scale}px`);
+        img.style.setProperty('--fit-y', `${(y - cy) / cam.scale}px`);
+        img.style.setProperty('--fit-k', String(width / (shown * cam.scale)));
+      },
       open(panel: HTMLElement, expanding = false) {
         if (this.isZoomed || this.isClosing) return;
         this.isZoomed = true;
@@ -2143,6 +2228,8 @@ const linkAttrs = (href?: string) =>
         if (gutter > 0) document.body.style.paddingRight = `${gutter}px`;
         viewport.classList.remove('is-closing');
         viewport.classList.add('is-zoomed');
+        /* Measured in the view: the caption has its size only now. */
+        this.fitLogo(panel, { tx, ty, scale }, expanding);
         if (focusOnly) stage.inert = true;
         document.body.style.overflow = 'hidden';
         closeBtn?.focus({ preventScroll: true });
@@ -2175,6 +2262,7 @@ const linkAttrs = (href?: string) =>
         viewport.classList.toggle('is-fill', fillView());
         const { tx, ty, scale } = this.measure(this.panel);
         viewport.style.setProperty('--cam-scale', String(scale));
+        this.fitLogo(this.panel, { tx, ty, scale });
         stage.style.transition = 'none';
         stage.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
       },
