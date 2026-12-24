@@ -5,6 +5,8 @@ const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 export const homeUrl = base ? `${base}/` : '/';
 
+export const ACCESSIBILITY_HREF = `${base}/accessibility/`;
+
 export const SITE = {
   name: 'Netta Henna and Feathered Soul',
   website: 'nettahennaandfeatheredsoul.com',

@@ -112,7 +112,8 @@ export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: b
   },
 ];
 
-export const FOOTER_UTILITY: FooterLink[] = [{ label: 'Sitemap', href: page('sitemap') }];
+export const ACCESSIBILITY_HREF = page('accessibility');
+export const FOOTER_UTILITY: FooterLink[] = [{ label: 'Accessibility', href: ACCESSIBILITY_HREF }, { label: 'Sitemap', href: page('sitemap') }];
 
 export const PRIVACY_HREF = page('privacy');
 

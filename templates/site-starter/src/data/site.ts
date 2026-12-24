@@ -43,6 +43,12 @@ export const NAV_LINKS: NavItem[] = [
   }
 ];
 
+/** The contact shown on the Privacy and Accessibility pages. */
+export const CONTACT = { label: 'hello@example.com', href: 'mailto:hello@example.com' };
+
+export const PRIVACY_HREF = `${base}/privacy/`;
+export const FOOTER_UTILITY: FooterLink[] = [{ label: 'Accessibility', href: `${base}/accessibility/` }];
+
 export const FOOTER_EXPLORE: FooterLink[] = NAV_LINKS.map(({ label, href }) => ({ label, href }));
 
 export const SOCIALS: SocialLink[] = [
