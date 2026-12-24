@@ -17,6 +17,25 @@ test('gear strip: one slim row, and every picture opens its part of /gear/', asy
   for (const hash of targets) await expect(page.locator(hash)).toHaveCount(1);
 });
 
+test('gear strip: every picture is whole, on the photos\' own dark backdrop', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#gear .hg-strip').scrollIntoViewIfNeeded();
+  const tiles = await page.locator('#gear .hg-pic').evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const img = el.querySelector('img')!;
+      const pic = img.getBoundingClientRect();
+      return {
+        fits: pic.top >= box.top - 0.5 && pic.bottom <= box.bottom + 0.5 && pic.left >= box.left - 0.5 && pic.right <= box.right + 0.5,
+        contained: getComputedStyle(img).objectFit === 'contain',
+        background: getComputedStyle(el).backgroundColor,
+      };
+    }),
+  );
+  expect(tiles.length).toBeGreaterThanOrEqual(6);
+  for (const tile of tiles) expect(tile).toEqual({ fits: true, contained: true, background: 'rgb(13, 13, 13)' });
+});
+
 test('/gear/ section and item links land on their section', async ({ page }) => {
   for (const id of ['gear-lenses', 'brew', 'gear-audio']) {
     await page.goto(`./gear/#${id}`);
