@@ -1,0 +1,868 @@
+---
+/**
+ * Masthead (@andrew/ui): BE Unconventional HQ's navbar (its
+ * src/components/Navbar.astro and styles/modules/navbar.css), lifted for any
+ * creator site. Nothing in it belongs to one brand: the logo, the links, the
+ * one action on the right and the accent all come from the site.
+ *
+ * Row 1: Menu and Search on the left, the logo in the centre, one action on
+ *        the right (Subscribe).
+ * Row 2: the section links, centred. Desktop only. It slides away once the
+ *        page scrolls and comes back at the top. The page never moves for
+ *        it: the header is fixed and its spacer keeps the full height.
+ * Menu:  one panel under row 1. Sections, any extra groups the site passes
+ *        (its brands, its links page), and the current page's own sections,
+ *        read from PageNav when the menu opens, so there is one list.
+ *
+ * Two heights are published, in CSS, so they hold before any script runs:
+ *   --nav-bar-h   row 1 plus its rule: what is on screen once you scroll.
+ *                 Sticky things and jump targets use this.
+ *   --nav-full-h  both rows: what the top of the page has to clear.
+ *
+ * It keeps the hooks the other shared parts look for (.site-nav, .wordmark,
+ * .nav-link, .nav-right-actions, #site-header, data-action="open-search"),
+ * so it is a drop-in for Nav.astro. Theme it with --masthead-bg,
+ * --masthead-accent (the underlines) and --masthead-hover (link text).
+ */
+import type { LogoAsset, NavItem, SocialLink } from './types';
+
+interface Props {
+  logo: LogoAsset;
+  homeHref: string;
+  /** Accessible name for the logo link. */
+  homeLabel?: string;
+  /** Every section. One whose href is `homeHref` shows in the menu only:
+      on the bar, the logo is the way home. */
+  links: NavItem[];
+  /** The one action on the right. */
+  action?: { label: string; href: string; external?: boolean };
+  /** Extra link groups in the menu. */
+  groups?: { label: string; links: { label: string; href: string; external?: boolean }[] }[];
+  /** A row of icons at the foot of the menu. */
+  socials?: SocialLink[];
+  search?: { label?: string; ariaLabel: string; title?: string; mobileText: string; keyShortcuts?: string };
+  labels?: { open?: string; close?: string; sections?: string; contents?: string; follow?: string };
+}
+
+const {
+  logo,
+  homeHref,
+  homeLabel = `${logo.alt}, home`,
+  links,
+  action,
+  groups = [],
+  socials = [],
+  search,
+  labels = {},
+} = Astro.props;
+const L = { open: 'Open menu', close: 'Close menu', sections: 'Sections', contents: 'On this page', follow: 'Follow', ...labels };
+
+const homePath = homeHref.replace(/\/$/, '');
+const currentPath = Astro.url.pathname.replace(/\/$/, '');
+const isHome = currentPath === homePath;
+const pathOf = (href: string) => href.split('#')[0].replace(/\/$/, '');
+const isHomeLink = (href: string) => !/^https?:/.test(href) && !href.includes('#') && pathOf(href) === homePath;
+/** Lit on its own page, the pages under it, and any page it lists. */
+const isCurrent = (item: NavItem) =>
+  [item.href, ...item.subsections.map((s) => s.href)].some((href) => {
+    const path = pathOf(href);
+    if (!path || path === homePath || /^https?:/.test(path)) return false;
+    return currentPath === path || currentPath.startsWith(`${path}/`);
+  });
+const isExact = (href: string) => !href.includes('#') && pathOf(href) === currentPath;
+const barLinks = links.filter((l) => !isHomeLink(l.href));
+---
+<div class="safe-area-blackout" aria-hidden="true"></div>
+<header class="site-nav masthead" id="site-header" data-home-path={homePath} data-masthead>
+  <div class="mh-top nav-inner">
+    <div class="mh-left">
+      <button type="button" class="mh-toggle" aria-expanded="false" aria-controls="site-menu" aria-label={L.open} data-open-label={L.open} data-close-label={L.close} data-mh-toggle>
+        <span class="mh-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+      {search && (
+        <button type="button" class="mh-search nav-search-btn" id="nav-search-trigger" data-action="open-search" aria-label={search.ariaLabel} title={search.title} aria-keyshortcuts={search.keyShortcuts}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span class="mh-search-label" aria-hidden="true">{search.label ?? 'Search'}</span>
+        </button>
+      )}
+    </div>
+
+    <a class="mh-logo wordmark" href={homeHref} aria-label={homeLabel} data-logo-home={isHome ? true : undefined}>
+      <img src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} class="wordmark-logo" />
+    </a>
+
+    <div class="mh-right nav-right-actions">
+      <slot name="actions" />
+      {action && (
+        <a class="mh-action" href={action.href} target={action.external ? '_blank' : undefined} rel={action.external ? 'noopener noreferrer' : undefined}>
+          <span>{action.label}</span>
+        </a>
+      )}
+    </div>
+  </div>
+
+  <div class="mh-sub" data-mh-sub>
+    <nav class="mh-sub-inner desktop-nav" aria-label={L.sections}>
+      <ul class="mh-links">
+        {barLinks.map((l) => (
+          <li class="nav-item">
+            <a href={l.href} class:list={['nav-link', { active: isCurrent(l) }]} aria-current={isExact(l.href) ? 'page' : undefined}>{l.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+
+  <div class="mh-menu" id="site-menu" data-mh-menu hidden>
+    <div class="mh-menu-inner">
+      {search && (
+        <button type="button" class="mh-menu-search" data-action="open-search" aria-label={search.ariaLabel}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>{search.mobileText}</span>
+        </button>
+      )}
+      <div class="mh-cols">
+        <nav class="mh-col mh-col--sections" aria-label={L.sections}>
+          <p class="mh-head" aria-hidden="true">{L.sections}</p>
+          <ul class="mh-menu-links">
+            {links.map((l) => (
+              <li>
+                <a href={l.href} class:list={['mh-menu-link', { active: isCurrent(l) || isExact(l.href) }]} aria-current={isExact(l.href) ? 'page' : undefined}>
+                  <span>{l.label}</span>
+                  <svg class="mh-chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"></path></svg>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {groups.map((g) => (
+          <nav class="mh-col" aria-label={g.label}>
+            <p class="mh-head" aria-hidden="true">{g.label}</p>
+            <ul class="mh-quiet">
+              {g.links.map((l) => (
+                <li>
+                  <a href={l.href} class="mh-quiet-link" target={l.external ? '_blank' : undefined} rel={l.external ? 'noopener noreferrer' : undefined} aria-current={isExact(l.href) ? 'page' : undefined}>{l.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+        <nav class="mh-col mh-col--contents" aria-label={L.contents} data-mh-contents hidden>
+          <p class="mh-head" aria-hidden="true">{L.contents}</p>
+          <ul class="mh-quiet" data-mh-contents-list></ul>
+        </nav>
+      </div>
+      {socials.length > 0 && (
+        <ul class="mh-socials" aria-label={L.follow}>
+          {socials.map((s) => (
+            <li><a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label} set:html={s.icon} /></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  </div>
+  <slot />
+</header>
+<div class="site-nav-spacer" aria-hidden="true"></div>
+
+<script>
+  import { createPageScope } from './scripts/page-scope';
+
+  function initMasthead() {
+    const nav = document.querySelector<HTMLElement>('[data-masthead]');
+    if (!nav || nav.dataset.ready) return;
+    nav.dataset.ready = '1';
+    const { on, timeout, cleanup } = createPageScope(nav);
+    const html = document.documentElement;
+    const toggle = nav.querySelector<HTMLButtonElement>('[data-mh-toggle]')!;
+    const menu = nav.querySelector<HTMLElement>('[data-mh-menu]')!;
+    const sub = nav.querySelector<HTMLElement>('[data-mh-sub]')!;
+    const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const compact = window.matchMedia('(max-width: 860px), (orientation: landscape) and (max-height: 500px)');
+    const isOpen = () => nav.classList.contains('menu-open');
+
+    // ─── Row 2 leaves on scroll (HQ) ─────────────────────────────────────
+    // Two thresholds, so resting near one of them never makes it flicker,
+    // and it stays while a link in it has focus.
+    const syncSub = () => sub.toggleAttribute('inert', nav.classList.contains('scrolled') || isOpen());
+    const onScroll = () => {
+      if (isOpen()) return;
+      const y = window.scrollY;
+      const was = nav.classList.contains('scrolled');
+      const now = sub.contains(document.activeElement) ? false : was ? y > 32 : y > 80;
+      if (now !== was) {
+        nav.classList.toggle('scrolled', now);
+        syncSub();
+      }
+    };
+    on(window, 'scroll', onScroll, { passive: true });
+    onScroll();
+
+    // ─── The menu ────────────────────────────────────────────────────────
+    // The page's own sections, from the panel that already lists them.
+    const contents = nav.querySelector<HTMLElement>('[data-mh-contents]')!;
+    const contentsList = nav.querySelector<HTMLElement>('[data-mh-contents-list]')!;
+    const fillContents = () => {
+      const entries = Array.from(document.querySelectorAll<HTMLAnchorElement>('#page-nav [data-pn-link]'));
+      contentsList.replaceChildren(
+        ...entries.map((entry) => {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.className = 'mh-quiet-link';
+          a.href = entry.getAttribute('href') || '#top';
+          a.textContent = entry.textContent?.trim() ?? '';
+          if (entry.classList.contains('active')) a.setAttribute('aria-current', 'true');
+          // The panel's own handler knows where each section starts.
+          a.addEventListener('click', (e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            setOpen(false);
+            entry.click();
+          });
+          li.append(a);
+          return li;
+        }),
+      );
+      contents.hidden = entries.length < 2;
+    };
+
+    const inerted: HTMLElement[] = [];
+    let closeTimer = 0;
+    const setOpen = (open: boolean, focusToggle = false) => {
+      if (open === isOpen()) return;
+      window.clearTimeout(closeTimer);
+      if (open) {
+        fillContents();
+        menu.hidden = false;
+        void menu.offsetWidth; // so the first frame of the fade is drawn
+      }
+      nav.classList.toggle('menu-open', open);
+      html.classList.toggle('nav-drawer-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', (open ? toggle.dataset.closeLabel : toggle.dataset.openLabel) ?? '');
+      if (open) {
+        document.querySelectorAll<HTMLElement>('#site-camera-stage, main, .site-footer, .client-work-footer-contact, #page-nav').forEach((el) => {
+          if (!el.inert) {
+            el.inert = true;
+            inerted.push(el);
+          }
+        });
+      } else {
+        while (inerted.length) inerted.pop()!.inert = false;
+        if (reduced()) menu.hidden = true;
+        else closeTimer = timeout(() => { menu.hidden = true; }, 180);
+        onScroll();
+      }
+      syncSub();
+      if (!open && focusToggle) toggle.focus();
+    };
+
+    toggle.addEventListener('click', () => setOpen(!isOpen()));
+    // On the window, before anything else: a site's own #section handler may
+    // take the click and stop it, and the menu has to be shut by then.
+    on(window, 'click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const target = e.target as Element;
+      if (menu.contains(target) && target.closest('a, [data-action="open-search"]')) setOpen(false);
+    }, { capture: true });
+    on(document, 'click', (e) => {
+      if (isOpen() && !nav.contains(e.target as Node)) setOpen(false);
+    });
+    on(document, 'keydown', (e) => {
+      if (!isOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false, true);
+      } else if (e.key === 'Tab') {
+        const stops = Array.from(nav.querySelectorAll<HTMLElement>('a[href], button')).filter((el) => !el.closest('[inert], [hidden], dialog') && el.offsetParent !== null);
+        const first = stops[0];
+        const last = stops[stops.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
+    });
+    compact.addEventListener('change', () => setOpen(false));
+    on(document, 'astro:before-preparation', () => setOpen(false));
+    cleanup(() => html.classList.remove('nav-drawer-open'));
+
+    // ─── Home, on the home page: back to the top, never a reload ─────────
+    const homePath = nav.dataset.homePath ?? '';
+    nav.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((link) => {
+      const url = new URL(link.href, window.location.href);
+      if (url.hash || url.origin !== window.location.origin || url.pathname.replace(/\/$/, '') !== homePath) return;
+      link.addEventListener('click', (e) => {
+        if (window.location.pathname.replace(/\/$/, '') !== homePath) return;
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        setOpen(false);
+        window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+        if (window.location.hash) history.pushState(history.state, '', window.location.pathname + window.location.search);
+      });
+    });
+
+    // ─── HQ's logo glitch, once as the page arrives ──────────────────────
+    if (!reduced()) {
+      const logo = nav.querySelector<HTMLElement>('.mh-logo');
+      timeout(() => logo?.classList.add('is-glitch'), 220);
+      timeout(() => logo?.classList.remove('is-glitch'), 940);
+    }
+  }
+  initMasthead();
+  document.addEventListener('astro:page-load', initMasthead);
+</script>
+
+<style is:global>
+  :root {
+    --nav-bar-h: 73px;
+    --nav-full-h: 117px;
+  }
+  @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
+    :root {
+      --nav-bar-h: 65px;
+      --nav-full-h: 65px;
+    }
+  }
+  html.nav-drawer-open {
+    overflow: hidden;
+  }
+  /* The page's sections are in the menu: no second button for them. */
+  :is(#site, html) .masthead .pn-dock-btn {
+    display: none;
+  }
+</style>
+
+<style>
+  .safe-area-blackout {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--chrome, #000);
+    z-index: 110;
+    pointer-events: none;
+  }
+  .site-nav-spacer {
+    height: calc(var(--nav-full-h) + env(safe-area-inset-top, 0px));
+  }
+  /* Fixed, opaque, at the top of the screen: iOS Safari colours the status
+     bar from exactly this. */
+  .site-nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    z-index: 100;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    background: var(--masthead-bg, #0a0a0a);
+    border-bottom: 1px solid #2a2a2a;
+    --mh-accent: var(--masthead-accent, #f5f5f5);
+    --mh-hover: var(--masthead-hover, #fff);
+    --mh-inset: 32px;
+  }
+  .site-nav.menu-open {
+    z-index: 120;
+  }
+
+  /* ─── Row 1 ─── */
+  .mh-top {
+    position: relative;
+    z-index: 11;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    height: 72px;
+    padding-inline: max(var(--mh-inset), env(safe-area-inset-left, 0px)) max(var(--mh-inset), env(safe-area-inset-right, 0px));
+  }
+  .mh-left {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-width: 0;
+    /* The bars, not the button's box, sit on the page's edge. */
+    margin-left: -11px;
+  }
+  .mh-toggle,
+  .mh-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    height: 44px;
+    margin: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: color 160ms ease;
+  }
+  .mh-toggle {
+    width: 44px;
+    padding: 0;
+    color: #fff;
+  }
+  .mh-bars {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 22px;
+  }
+  .mh-bars span {
+    display: block;
+    height: 2px;
+    background: currentColor;
+    transition: transform 160ms ease, opacity 160ms ease;
+  }
+  .menu-open .mh-bars span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+  .menu-open .mh-bars span:nth-child(2) { opacity: 0; }
+  .menu-open .mh-bars span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+  .mh-search {
+    gap: 10px;
+    min-width: 44px;
+    padding: 0 4px;
+    color: #b8b8b8;
+  }
+  .mh-search:is(:hover, :focus-visible) {
+    color: #fff;
+  }
+  .mh-search-label,
+  .mh-action {
+    font-family: var(--font-body, sans-serif);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .mh-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .mh-logo img {
+    display: block;
+    width: auto;
+    height: 40px;
+    max-width: 100%;
+    object-fit: contain;
+  }
+  @keyframes mh-glitch {
+    0%, 50%, 100% { transform: none; filter: none; opacity: 1; }
+    12% { transform: translate3d(-3px, 0, 0) skewX(-6deg); filter: drop-shadow(3px 0 0 rgba(255, 255, 255, 0.35)); opacity: 0.92; }
+    24% { transform: translate3d(3px, 0, 0) skewX(4deg); filter: drop-shadow(-3px 0 0 rgba(255, 255, 255, 0.35)); }
+    36% { transform: translate3d(-2px, 0, 0) skewX(-3deg); opacity: 0.85; }
+    64% { transform: translate3d(2px, 0, 0) skewX(3deg); filter: drop-shadow(-2px 0 0 rgba(255, 255, 255, 0.3)); opacity: 0.92; }
+    78% { transform: translate3d(-1px, 0, 0); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .mh-logo.is-glitch img {
+      animation: mh-glitch 650ms steps(1, end) 1;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .mh-logo:hover img {
+        animation: mh-glitch 650ms steps(1, end) 1;
+      }
+    }
+  }
+
+  .mh-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .mh-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: #fff;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .mh-action span {
+    position: relative;
+    transition: color 160ms ease;
+  }
+  .mh-action span::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -7px;
+    height: 2px;
+    background: var(--mh-accent);
+    transform: scaleX(0);
+    transition: transform 160ms ease;
+  }
+  .mh-action:is(:hover, :focus-visible) span {
+    color: var(--mh-hover);
+  }
+  .mh-action:is(:hover, :focus-visible) span::after {
+    transform: scaleX(1);
+  }
+
+  /* ─── Row 2 ─── */
+  .mh-sub {
+    position: relative;
+    z-index: 1;
+    height: 44px;
+    box-sizing: border-box;
+    border-top: 1px solid #2a2a2a;
+    overflow: hidden;
+    transition: height 280ms cubic-bezier(0.33, 1, 0.68, 1), opacity 220ms ease-out, border-color 220ms ease-out;
+  }
+  .scrolled .mh-sub {
+    height: 0;
+    opacity: 0;
+    border-top-width: 0;
+    pointer-events: none;
+  }
+  /* Held to the row's bottom edge, so the links ride down with it. */
+  .mh-sub-inner {
+    position: absolute;
+    inset: auto 0 0;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: var(--mh-inset);
+  }
+  .mh-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(20px, 2.5vw, 36px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 44px;
+    color: #d8d8d8;
+    font-family: var(--font-body, sans-serif);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 160ms ease;
+  }
+  .nav-link::after {
+    content: '';
+    position: absolute;
+    /* The tracking after the last letter is not part of the word. */
+    inset: auto 0.14em 0 0;
+    height: 2px;
+    background: var(--mh-accent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s ease;
+  }
+  .nav-link:is(:hover, :focus-visible) {
+    color: var(--mh-hover);
+  }
+  .nav-link.active {
+    color: #fff;
+  }
+  .nav-link:is(:hover, :focus-visible, .active)::after {
+    transform: scaleX(1);
+  }
+
+  /* ─── Menu ─── */
+  .mh-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    max-height: calc(100dvh - var(--nav-bar-h));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #0a0a0a;
+    border-top: 2px solid var(--mh-accent);
+    border-bottom: 1px solid #2a2a2a;
+    /* The far shadow dims the page behind it; the clip keeps it off row 1. */
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.85), 0 0 0 200vmax rgba(0, 0, 0, 0.62);
+    clip-path: inset(0 0 -200vmax);
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+  .mh-menu[hidden] {
+    display: none;
+  }
+  .menu-open .mh-menu {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  /* The menu starts under row 1, over row 2. */
+  .menu-open .mh-sub {
+    height: 0;
+    opacity: 0;
+    border-top-width: 0;
+    transition: none;
+  }
+  .mh-menu-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px var(--mh-inset);
+  }
+  .mh-menu-search {
+    display: none;
+  }
+  .mh-cols {
+    display: flex;
+    align-items: flex-start;
+  }
+  .mh-col {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 32px;
+    border-left: 1px solid #2a2a2a;
+  }
+  .mh-col[hidden] {
+    display: none;
+  }
+  .mh-col--sections {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .mh-col:last-child {
+    padding-right: 0;
+  }
+  .mh-head {
+    margin: 0 0 14px;
+    color: #a8a8a8;
+    font-family: var(--font-body, sans-serif);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .mh-menu-links,
+  .mh-quiet {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mh-menu-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding-left: 14px;
+    color: #d8d8d8;
+    font-family: var(--font-display, sans-serif);
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.05;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: color 160ms ease;
+  }
+  .mh-menu-link::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 3px;
+    height: 18px;
+    transform: translateY(-50%);
+    background: transparent;
+    transition: background-color 160ms ease;
+  }
+  .mh-menu-link:is(:hover, :focus-visible, .active) {
+    color: #fff;
+  }
+  .mh-menu-link:is(:hover, :focus-visible, .active)::before {
+    background: var(--mh-accent);
+  }
+  .mh-chevron {
+    display: none;
+  }
+  .mh-quiet-link,
+  .mh-quiet :global(.mh-quiet-link) {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 4px 0;
+    box-sizing: border-box;
+    color: #b8b8b8;
+    font-family: var(--font-body, sans-serif);
+    font-size: 14px;
+    line-height: 1.3;
+    text-decoration: none;
+    transition: color 160ms ease;
+  }
+  .mh-quiet :global(.mh-quiet-link:is(:hover, :focus-visible, [aria-current])) {
+    color: #fff;
+  }
+  .mh-socials {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 24px 0 0 -12px;
+    padding: 0;
+    list-style: none;
+  }
+  .mh-socials a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    color: #a8a8a8;
+    transition: color 160ms ease;
+  }
+  .mh-socials a:is(:hover, :focus-visible) {
+    color: #fff;
+  }
+  .mh-socials :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .site-nav :is(a, button):focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+  .nav-link:focus-visible,
+  .mh-menu-link:focus-visible {
+    outline-offset: -4px;
+  }
+
+  @media (min-width: 861px) and (max-width: 1099px) {
+    .site-nav {
+      --mh-inset: 20px;
+    }
+    .mh-col {
+      padding-inline: 20px;
+    }
+  }
+
+  /* ─── Phones, either way up: one row, and the menu is full-width rows ─── */
+  @media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
+    .site-nav {
+      --mh-inset: 16px;
+      background: var(--chrome, #000);
+      border-bottom-color: rgba(255, 255, 255, 0.12);
+    }
+    .mh-top {
+      height: 64px;
+      gap: 6px;
+    }
+    .mh-sub,
+    .mh-search,
+    .mh-head {
+      display: none;
+    }
+    .mh-logo img {
+      height: 32px;
+    }
+    .mh-action {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+    }
+    .mh-menu {
+      height: calc(100dvh - var(--nav-bar-h));
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .mh-menu-inner {
+      padding: 16px var(--mh-inset) max(24px, env(safe-area-inset-bottom, 0px));
+    }
+    .mh-menu-search {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 52px;
+      margin: 0 0 8px;
+      padding: 0 14px;
+      box-sizing: border-box;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 0;
+      color: #b8b8b8;
+      font-family: var(--font-body, sans-serif);
+      font-size: 16px;
+      text-align: left;
+    }
+    .mh-cols {
+      display: block;
+    }
+    .mh-col {
+      padding: 0;
+      border-left: 0;
+    }
+    .mh-menu-link {
+      min-height: 54px;
+      padding-right: 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 21px;
+    }
+    .mh-chevron {
+      display: block;
+      flex: none;
+      color: rgba(245, 245, 245, 0.45);
+    }
+    /* The quiet groups read as small print under the big links. */
+    .mh-col:not(.mh-col--sections) .mh-head {
+      display: block;
+      margin: 22px 0 4px;
+    }
+    .mh-quiet {
+      columns: 2;
+      column-gap: 16px;
+    }
+    .mh-quiet :global(.mh-quiet-link) {
+      min-height: 44px;
+      break-inside: avoid;
+    }
+  }
+  /* A narrow phone keeps the logo and drops the action's tracking. */
+  @media (max-width: 359px) {
+    .mh-logo img {
+      height: 26px;
+    }
+    .mh-action {
+      letter-spacing: 0.06em;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mh-menu,
+    .mh-sub,
+    .mh-bars span,
+    .nav-link::after,
+    .mh-action span::after {
+      transition: none;
+    }
+  }
+</style>

@@ -7,7 +7,7 @@
  * section header shows as a compact stack; exactly one section is open (or
  * none). The open section is a deck: the current item is a large card in
  * front, the next two PEEK out to its right, and a thumbnail strip sits
- * underneath (the active thumbnail in a thin red outline, the rest dimmed).
+ * underneath (the active thumbnail in a white outline, the rest dimmed).
  * Behind the deck is the HQ ambient glow: a blurred copy of the current
  * photo washed in its own accent (src/lib/gear-accent.ts). The front card
  * takes HQ's locked hover: the image to 1.03 over 0.8s
@@ -206,8 +206,14 @@ const stateOf = (i: number, n: number) =>
                   <span class="gear-header-chips">
                     <span class="box-title">{sec.title}</span>
                   </span>
-                  <span class="box-subtitle font-mono">{sec.subtitle}</span>
+                  <span class="box-subtitle">{sec.subtitle}</span>
                 </span>
+                <span class="gear-row-thumbs" aria-hidden="true">
+                  {sec.items.filter((it) => it.src).slice(0, 5).map((it) => (
+                    <img src={it.src} alt="" width="96" height="72" loading="lazy" decoding="async" />
+                  ))}
+                </span>
+                <span class="gear-row-count" aria-hidden="true">{n}</span>
                 <span class="header-chevron" aria-hidden="true">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="6 9 12 15 18 9"></polyline>
@@ -596,7 +602,8 @@ const stateOf = (i: number, n: number) =>
     display: flex;
     align-items: center;
     gap: 1rem;
-    padding: 1.1rem 0.5rem 1.1rem 0;
+    min-height: clamp(76px, 6.6vw, 112px);
+    padding: 10px 0.5rem 10px 0;
     background: none;
     border: none;
     color: inherit;
@@ -615,8 +622,6 @@ const stateOf = (i: number, n: number) =>
     flex: 1;
     min-width: 0;
   }
-  /* The category is named by a single metadata chip (BrandAccordion's
-     .bacc-chip) with the edge tick. */
   .gear-header-chips {
     display: flex;
     align-items: center;
@@ -624,38 +629,50 @@ const stateOf = (i: number, n: number) =>
     gap: 0.45rem;
   }
   .box-title {
-    display: inline-flex;
-    align-items: center;
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 0.35rem 0.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-left: 2px solid var(--accordion-edge, #f0f0f0);
-    border-radius: 0;
-    background: rgba(10, 10, 10, 0.65);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    font-family: var(--font-body, sans-serif);
-    font-weight: 600;
-    font-size: 0.68rem;
-    letter-spacing: 0.18em;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(24px, 2.3vw, 42px);
+    letter-spacing: 0.01em;
+    line-height: 1;
     text-transform: uppercase;
-    line-height: 1.2;
-    color: rgba(255, 255, 255, 0.95);
-    white-space: normal;
-    overflow-wrap: break-word;
+    color: #fff;
   }
-  .gear-item-count-badge {
-    font-size: 0.62rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted, #888);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    padding: 0.15rem 0.45rem;
+  /* The kit itself, on the closed rows: what is inside before you open it.
+     The product shots are all on black, so they sit straight on the row. */
+  .gear-row-thumbs {
+    display: flex;
+    justify-content: flex-end;
+    gap: clamp(6px, 0.8vw, 14px);
+    min-width: 0;
+    overflow: hidden;
+    opacity: 0.72;
+    transition: opacity 0.25s ease;
+  }
+  .gear-row-thumbs img {
+    flex: none;
+    width: clamp(64px, 6.6vw, 116px);
+    height: clamp(48px, 4.6vw, 80px);
+    object-fit: contain;
+    mix-blend-mode: lighten;
+  }
+  .gear-accordion-header:is(:hover, :focus-visible) .gear-row-thumbs {
+    opacity: 1;
+  }
+  .gear-accordion-section.is-expanded .gear-row-thumbs {
+    opacity: 0;
+  }
+  .gear-row-count {
+    flex: none;
+    min-width: 2ch;
+    font: 700 clamp(18px, 1.5vw, 26px) / 1 var(--font-display);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.6);
   }
   .box-subtitle {
-    font-size: 0.74rem;
-    color: var(--muted, #888);
+    font-size: max(0.95rem, 13px);
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.66);
   }
   /* The row's arrow: a quiet hint, not a button (the whole row is the
      button). Small, thin, muted; it brightens with the row and turns
@@ -1242,11 +1259,11 @@ const stateOf = (i: number, n: number) =>
     color: #ffffff;
     transform: translateY(-3px);
   }
-  /* HQ: the active thumbnail in a thin red outline; the rest dimmed. */
+  /* The active thumbnail in a white outline; the rest dimmed. */
   .deck-thumb-tile.is-active {
     opacity: 1;
     background: #141414;
-    border-color: var(--be-red, #e60000);
+    border-color: #fff;
     box-shadow: none;
     color: #ffffff;
   }
@@ -1485,7 +1502,10 @@ const stateOf = (i: number, n: number) =>
     .gear-accordion-header {
       padding: 0.95rem 0;
     }
-    .gear-item-count-badge {
+    .gear-row-thumbs img:nth-child(n + 3) {
+      display: none;
+    }
+    .gear-accordion-section.is-expanded .gear-row-thumbs {
       display: none;
     }
     .gear-deck {
@@ -1630,10 +1650,10 @@ const stateOf = (i: number, n: number) =>
 <script>
   import { setDisclosureOpen } from '@andrew/ui/scripts/disclosure.ts';
   import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+  import { navBarHeight } from '@andrew/ui/scripts/nav-height.ts';
   (() => {
     function setNavHeight() {
-      const nav = document.querySelector<HTMLElement>('.site-nav');
-      const h = nav ? Math.round(nav.getBoundingClientRect().height) : 0;
+      const h = Math.round(navBarHeight(0));
       if (h > 0) document.documentElement.style.setProperty('--gear-nav-h', `${h}px`);
     }
 

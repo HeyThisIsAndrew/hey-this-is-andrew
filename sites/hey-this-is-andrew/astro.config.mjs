@@ -17,7 +17,11 @@ const base = process.env.BASE_PATH || process.env.ASTRO_BASE || (isBuild ? '/hey
 const withBase = (path) => `${base.replace(/\/$/, '')}${path}`;
 
 export default defineConfig({
-  adapter: isCloudflare ? cloudflare({ imageService: 'passthrough' }) : undefined,
+  // prerenderEnvironment 'node': the pages read files while they build (the
+  // gear photos in public/, their sampled accents, the CMS overrides). The
+  // adapter's default prerenders inside workerd, which cannot see the disk,
+  // so every gear card fell back to its text version in production.
+  adapter: isCloudflare ? cloudflare({ imageService: 'compile', prerenderEnvironment: 'node' }) : undefined,
   site,
   base,
   // Keep legacy paths connected to their current pages or sections.

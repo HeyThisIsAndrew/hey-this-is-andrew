@@ -1,0 +1,377 @@
+---
+/**
+ * LinksHub (@andrew/ui): the link-in-bio page every creator site shares.
+ *
+ * Two columns on a desktop, one on a phone. The gateway column says who this
+ * is and where to go (portrait and wordmark, the way into the site, the main
+ * channel, every other account by name, the creator's brands). The editorial
+ * column shows what is new (picture tiles, the newsletter, the quiet links).
+ *
+ * Everything it prints is a prop, and every section with nothing to show is
+ * left out, so a new creator can launch with a name, a logo and one account.
+ * It reads @andrew/tokens only: a site's theme.css is what makes it theirs.
+ *
+ * Slots:
+ *   newsletter   the site's own signup form, under the brands
+ *   extra        anything else, at the end of the gateway column
+ *
+ * The QR code is drawn at build time by QrDialog, so nobody else is asked for
+ * it. Pass `qr` to show the button.
+ */
+import QrDialog from './QrDialog.astro';
+import type { LinksHubBrand, LinksHubFeature, LinksHubLink, LinksHubSocial, LinksHubTile, PictureAsset } from './types';
+
+interface Props {
+  /** The creator's name: the screen-reader h1 and the logo's alt text. */
+  name: string;
+  homeHref: string;
+  tagline: string;
+  logo?: PictureAsset;
+  /** A portrait behind the logo. Without one the logo stands alone. */
+  portrait?: PictureAsset;
+  /** CSS object-position for the portrait. */
+  portraitPosition?: string;
+  primary: LinksHubLink;
+  /** The one account to push (usually YouTube): the filled button. */
+  channel?: LinksHubSocial;
+  socials: LinksHubSocial[];
+  socialsHeading?: string;
+  feature?: LinksHubFeature;
+  brands?: LinksHubBrand[];
+  brandsHeading?: string;
+  tiles?: LinksHubTile[];
+  tilesHeading?: string;
+  tilesMore?: LinksHubLink;
+  utility?: LinksHubLink[];
+  disclosure?: string;
+  qr?: { url: string; title?: string; label?: string; description?: string; contact?: { href: string; label: string }; buttonLabel?: string };
+  /** Offer the phone's own share sheet (or copy the link where there is none). */
+  shareUrl?: string;
+  /** Short lines beside the footer mark. The last one is the bright one. */
+  motto?: string[];
+  copyright: string;
+  legal?: LinksHubLink[];
+}
+
+const {
+  name, homeHref, tagline, logo, portrait, portraitPosition = '50% 25%', primary, channel,
+  socials, socialsHeading = 'Find me on', feature, brands = [], brandsHeading = 'The brands',
+  tiles = [], tilesHeading = 'Latest', tilesMore, utility = [], disclosure, qr, shareUrl,
+  motto = [], copyright, legal = [],
+} = Astro.props;
+
+const qrId = 'links-hub-qr';
+const shown = tiles.slice(0, 5);
+const newTab = (external?: boolean) => (external ? { target: '_blank', rel: 'noopener noreferrer' } : {});
+---
+<div class="lh" data-links-hub>
+  <h1 class="vh">{name}: links</h1>
+  <div class="lh-shell">
+    <div class="lh-col lh-gateway">
+      <header class:list={['lh-profile', { 'has-portrait': portrait }]}>
+        {portrait && (
+          <img class="lh-portrait" src={portrait.src} srcset={portrait.srcset} sizes={portrait.sizes ?? '(min-width: 960px) 560px, 95vw'} width={portrait.width} height={portrait.height} alt="" style={`object-position: ${portraitPosition}`} loading="eager" fetchpriority="high" decoding="async" />
+        )}
+        <div class="lh-id">
+          <a class="lh-logo-link" href={homeHref} aria-label={`${name}, home`}>
+            {logo
+              ? <img class="lh-logo" src={logo.src} srcset={logo.srcset} width={logo.width} height={logo.height} alt={name} loading="eager" decoding="async" />
+              : <span class="lh-wordmark">{name}</span>}
+          </a>
+          <p class="lh-tagline">{tagline}</p>
+        </div>
+      </header>
+
+      <a class="lh-primary" href={primary.href} {...newTab(primary.external)}>
+        <span>{primary.label}</span><span class="lh-arrow" aria-hidden="true">&rarr;</span>
+      </a>
+
+      {feature && (
+        <a class:list={['lh-feature', { 'has-art': feature.art }]} href={feature.href} {...newTab(feature.external)}>
+          {feature.art && <img class="lh-feature-art" src={feature.art.src} srcset={feature.art.srcset} sizes="(min-width: 960px) 560px, 95vw" width={feature.art.width} height={feature.art.height} alt="" loading="eager" decoding="async" />}
+          <span class="lh-feature-copy">
+            {feature.eyebrow && <span class="lh-eyebrow">{feature.eyebrow}</span>}
+            <span class="lh-feature-title">{feature.title}</span>
+            {feature.deck && <span class="lh-feature-deck">{feature.deck}</span>}
+            <span class="lh-feature-cta">{feature.cta} <span class="lh-arrow" aria-hidden="true">&rarr;</span></span>
+          </span>
+        </a>
+      )}
+
+      {(channel || socials.length > 0) && (
+        <section class="lh-section" aria-labelledby="lh-socials-h">
+          <h2 class="lh-heading" id="lh-socials-h">{socialsHeading}</h2>
+          {channel && (
+            <a class="lh-channel" href={channel.href} target="_blank" rel="noopener noreferrer">
+              <span class="lh-icon" aria-hidden="true" set:html={channel.icon} /><span>{channel.label}</span>
+            </a>
+          )}
+          {socials.length > 0 && (
+            <ul class="lh-socials">
+              {socials.map((s) => (
+                <li>
+                  <a href={s.href} target="_blank" rel="me noopener noreferrer">
+                    <span class="lh-icon" aria-hidden="true" set:html={s.icon} />
+                    <span class="lh-social-copy">
+                      <span class="lh-social-name">{s.label}</span>
+                      {s.handle && <span class="lh-handle">{s.handle}</span>}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {brands.length > 0 && (
+        <section class="lh-section" aria-labelledby="lh-brands-h">
+          <h2 class="lh-heading" id="lh-brands-h">{brandsHeading}</h2>
+          <ul class="lh-brands">
+            {brands.map((b) => (
+              <li>
+                <a href={b.href} style={b.accent ? `--lh-accent: ${b.accent}` : undefined} {...newTab(b.external)}>
+                  {b.art && <img class="lh-brand-art" src={b.art.src} srcset={b.art.srcset} sizes="(min-width: 960px) 270px, 47vw" width={b.art.width} height={b.art.height} alt="" loading="lazy" decoding="async" />}
+                  {b.logo && <img class="lh-brand-logo" src={b.logo.src} width={b.logo.width} height={b.logo.height} alt="" loading="lazy" decoding="async" />}
+                  <span class="lh-brand-name">{b.name}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {Astro.slots.has('newsletter') && <div class="lh-newsletter"><slot name="newsletter" /></div>}
+      <slot name="extra" />
+    </div>
+
+    <div class="lh-col lh-editorial">
+      {shown.length > 0 && (
+        <section class="lh-section" aria-labelledby="lh-latest-h">
+          <h2 class="lh-heading" id="lh-latest-h">{tilesHeading}</h2>
+          <ul class="lh-tiles">
+            {shown.map((t, i) => (
+              <li>
+                <article class="lh-tile">
+                  <span class="lh-tile-art">
+                    {t.art
+                      ? <img src={t.art.src} srcset={t.art.srcset} sizes={i === 0 ? '(min-width: 960px) 540px, 95vw' : '(min-width: 960px) 265px, 47vw'} width={t.art.width ?? 1280} height={t.art.height ?? 720} alt="" loading={i === 0 ? 'eager' : 'lazy'} decoding="async" referrerpolicy="no-referrer" />
+                      : <span class="lh-tile-blank" aria-hidden="true">{t.format}</span>}
+                    {t.format && t.art && <span class="lh-format">{t.format}</span>}
+                  </span>
+                  <span class="lh-tile-copy">
+                    {t.meta && <span class="lh-meta">{t.meta}</span>}
+                    <h3 class="lh-tile-title">
+                      {t.playerUrl
+                        ? <button type="button" class="lh-stretch" data-video-player data-video-url={t.playerUrl} data-video-title={t.title}>{t.title}</button>
+                        : <a class="lh-stretch" href={t.href} {...newTab(t.external)}>{t.title}</a>}
+                    </h3>
+                  </span>
+                </article>
+              </li>
+            ))}
+          </ul>
+          {tilesMore && <a class="lh-more" href={tilesMore.href} {...newTab(tilesMore.external)}>{tilesMore.label} <span class="lh-arrow" aria-hidden="true">&rarr;</span></a>}
+        </section>
+      )}
+
+      {utility.length > 0 && (
+        <nav class="lh-utility" aria-label="More links">
+          {utility.map((u) => <a href={u.href} {...newTab(u.external)}><span>{u.label}</span><span class="lh-arrow" aria-hidden="true">&rarr;</span></a>)}
+        </nav>
+      )}
+
+      {(disclosure || qr || shareUrl) && (
+        <div class="lh-end">
+          {disclosure && <p class="lh-disclosure">{disclosure}</p>}
+          <div class="lh-tools">
+            {shareUrl && <button type="button" class="lh-tool" data-lh-share={shareUrl} data-lh-title={name}><span aria-live="polite">Share</span></button>}
+            {qr && <button type="button" class="lh-tool" data-qr-open={qrId} aria-haspopup="dialog" aria-controls={qrId}>{qr.buttonLabel ?? 'QR code'}</button>}
+          </div>
+        </div>
+      )}
+    </div>
+
+    <footer class="lh-footer">
+      <div class="lh-lockup">
+        {logo && <a href={homeHref} aria-label={`Back to ${name}`}><img src={logo.src} width={logo.width} height={logo.height} alt="" loading="lazy" decoding="async" /></a>}
+        {motto.length > 0 && <p class="lh-motto">{motto.map((m) => <span>{m}</span>)}</p>}
+      </div>
+      <div class="lh-legal">
+        <p>{copyright}</p>
+        {legal.length > 0 && <p class="lh-legal-links">{legal.map((l) => <a href={l.href}>{l.label}</a>)}</p>}
+      </div>
+    </footer>
+  </div>
+</div>
+{qr && <QrDialog id={qrId} url={qr.url} title={qr.title ?? 'Keep in touch'} label={qr.label ?? 'Open my links'} description={qr.description} contact={qr.contact} />}
+
+<script>
+  // Share: the phone's own sheet, or the link on the clipboard.
+  function initShare() {
+    document.querySelectorAll<HTMLButtonElement>('[data-lh-share]').forEach((button) => {
+      if (button.dataset.ready) return;
+      button.dataset.ready = '1';
+      const label = button.querySelector('span');
+      button.addEventListener('click', async () => {
+        const url = button.dataset.lhShare!;
+        if (navigator.share) {
+          await navigator.share({ title: button.dataset.lhTitle, url }).catch(() => {});
+          return;
+        }
+        const copied = await navigator.clipboard?.writeText(url).then(() => true, () => false);
+        if (!label) return;
+        label.textContent = copied ? 'Link copied' : 'Copy failed';
+        setTimeout(() => { label.textContent = 'Share'; }, 2200);
+      });
+    });
+  }
+  initShare();
+  document.addEventListener('astro:page-load', initShare);
+</script>
+
+<style>
+  .lh {
+    --lh-line: var(--hairline-strong, rgba(255, 255, 255, 0.15));
+    --lh-raise: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 55%, rgba(255, 255, 255, 0.04));
+    /* Pixel floors: a site may shrink its root font size on laptops. */
+    --lh-xs: max(0.7rem, 11px);
+    --lh-sm: max(0.8rem, 13px);
+    min-height: 100svh;
+    display: flex;
+    justify-content: center;
+    padding: clamp(1.25rem, 4vw, 48px) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background:
+      radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.075), transparent 42%),
+      radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.04), transparent 38%),
+      var(--page-bg, #080808);
+    color: var(--ink);
+    font-family: var(--font-body);
+  }
+  .lh :global(svg) { display: block; }
+  .lh ul { list-style: none; margin: 0; padding: 0; }
+  .lh-shell { width: 100%; max-width: 560px; display: grid; gap: 32px; align-content: start; }
+  .lh-col { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+  .lh-section { margin: 0; padding: 0; }
+
+  /* Every hit area shares one edge treatment: a lit top line on dark. */
+  .lh-primary, .lh-socials a, .lh-utility a, .lh-more, .lh-tool, .lh-brands a, .lh-feature {
+    border: 1px solid var(--lh-line);
+    border-top-color: rgba(255, 255, 255, 0.34);
+    border-radius: var(--radius, 0);
+    background: var(--lh-raise), var(--surface, #111);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease;
+  }
+  .lh a:focus-visible, .lh button:focus-visible { outline: 2px solid var(--focus-ring, #f0f0f0); outline-offset: 2px; }
+  .lh-arrow { display: inline-block; flex: none; transition: transform 0.22s ease; }
+  @media (hover: hover) {
+    .lh-primary:hover, .lh-socials a:hover, .lh-utility a:hover, .lh-more:hover, .lh-tool:hover, .lh-brands a:hover, .lh-feature:hover { border-color: var(--ink); background-color: var(--surface-2, #1a1a1a); }
+    a:hover > .lh-arrow, a:hover .lh-feature-cta .lh-arrow { transform: translateX(4px); }
+  }
+
+  /* Profile */
+  .lh-profile { position: relative; display: flex; justify-content: center; text-align: center; }
+  .lh-id { display: grid; justify-items: center; gap: 10px; }
+  .lh-logo-link { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+  .lh-logo { display: block; width: clamp(200px, 56vw, 300px); height: auto; }
+  .lh-wordmark { font: 700 clamp(2rem, 9vw, 52px) / 1 var(--font-display); text-transform: uppercase; }
+  .lh-tagline { margin: 0; font: 600 var(--lh-xs) / 1.5 var(--font-body); letter-spacing: 0.17em; text-transform: uppercase; color: var(--color-accent-text, #ededed); }
+  .lh-profile.has-portrait { overflow: hidden; aspect-ratio: 5 / 4; align-items: flex-end; justify-content: flex-start; text-align: left; border: 1px solid var(--lh-line); background: #000; }
+  .lh-profile.has-portrait .lh-portrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .lh-profile.has-portrait::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.88), transparent); pointer-events: none; }
+  .lh-profile.has-portrait .lh-id { position: relative; z-index: 1; justify-items: start; padding: 18px; }
+
+  /* Way in */
+  .lh-primary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 0 20px; font: 700 max(1.1rem, 17px) / 1.2 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; }
+
+  /* Feature */
+  .lh-feature { position: relative; display: block; overflow: hidden; }
+  .lh-feature-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.6; }
+  .lh-feature.has-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 6, 6, 0.94), rgba(6, 6, 6, 0.6) 62%, rgba(6, 6, 6, 0.2)); }
+  .lh-feature-copy { position: relative; z-index: 1; display: grid; justify-items: start; gap: 8px; padding: 20px; }
+  .lh-eyebrow { font: 600 var(--lh-xs) / 1.4 var(--font-body); letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255, 255, 255, 0.78); }
+  .lh-feature-title { font: 700 clamp(1.7rem, 7vw, 38px) / 1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; text-wrap: balance; }
+  .lh-feature-deck { max-width: 44ch; font-size: max(0.9rem, 14px); line-height: 1.5; color: rgba(255, 255, 255, 0.84); }
+  .lh-feature-cta { display: inline-flex; gap: 8px; margin-top: 4px; padding: 10px 14px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(0, 0, 0, 0.5); font: 700 var(--lh-xs) / 1.2 var(--font-body); letter-spacing: 0.14em; text-transform: uppercase; }
+
+  /* Headings: tick, name, rule */
+  .lh-heading { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font: 700 max(1.15rem, 18px) / 1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+  .lh-heading::before { content: ''; width: 3px; height: 1.25em; background: var(--color-accent-text, #ededed); }
+  .lh-heading::after { content: ''; flex: 1; height: 1px; background: var(--lh-line); }
+
+  /* Accounts */
+  .lh-icon :global(svg) { width: 20px; height: 20px; }
+  .lh-channel { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 54px; margin-bottom: 10px; border: 1px solid var(--ink); border-radius: var(--radius, 0); background: var(--ink); color: var(--color-black, #0a0a0a); font: 700 max(1.05rem, 16px) / 1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; transition: background-color 0.22s ease, color 0.22s ease; }
+  .lh-channel .lh-icon :global(svg) { width: 24px; height: 24px; }
+  @media (hover: hover) { .lh-channel:hover { background: transparent; color: var(--ink); } }
+  .lh-socials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .lh-socials a { display: flex; align-items: center; gap: 12px; min-height: 58px; height: 100%; box-sizing: border-box; padding: 8px 14px; }
+  .lh-social-copy { display: grid; gap: 1px; min-width: 0; }
+  .lh-social-name { font-weight: 600; font-size: var(--lh-sm); line-height: 1.3; }
+  .lh-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--lh-xs); line-height: 1.3; color: var(--text-muted, #9a9a9a); }
+
+  /* Brands */
+  .lh-brands { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .lh-brands a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; aspect-ratio: 16 / 11; box-sizing: border-box; padding: 14px 10px; overflow: hidden; border-top: 2px solid var(--lh-accent, var(--ink)); }
+  .lh-brand-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.38; transition: opacity 0.3s ease; }
+  .lh-brand-logo { position: relative; flex: 0 1 auto; min-height: 0; width: auto; max-width: 62%; height: 58%; object-fit: contain; }
+  .lh-brand-name { position: relative; font: 700 var(--lh-sm) / 1.15 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; text-align: center; text-wrap: balance; }
+  @media (hover: hover) { .lh-brands a:hover { border-color: var(--lh-accent, var(--ink)); } .lh-brands a:hover .lh-brand-art { opacity: 0.6; } }
+
+  /* Tiles: one lead, then pairs */
+  .lh-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .lh-tiles li { min-width: 0; }
+  .lh-tiles li:first-child { grid-column: 1 / -1; }
+  .lh-tile { position: relative; display: block; }
+  .lh-tile-art { position: relative; display: block; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--lh-line); background: var(--surface, #111); transition: border-color 0.22s ease; }
+  .lh-tile-art img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+  .lh-tile-blank { display: grid; place-items: center; height: 100%; font: 700 1.4rem var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+  .lh-format { position: absolute; top: 8px; left: 8px; padding: 4px 8px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(6, 6, 6, 0.84); font: 600 max(0.62rem, 10px) / 1.2 var(--font-body); letter-spacing: 0.14em; text-transform: uppercase; }
+  .lh-tile-copy { display: grid; gap: 4px; padding-top: 9px; }
+  .lh-meta { font: 500 var(--lh-xs) / 1.3 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted, #9a9a9a); }
+  .lh-tile-title { margin: 0; font: 700 max(1.05rem, 16px) / 1.18 var(--font-display); letter-spacing: 0.01em; text-transform: none; }
+  .lh-stretch { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+  .lh-stretch::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+  .lh-tile:has(.lh-stretch:focus-visible) { outline: 2px solid var(--focus-ring, #f0f0f0); outline-offset: 3px; }
+  .lh a.lh-stretch:focus-visible, .lh button.lh-stretch:focus-visible { outline: none; }
+  .lh-tiles li:first-child .lh-tile-title { font-size: clamp(1.25rem, 5vw, 27px); }
+  @media (hover: hover) { .lh-tile:hover .lh-tile-art { border-color: var(--ink); } .lh-tile:hover .lh-tile-art img { transform: scale(1.03); } }
+  .lh-more { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; margin-top: 18px; padding: 0 16px; font: 700 var(--lh-xs) / 1 var(--font-body); letter-spacing: 0.15em; text-transform: uppercase; }
+
+  /* Quiet links */
+  .lh-utility { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .lh-utility a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px 14px; font: 600 var(--lh-xs) / 1.3 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; }
+  .lh-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding-top: 14px; border-top: 1px solid var(--lh-line); }
+  .lh-disclosure { flex: 1 1 200px; margin: 0; font-size: max(0.75rem, 12px); line-height: 1.5; color: var(--text-muted, #9a9a9a); }
+  .lh-tools { display: flex; gap: 10px; }
+  .lh-tool { min-height: 44px; padding: 0 16px; font: 600 var(--lh-xs) / 1 var(--font-body); letter-spacing: 0.13em; text-transform: uppercase; cursor: pointer; }
+
+  /* Footer */
+  .lh-footer { display: grid; justify-items: center; gap: 20px; padding-top: 28px; border-top: 1px solid var(--lh-line); text-align: center; }
+  .lh-lockup { display: flex; align-items: center; justify-content: center; gap: 18px; max-width: 100%; }
+  .lh-lockup a { display: inline-flex; align-items: center; min-height: 44px; }
+  .lh-lockup img { width: 132px; height: auto; }
+  .lh-motto { display: grid; gap: 3px; margin: 0; padding-left: 18px; border-left: 2px solid var(--color-accent, #b2b2b2); font: 700 max(0.9rem, 14px) / 1.2 var(--font-display); letter-spacing: 0.14em; text-align: left; text-transform: uppercase; color: var(--text-muted, #9a9a9a); }
+  .lh-motto span:last-child { color: var(--ink); }
+  .lh-legal { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 18px; font-size: max(0.75rem, 12px); color: var(--text-muted, #9a9a9a); }
+  .lh-legal p { margin: 0; }
+  .lh-legal-links { display: flex; gap: 18px; }
+  .lh-legal-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 3px; }
+
+  @media (max-width: 479px) {
+    .lh-utility { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lh-utility a:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+    .lh-socials li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+  @media (min-width: 960px) {
+    .lh-shell { max-width: 1120px; margin: auto 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 44px; align-items: start; }
+    .lh-profile.has-portrait { aspect-ratio: 16 / 10; }
+    .lh-profile:not(.has-portrait) { justify-content: flex-start; text-align: left; }
+    .lh-profile:not(.has-portrait) .lh-id { justify-items: start; }
+    .lh-footer { grid-column: 1 / -1; grid-template-columns: auto auto; justify-content: space-between; align-items: end; text-align: right; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lh *, .lh *::before, .lh *::after { transition: none !important; }
+  }
+</style>

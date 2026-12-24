@@ -12,9 +12,10 @@ import '../styles/elevation.css';
 import '../styles/client-work-chrome.css';
 import '@andrew/ui/styles/button-system.css';
 import '../styles/polish.css';
-import Nav from '@andrew/ui/Nav.astro';
+import Masthead from '@andrew/ui/Masthead.astro';
 import RouteTransitions from '@andrew/ui/RouteTransitions.astro';
 import Footer from '@andrew/ui/Footer.astro';
+import DirectoryFooter from '@andrew/ui/DirectoryFooter.astro';
 import ChromeMeta from '@andrew/ui/ChromeMeta.astro';
 import PageNav from '@andrew/ui/PageNav.astro';
 import CommandPalette from '@andrew/ui/CommandPalette.astro';
@@ -25,7 +26,7 @@ import VideoPlayer from '../components/VideoPlayer.astro';
 import { PERSONAL_BRAND } from '../data/brand';
 const logoPng = PERSONAL_BRAND.logo;
 import { getImage } from 'astro:assets';
-import { NAV_LINKS, FOOTER_EXPLORE, FOOTER_UTILITY, SOCIALS, PRIVACY_HREF, SEARCH_TRIGGER, homeUrl } from '../data/nav';
+import { NAV_LINKS, NAV_ACTION, NAV_GROUPS, FOOTER_GROUPS, FOOTER_EXPLORE, FOOTER_UTILITY, SOCIALS, PRIVACY_HREF, SEARCH_TRIGGER, homeUrl } from '../data/nav';
 import { WORK_WITH_ME_HREF } from '../data/nav';
 const navLogo = await getImage({ src: logoPng, height: 96, format: 'png' });
 const footerLogo = await getImage({ src: logoPng, height: 160, format: 'png' });
@@ -249,10 +250,13 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
          so on a minimal page with no nav it floated over the content as a
          white line growing across the screen. -->
     {!minimal && <div id="scroll-progress" class="scroll-progress-bar" aria-hidden="true"></div>}
-    {!minimal && <Nav
+    {!minimal && <Masthead
       logo={{ src: navLogo.src, width: Number(navLogo.attributes.width), height: Number(navLogo.attributes.height), alt: PERSONAL_BRAND.name }}
       homeHref={homeUrl}
       links={NAV_LINKS}
+      action={NAV_ACTION}
+      groups={NAV_GROUPS}
+      socials={SOCIALS}
       search={SEARCH_TRIGGER}
     >
       <CommandPalette
@@ -261,7 +265,7 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
         inputLabel="Search gear, videos, projects and pages"
         emptyHint="Try a brand, a video, or a piece of gear."
       />
-    </Nav>}
+    </Masthead>}
     <div id="site-camera-stage" class="site-camera-stage">
       <main id="main-content" tabindex="-1" data-page-main>
         <slot />
@@ -271,9 +275,21 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
         transformed during a route zoom. */}
     {!minimal && <PageNav heading={paneHeading} topLabel={topLabel} headerFallback />}
     {!minimal && !isClientWork && <div class="client-work-footer-contact" aria-label="Contact Andrew">
+      {!isBrandsHub && <p class="footer-contact-line">Want to make something together?</p>}
       <a class="btn btn-secondary" href={WORK_WITH_ME_HREF}>Work With Me</a>
     </div>}
-    {!minimal && <Footer
+    {/* The brands hub fits one screen, so it keeps the compact footer. */}
+    {!minimal && !isBrandsHub && <DirectoryFooter
+      logo={{ src: footerLogo.src, width: Number(footerLogo.attributes.width), height: Number(footerLogo.attributes.height), alt: PERSONAL_BRAND.name }}
+      homeHref={homeUrl}
+      tagline="Creator, photographer, coffee drinker."
+      groups={FOOTER_GROUPS}
+      socials={SOCIALS}
+      copyright="© 2026 Andrew Baxter. All rights reserved."
+      legal={[{ label: 'Privacy', href: PRIVACY_HREF }, ...FOOTER_UTILITY]}
+      notes={['Built in public with Astro.', 'Always a work in progress.']}
+    />}
+    {!minimal && isBrandsHub && <Footer
       logo={{ src: footerLogo.src, width: Number(footerLogo.attributes.width), height: Number(footerLogo.attributes.height), alt: PERSONAL_BRAND.name }}
       homeHref={homeUrl}
       tagline="Creator, photographer, coffee drinker."
@@ -294,6 +310,7 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
       import { initSectionAnchors } from '@andrew/ui/scripts/section-anchors.ts';
       import { initAlignToLogo } from '../lib/align-to-logo';
       import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+      import { navBarHeight } from '@andrew/ui/scripts/nav-height.ts';
       function initPageChrome() {
         const mainRoot = document.querySelector<HTMLElement>('#main-content');
         if (!mainRoot || mainRoot.dataset.chromeWired) return;
@@ -312,11 +329,6 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
       // with exact offset for the sticky navbar, coherent URL hash state,
       // and no conflicting transforms, duplicate listeners, or bounce sequences.
       (function () {
-        function getNavHeight() {
-          const nav = document.querySelector('.site-nav');
-          return nav ? nav.getBoundingClientRect().height : 72;
-        }
-
         // Layout position, not the client rect: a section still waiting on
         // its scroll-in reveal is translated down, and a jump aimed at the
         // translated box left the heading under the header once it rose.
@@ -334,7 +346,7 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
             target.closest<HTMLElement>('[data-sec-head], .sec-head, .ccc-closer-inner, .hq-closer-inner') ??
             target.querySelector<HTMLElement>('[data-sec-head], .sec-head, .ccc-closer-inner, .hq-closer-inner') ??
             target;
-          const navH = getNavHeight();
+          const navH = navBarHeight();
           const cccStack = document.getElementById('ccc-pinned-stack') ?? document.getElementById('hq-pinned-stack');
           const isCloser =
             target.id === 'ccc-closer' ||

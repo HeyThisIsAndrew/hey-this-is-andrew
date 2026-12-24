@@ -3,6 +3,7 @@
  * allowing users to deep-link directly to specific sections on the page with one click,
  * updating the browser URL and copying the permalink to the clipboard.
  */
+import { navBarHeight } from './nav-height';
 export function initSectionAnchors(): void {
   if (typeof document === 'undefined') return;
 
@@ -119,8 +120,7 @@ export function initSectionAnchors(): void {
       history.pushState(history.state, '', hash);
       const targetEl = document.getElementById(targetId) || header;
       if (targetEl) {
-        const nav = document.querySelector('.site-nav');
-        const navH = nav ? nav.getBoundingClientRect().height : 72;
+        const navH = navBarHeight();
         const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navH - 12;
         window.scrollTo({
           top: Math.max(0, targetTop),

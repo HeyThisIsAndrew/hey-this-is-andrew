@@ -1,91 +1,96 @@
 ---
+/** The link-in-bio page. The layout is the shared LinksHub (@andrew/ui);
+ *  this file only says what goes in it. */
+import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { Image } from 'astro:assets';
-import QrDialog from '@andrew/ui/QrDialog.astro';
+import LinksHub from '@andrew/ui/LinksHub.astro';
+import type { LinksHubTile } from '@andrew/ui/types';
 import { SOCIAL_ICONS } from '@andrew/ui/icons';
-import LatestCard from '../components/LatestCard.astro';
-import headshot from '../assets/brands/hq/andrew-headshot.webp';
+import NewsletterSignup from '../components/NewsletterSignup.astro';
+import cccPour from '../assets/hero-media/ccc-pour.jpg';
+import hqLogo from '../assets/brand-logos/be-hq-crown.png';
+import cccLogo from '../assets/brand-logos/ccc-logo.png';
 import { PERSONAL_BRAND } from '../data/brand';
-import { SOCIALS, homeUrl } from '../data/nav';
+import { SOCIALS, WORK_WITH_ME_HREF, PRIVACY_HREF, homeUrl } from '../data/nav';
 import { CONTACT } from '../data/contact';
-import { getLatestArticles, getLatestVideos, type LatestItem } from '../lib/latest-content';
+import { formatFeedDate } from '../lib/dates';
+import { getLatestArticles, getLatestVideos } from '../lib/latest-content';
+
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const activeLinksUrl = Astro.site
-  ? new URL(`${base}/links/`, Astro.site).href
-  : PERSONAL_BRAND.linksUrl;
-const [videos, articles] = await Promise.all([getLatestVideos(1), getLatestArticles(1)]);
-const recent: LatestItem[] = [
-  ...videos.slice(0, 1),
-  ...articles.slice(0, 1).map((article): LatestItem => ({ kind: 'article', label: 'Latest writing', title: article.title, description: article.subtitle, image: article.image, date: article.date, url: article.url, isExternal: article.isExternal })),
-];
+const linksUrl = Astro.site ? new URL(`${base}/links/`, Astro.site).href : PERSONAL_BRAND.linksUrl;
+
+const picture = async (src: ImageMetadata, widths: number[], format: 'webp' | 'png' = 'webp') => {
+  const img = await getImage({ src, widths, width: widths[widths.length - 1], format });
+  return { src: img.src, srcset: img.srcSet.attribute, width: Number(img.attributes.width), height: Number(img.attributes.height) };
+};
+const [logo, cccArt, hqMark, cccMark] = await Promise.all([
+  getImage({ src: PERSONAL_BRAND.logo, width: 600, format: 'png' }),
+  picture(cccPour, [280, 560]),
+  picture(hqLogo, [320], 'png'),
+  picture(cccLogo, [320], 'png'),
+]);
+
+const date = (iso: string) => formatFeedDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' });
+const [videos, articles] = await Promise.all([getLatestVideos(3), getLatestArticles(2)]);
+const tiles: LinksHubTile[] = [
+  ...videos.map((v) => ({
+    iso: v.date,
+    title: v.title, href: v.url, external: true, format: 'Video', playerUrl: v.url,
+    meta: v.dateEstimated ? undefined : date(v.date),
+    art: v.image ? { src: v.image, srcset: v.imageSrcset } : null,
+  })),
+  ...articles.map((a) => ({
+    iso: a.date,
+    title: a.title, href: a.url, external: a.isExternal !== false, format: 'Article',
+    meta: date(a.date),
+    art: a.image ? { src: a.image } : null,
+  })),
+].sort((a, b) => Date.parse(b.iso) - Date.parse(a.iso)).map(({ iso, ...tile }) => tile);
+
+/* "@name" from the account's own link, so a handle is never typed twice. */
+const handle = (href: string) => {
+  const url = new URL(href);
+  const last = url.pathname.split('/').filter(Boolean).pop();
+  return last ? `@${last.replace(/^@/, '')}` : url.hostname.replace('.substack.com', '');
+};
+const accounts = SOCIALS.map((s) => ({ ...s, icon: SOCIAL_ICONS[s.label] ?? s.icon, handle: handle(s.href) }));
+const youtube = accounts.find((s) => s.label === 'YouTube');
 ---
 <BaseLayout title="Links · HEY_THISISANDREW" description="Videos, writing, gear, and everywhere to find Andrew Baxter." minimal>
-  <h1 class="vh">Links</h1>
-  <div class="links-hub">
-    <section class="links-profile" aria-label="Profile">
-      <Image src={headshot} alt="" width={160} height={160} class="links-avatar" loading="eager" />
-      <button type="button" class="links-logo-trigger" data-qr-open="andrew-links-qr" aria-haspopup="dialog" aria-controls="andrew-links-qr" aria-label="Open my links QR code">
-        <Image src={PERSONAL_BRAND.logo} alt={PERSONAL_BRAND.name} widths={[280, 560]} sizes="280px" format="png" loading="eager" />
-      </button>
-      <p class="links-tagline">Creator · Photographer · Coffee Drinker</p>
-    </section>
-
-    <nav class="links-socials" aria-label="Find me on social media">
-      {SOCIALS.map((social) => (
-        <a href={social.href} target="_blank" rel="noopener noreferrer" aria-label={social.label} title={social.label} set:html={SOCIAL_ICONS[social.label]} />
-      ))}
-    </nav>
-
-    <nav class="links-actions" aria-label="Explore">
-      <a class="links-home" href={homeUrl}>Explore the full site <span aria-hidden="true">↗</span></a>
-    </nav>
-
-    <section class="links-recent" aria-labelledby="links-recent-title">
-      <div class="links-section-head"><h2 id="links-recent-title">From the build</h2><a href={`${homeUrl}latest/`} class="sec-link">More posts <span aria-hidden="true">↗</span></a></div>
-      <div class="links-content-grid">{recent.map((item) => <LatestCard item={item} compact />)}</div>
-    </section>
-
-    <a class="links-gear" href={`${base}/gear/`}><span>The kit behind the work</span><strong>Explore my gear <span aria-hidden="true">↗</span></strong></a>
-    <footer class="links-footer"><span>© 2026 Andrew Baxter</span><a href={`${base}/privacy/`}>Privacy</a></footer>
-  </div>
-  <QrDialog id="andrew-links-qr" url={activeLinksUrl} title="Keep in touch" label="Open my links" description="Scan to find my videos, writing, and social links." contact={{ href: `mailto:${CONTACT.personal}`, label: 'Contact' }} />
+  <LinksHub
+    name={PERSONAL_BRAND.name}
+    homeHref={homeUrl}
+    tagline="Creator. Photographer. Coffee drinker."
+    logo={{ src: logo.src, width: Number(logo.attributes.width), height: Number(logo.attributes.height) }}
+    primary={{ label: 'Explore the full site', href: homeUrl }}
+    channel={youtube && { ...youtube, label: 'Subscribe on YouTube', href: `${youtube.href}?sub_confirmation=1` }}
+    socials={accounts.filter((s) => s !== youtube)}
+    brands={[
+      { name: 'BE Unconventional HQ', href: `${base}/brands/be-unconventional-hq/`, logo: hqMark, accent: 'var(--be-red, #e60000)' },
+      { name: 'Capture Create Caffeinate', href: `${base}/ccc/`, logo: cccMark, art: cccArt, accent: 'var(--ccc-gold, #c9a96e)' },
+    ]}
+    tilesHeading="From the build"
+    tiles={tiles}
+    tilesMore={{ label: 'All updates', href: `${homeUrl}latest/` }}
+    utility={[
+      { label: 'Work with me', href: WORK_WITH_ME_HREF },
+      { label: 'My gear', href: `${base}/gear/` },
+      { label: 'Press kit', href: `${base}/about/#press` },
+    ]}
+    disclosure="Some gear links on this site are affiliate links, at no extra cost to you."
+    shareUrl={linksUrl}
+    qr={{ url: linksUrl, title: 'Keep in touch', label: 'Open my links', description: 'Scan to find my videos, writing, and social links.', contact: { href: `mailto:${CONTACT.personal}`, label: 'Contact' } }}
+    motto={['Creator', 'Photographer', 'Coffee drinker']}
+    copyright={`© ${new Date().getFullYear()} Andrew Baxter`}
+    legal={[{ label: 'Privacy', href: PRIVACY_HREF }]}
+  >
+    <NewsletterSignup slot="newsletter" />
+  </LinksHub>
 </BaseLayout>
+
 <style>
-  .links-hub { width: min(100% - 2rem, 860px); margin: 0 auto; padding: clamp(2rem, 5vw, 4rem) 0 1.5rem; }
-  .links-profile { padding: 0; margin: 0; text-align: center; display: grid; justify-items: center; gap: 0.75rem; }
-  .links-avatar { width: 120px; height: 120px; object-fit: cover; border-radius: 0; border: 1px solid var(--line); }
-  /* The CCC modal close pattern (CccInquiryModal.astro, .ccc-modal-close):
-     no box, border, background, outline or tap highlight in any state from a
-     mouse or a tap. Only a keyboard gets a thin 1px line (:focus-visible),
-     white here because this site is monochrome. */
-  .links-logo-trigger { appearance: none; width: min(74vw, 280px); min-height: 44px; border: none; border-radius: 0; background: none; padding: 0.25rem; cursor: pointer; outline: none; box-shadow: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity 0.2s ease; }
-  .links-logo-trigger:hover { opacity: 0.7; }
-  .links-logo-trigger:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
-  .links-logo-trigger img { width: 100%; height: auto; }
-  .links-tagline { margin: 0; color: var(--muted); font: 0.66rem/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; }
-  .links-socials { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; margin: 1rem 0 1.35rem; }
-  .links-socials a { display: grid; place-items: center; width: 44px; height: 44px; color: #aaa; transition: color 0.2s ease, transform 0.2s ease; }
-  .links-socials a:hover { color: white; transform: translateY(-2px); }
-  .links-socials :global(svg) { width: 23px; height: 23px; }
-  .links-actions { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 0 2rem; }
-  .links-actions a { min-width: 0; min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.25rem; border: 1px solid var(--line); text-decoration: none; background: #101010; }
-  .links-actions a:hover { border-color: #777; background: #181818; }
-  .links-actions a > span { flex-shrink: 0; }
-  .links-home { font: 0.8rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; }
-  .links-recent { padding: 0; margin: 0; }
-  .links-section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding-top: 1.25rem; margin-bottom: 1rem; }
-  .links-section-head h2 { margin: 0; font: 500 0.8rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.13em; }
-  .links-section-head a { min-height: 44px; display: flex; align-items: center; gap: 0.5rem; font: 0.7rem var(--font-mono); color: #aaa; text-decoration: none; }
-  .links-content-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  .links-gear { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; padding: 1.15rem; border: 1px solid var(--line); text-decoration: none; }
-  .links-gear > span { color: #aaa; font-size: 0.85rem; }
-  .links-gear strong { font: 0.7rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; }
-  .links-footer { display: flex; justify-content: space-between; gap: 1rem; padding-top: 2rem; color: #777; font-size: 0.75rem; }
-  .links-footer a { min-height: 44px; display: flex; align-items: center; }
-  @media (max-width: 600px) {
-    .links-content-grid { grid-template-columns: minmax(0, 1fr); }
-    .links-actions a { min-width: 0; min-height: 64px; padding: 0.85rem; }
-    .links-gear { align-items: flex-start; flex-direction: column; gap: 0.4rem; }
-  }
-  @media (prefers-reduced-motion: reduce) { .links-socials a, .links-logo-trigger { transition: none; } }
+  /* The homepage signup, stacked to fit the column. */
+  :global(#site .lh-newsletter .newsletter) { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 22px 20px; }
+  :global(.lh-newsletter .newsletter-title) { font-size: clamp(1.6rem, 6vw, 30px); margin-bottom: 8px; }
+  :global(.lh-newsletter .newsletter-lede) { font-size: max(0.95rem, 14px); line-height: 1.5; }
 </style>

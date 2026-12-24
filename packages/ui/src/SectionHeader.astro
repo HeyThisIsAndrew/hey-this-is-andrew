@@ -25,8 +25,10 @@ interface Props {
   id?: string;
   /** Heading level to maintain semantic hierarchy. Defaults to h2. */
   as?: 'h2' | 'h3' | 'h4';
-  /** 'chip': a metadata chip in place of the big title (see above). */
-  variant?: 'default' | 'chip';
+  /** 'chip': a metadata chip in place of the big title (see above).
+   *  'rule': a tick, the title, a hairline to the edge, the link: one line
+   *  that marks a new section without taking a screen to do it. */
+  variant?: 'default' | 'chip' | 'rule';
 }
 
 const { kicker, title, lede, linkLabel, linkHref, linkExternal = false, id, as: HeadingTag = 'h2', variant = 'default' } = Astro.props;
@@ -34,7 +36,21 @@ const headingId =
   id ?? `sec-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`;
 ---
 
-{variant === 'chip' ? (
+{variant === 'rule' ? (
+<div class="sec-rule-head" data-sec-head>
+  <div class="srh-row">
+    <HeadingTag class="srh-title" id={headingId}>{title}</HeadingTag>
+    {kicker && <span class="srh-kicker">{kicker}</span>}
+    <span class="srh-line" aria-hidden="true"></span>
+    {linkLabel && linkHref && (
+      <a class="srh-link" href={linkHref} target={linkExternal ? '_blank' : undefined} rel={linkExternal ? 'noopener' : undefined}>
+        {linkLabel} <span aria-hidden="true">{linkExternal ? '\u2197' : '\u2192'}</span>
+      </a>
+    )}
+  </div>
+  {lede && <p class="srh-lede">{lede}</p>}
+</div>
+) : variant === 'chip' ? (
 <div class="sec-head-chip" data-align-logo data-sec-head>
   <div class="sec-chips">
     <HeadingTag class="sec-chip sec-chip--title" id={headingId}>{title}</HeadingTag>
@@ -96,6 +112,16 @@ const headingId =
 )}
 
 <style>
+  .sec-rule-head { width: 100%; margin-bottom: clamp(16px, 1.8vw, 26px); }
+  .srh-row { display: flex; align-items: center; gap: 8px 16px; min-height: 44px; }
+  .srh-title { flex: 0 1 auto; margin: 0; padding-left: 14px; border-left: 4px solid var(--color-accent-text, #ededed); font: 700 clamp(1.65rem, 2.6vw, 2.75rem) / 1 var(--font-section, var(--font-display)); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); text-wrap: balance; }
+  .srh-kicker { flex: none; padding: 5px 9px; border: 1px solid var(--hairline-strong); font: 600 max(0.68rem, 11px) / 1.2 var(--font-body); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted, #9a9a9a); }
+  .srh-line { flex: 1 1 24px; height: 1px; background: var(--hairline-strong); }
+  .srh-link { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: 600 max(0.75rem, 12px) / 1.2 var(--font-body); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+  .srh-link:hover, .srh-link:focus-visible { text-decoration: underline; text-underline-offset: 6px; }
+  .srh-lede { margin: 8px 0 0; max-width: 62ch; font-size: max(1rem, 15px); line-height: 1.55; color: var(--text-muted, #9a9a9a); }
+  @media (max-width: 599px) { .srh-kicker { display: none; } .srh-row { gap: 12px; } }
+
   .sec-head-chip {
     width: 100%;
     margin-bottom: clamp(0.75rem, 1.4vw, 1.1rem);

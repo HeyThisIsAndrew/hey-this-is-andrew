@@ -1,0 +1,100 @@
+---
+/**
+ * DirectoryFooter (@andrew/ui): the full footer. Brand block on the left,
+ * link columns in the middle, every account by name on the right, legal row
+ * underneath. Footer.astro stays the compact, centred one; a site picks.
+ * Same root class, so page rules written for `.site-footer` still apply.
+ */
+import type { FooterLink, LogoAsset, SocialLink } from './types';
+
+interface Props {
+  logo: LogoAsset;
+  homeHref: string;
+  tagline: string;
+  groups: { label: string; links: (FooterLink & { external?: boolean })[] }[];
+  socials: SocialLink[];
+  followLabel?: string;
+  copyright: string;
+  legal: FooterLink[];
+  notes?: string[];
+}
+const { logo, homeHref, tagline, groups, socials, followLabel = 'Follow', copyright, legal, notes = [] } = Astro.props;
+---
+<footer class="site-footer site-footer--directory">
+  <div class="df-inner">
+    <div class="df-brand">
+      <a class="df-home" href={homeHref} aria-label={`${logo.alt}, home`}>
+        <img src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} loading="lazy" decoding="async" />
+      </a>
+      <p class="df-tagline">{tagline}</p>
+      <slot name="brand" />
+    </div>
+    <div class="df-groups">
+      {groups.map((g) => (
+        <nav aria-label={g.label}>
+          <p class="df-label">{g.label}</p>
+          <ul>
+            {g.links.map((l) => <li><a class="df-link" href={l.href} target={l.external ? '_blank' : undefined} rel={l.external ? 'noopener' : undefined}>{l.label}{l.external && <span aria-hidden="true"> &#8599;</span>}</a></li>)}
+          </ul>
+        </nav>
+      ))}
+    </div>
+    <div class="df-follow">
+      <p class="df-label">{followLabel}</p>
+      <ul class="df-socials" aria-label="Social links">
+        {socials.map((s) => (
+          <li>
+            <a href={s.href} target="_blank" rel="me noopener">
+              {s.icon.trim().startsWith('<svg') ? <Fragment set:html={s.icon} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><Fragment set:html={s.icon} /></svg>}
+              <span>{s.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+  <div class="df-bottom">
+    <p>{copyright}</p>
+    {notes.length > 0 && <p>{notes.join(' ')}</p>}
+    <p class="df-legal">{legal.map((l) => <a href={l.href}>{l.label}</a>)}</p>
+  </div>
+</footer>
+
+<style>
+  .site-footer--directory {
+    border-top: 1px solid var(--hairline-strong);
+    background: radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.05), transparent 45%), var(--surface);
+    padding: clamp(40px, 5vw, 72px) clamp(20px, 3.5vw, 64px) max(24px, env(safe-area-inset-bottom));
+    margin-top: clamp(32px, 4vw, 56px);
+  }
+  .df-inner, .df-bottom { max-width: var(--maxw); margin-inline: auto; }
+  .df-inner { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 1.5fr) minmax(280px, 1.1fr); gap: 40px clamp(32px, 5vw, 96px); padding-bottom: clamp(32px, 4vw, 56px); }
+  .site-footer--directory ul { list-style: none; margin: 0; padding: 0; }
+  .df-home { display: inline-flex; align-items: center; min-height: 44px; transition: opacity 0.2s ease; }
+  .df-home:hover { opacity: 0.8; }
+  .df-home img { display: block; width: clamp(180px, 16vw, 260px); height: auto; }
+  .df-tagline { margin: 14px 0 0; max-width: 28ch; font: 700 max(1rem, 15px) / 1.4 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .df-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 32px; }
+  .df-label { margin: 0 0 14px; padding-left: 10px; border-left: 3px solid var(--color-accent-text); font: 700 max(1.05rem, 15px) / 1.2 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); }
+  .df-link { position: relative; display: inline-flex; align-items: center; min-height: 34px; box-sizing: border-box; padding-block: 6px; font: 500 max(0.95rem, 14px) / 1.3 var(--font-body); color: var(--text-muted); text-decoration: none; transition: color 0.2s ease; }
+  .df-link:hover, .df-link:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 5px; }
+  .df-socials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .df-socials a { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 0 14px; border: 1px solid var(--hairline-strong); background: rgba(255, 255, 255, 0.025); color: var(--text); font: 600 max(0.85rem, 13px) / 1.2 var(--font-body); text-decoration: none; transition: border-color 0.2s ease, background-color 0.2s ease; }
+  .df-socials a:hover { border-color: var(--ink); background: rgba(255, 255, 255, 0.07); }
+  .df-socials :global(svg) { width: 18px; height: 18px; flex: none; }
+  .df-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding-top: 16px; border-top: 1px solid var(--hairline); font-size: max(0.8rem, 12px); color: var(--text-muted); }
+  .df-bottom p { margin: 0; }
+  .df-legal { display: flex; gap: 20px; }
+  .df-legal a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 4px; }
+  @media (max-width: 1099px) {
+    .df-inner { grid-template-columns: 1fr 1fr; }
+    .df-brand { grid-column: 1 / -1; }
+  }
+  @media (max-width: 767px) {
+    .df-inner { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .df-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+    .df-bottom { flex-direction: column; align-items: flex-start; }
+  }
+  @media (pointer: coarse), (max-width: 1023px) { .df-link { min-height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { .site-footer--directory a { transition: none; } }
+</style>

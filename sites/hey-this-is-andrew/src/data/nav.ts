@@ -62,8 +62,51 @@ export const NAV_LINKS: NavItem[] = [
   { label: 'Work With Me', href: WORK_WITH_ME_HREF, section: 'client-work', subsections: [] },
 ];
 
+/** The header's one action, on the right of the logo. */
+export const NAV_ACTION = { label: 'Subscribe', href: 'https://www.youtube.com/@HeyThisIsAndrew?sub_confirmation=1', external: true };
+
+/** The quieter columns in the header's menu. */
+export const NAV_GROUPS: { label: string; links: (FooterLink & { external?: boolean })[] }[] = [
+  {
+    label: 'The brands',
+    links: [
+      { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
+      { label: 'Capture Create Caffeinate', href: page('ccc') },
+    ],
+  },
+  {
+    label: 'More',
+    links: [
+      { label: 'Latest updates', href: page('latest') },
+      { label: 'All my links', href: page('links') },
+      { label: 'Press kit', href: `${page('about')}#press` },
+    ],
+  },
+];
+
 export const FOOTER_EXPLORE: FooterLink[] = [
   ...NAV_LINKS.map(({ label, href }) => ({ label, href })),
+];
+
+/** The full footer's columns (DirectoryFooter). */
+export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: boolean })[] }[] = [
+  { label: 'Explore', links: FOOTER_EXPLORE },
+  {
+    label: 'The brands',
+    links: [
+      { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
+      { label: 'Capture Create Caffeinate', href: page('ccc') },
+    ],
+  },
+  {
+    label: 'More',
+    links: [
+      { label: 'Latest updates', href: page('latest') },
+      { label: 'All my links', href: page('links') },
+      { label: 'Press kit', href: `${page('about')}#press` },
+      { label: 'RSS', href: `${base}/rss.xml` },
+    ],
+  },
 ];
 
 export const FOOTER_UTILITY: FooterLink[] = [{ label: 'Sitemap', href: page('sitemap') }];

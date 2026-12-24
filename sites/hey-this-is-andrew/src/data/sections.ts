@@ -4,6 +4,7 @@ export const HOME_SECTIONS: PageSection[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'directory', label: 'Brands' },
   { id: 'latest-videos', label: 'Videos' },
+  { id: 'latest-writing', label: 'Writing' },
   { id: 'gear', label: 'Gear' },
   { id: 'services', label: 'What I do' },
   { id: 'newsletter', label: 'Newsletter' }

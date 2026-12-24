@@ -123,3 +123,59 @@ export interface ArticleTocEntry {
   text: string;
   level: number;
 }
+
+// ── LinksHub ────────────────────────────────────────────────────────────
+
+/** A picture by URL. Local files: pass what `getImage()` returns. */
+export interface PictureAsset {
+  src: string;
+  srcset?: string;
+  sizes?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface LinksHubLink {
+  label: string;
+  href: string;
+  /** Opens in a new tab. */
+  external?: boolean;
+}
+
+export interface LinksHubSocial extends SocialLink {
+  /** The account name under the platform's, e.g. "@name". */
+  handle?: string;
+}
+
+/** The one campaign to put above the accounts. */
+export interface LinksHubFeature {
+  eyebrow?: string;
+  title: string;
+  deck?: string;
+  cta: string;
+  href: string;
+  external?: boolean;
+  art?: PictureAsset;
+}
+
+export interface LinksHubBrand {
+  name: string;
+  href: string;
+  external?: boolean;
+  logo?: PictureAsset;
+  art?: PictureAsset;
+  /** A CSS colour for the tile's top edge. */
+  accent?: string;
+}
+
+export interface LinksHubTile {
+  title: string;
+  href: string;
+  external?: boolean;
+  /** "Video", "Article": the badge on the picture. */
+  format?: string;
+  meta?: string;
+  art?: PictureAsset | null;
+  /** Play in the site's own video player instead of following `href`. */
+  playerUrl?: string;
+}

@@ -14,7 +14,9 @@ const MAX_SHIFT = 96;
 
 function align(): void {
   const logo = document.querySelector<HTMLElement>('.site-nav .wordmark');
-  if (!logo) return;
+  // A centred logo (Masthead) has no left edge to line up with: the tags
+  // keep the page's own column.
+  if (!logo || logo.closest('[data-masthead]')) return;
   const target = logo.getBoundingClientRect().left;
   document.querySelectorAll<HTMLElement>('[data-align-logo]').forEach((el) => {
     el.style.marginLeft = '';
