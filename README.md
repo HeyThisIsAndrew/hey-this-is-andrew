@@ -56,7 +56,7 @@ mistake; it is ignored by git, delete it whenever you see it.
 
 ### Publishing
 
-The live site is <https://heythisisandrew.github.io/hey-this-is-andrew/>.
+The live site is <https://hey-this-is-andrew.heythisisandrewb.workers.dev/>. The old GitHub Pages address forwards there.
 Anything that lands on `main` publishes itself in about two minutes; the
 **Actions** tab on GitHub shows the progress (green tick = live). Branches
 never publish, which is why `./site [site-name] review <branch>` exists.

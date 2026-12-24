@@ -1,3 +1,7 @@
+# The site lives on Cloudflare (cloudflare.yml). The old GitHub Pages address
+# only forwards there, page for page, so its job builds nothing and waits for
+# nothing. The checks that used to run before a Pages build still run here on
+# every push, and still fail loudly.
 name: Deploy to GitHub Pages
 
 on:
@@ -22,8 +26,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build site
+  checks:
+    name: Builds and unit tests
     runs-on: ubuntu-latest
     # Content syncs push with GITHUB_TOKEN (which does not trigger on: push);
     # only redeploy via workflow_run when the sync actually succeeded.
@@ -61,12 +65,6 @@ jobs:
         run: pnpm -r --if-present test
         env:
           BASE_PATH: /hey-this-is-andrew/reelay/
-      - name: Sync Instagram photos
-        run: pnpm --filter hey-this-is-andrew run sync:instagram -- --profile ccc --execute
-        continue-on-error: true
-        env:
-          CCC_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.CCC_INSTAGRAM_ACCESS_TOKEN }}
-          CCC_INSTAGRAM_USER_ID: ${{ secrets.CCC_INSTAGRAM_USER_ID }}
       - name: Build site
         run: pnpm --filter hey-this-is-andrew build
         env:
@@ -76,23 +74,23 @@ jobs:
         run: pnpm --filter hey-this-is-andrew exec node scripts/audit-dist.mjs
         env:
           BASE_PATH: /hey-this-is-andrew/
-      - name: Add the Reelay preview to the site
-        run: cp -R sites/reelay/dist sites/hey-this-is-andrew/dist/reelay
-      - name: Add the Netta preview to the site
-        run: cp -R sites/netta-henna-and-feathered-soul/dist sites/hey-this-is-andrew/dist/netta
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./sites/hey-this-is-andrew/dist
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: Forward the old address
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # 404.html is what Pages serves for every other old address.
+      - name: Write the forwarding pages
+        run: mkdir -p forward && cp .github/pages-forward/index.html forward/index.html && cp .github/pages-forward/index.html forward/404.html
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./forward
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

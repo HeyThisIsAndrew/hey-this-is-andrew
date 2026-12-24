@@ -170,42 +170,32 @@ export const PRODUCT_NAV = [
   { id: 'tech-specs', label: 'Tech Specs', href: `${homeUrl}#tech-specs`, match: [] },
 ];
 
+/* The site's sections. The header's bar shows them without Overview (the logo
+   is the way home) and Download (the button on the right); the menu shows all. */
 export const NAV_LINKS: NavItem[] = [
-  {
-    label: 'Overview',
-    href: `${homeUrl}#studio-preview`,
-    section: 'studio-preview',
-    spy: ['studio-preview'],
-    subsections: [
-      { label: 'The Studio', href: `${homeUrl}#studio-preview`, kicker: 'Tour' },
-      { label: 'Works with', href: `${homeUrl}#works-with`, kicker: 'Platforms' },
-      { label: 'Privacy by design', href: `${homeUrl}#data-topology`, kicker: 'Data' },
-      { label: 'Tech Specs', href: `${homeUrl}#tech-specs`, kicker: 'Specs' },
-    ],
-  },
-  {
-    label: 'Features',
-    href: href('/features'),
-    section: 'features',
-    spy: ['four-pillars'],
-    subsections: [
-      { label: 'Library and Player', href: href('/features/library'), kicker: 'Bring in' },
-      { label: 'Content Board', href: href('/features/pipeline'), kicker: 'Get ready' },
-      { label: 'Automations', href: href('/features/automations'), kicker: 'Repeat' },
-      { label: 'Agents', href: href('/ai'), kicker: 'Connect' },
-    ],
-  },
+  { label: 'Overview', href: homeUrl, section: 'overview', subsections: [] },
+  { label: 'Features', href: href('/features'), section: 'features', subsections: [] },
+  { label: 'Agents', href: href('/ai'), section: 'agents', subsections: [] },
   { label: 'Download', href: href('/download'), section: 'download', subsections: [] },
   { label: 'Pricing', href: href('/pricing'), section: 'pricing', subsections: [] },
+  { label: 'Help', href: href('/support'), section: 'support', subsections: [] },
+];
+export const NAV_ACTION = { label: 'Download', href: href('/download') };
+export const NAV_GROUPS = [
   {
-    label: 'Help',
-    href: href('/support'),
-    section: 'support',
-    subsections: [
-      { label: 'Help and FAQ', href: href('/support'), kicker: 'Help' },
-      { label: 'Contact', href: href('/contact'), kicker: 'Email' },
-      { label: 'Security', href: href('/security'), kicker: 'Trust' },
-      { label: 'Changelog', href: href('/changelog'), kicker: 'New' },
+    label: 'Inside Reelay',
+    links: [
+      { label: 'Library and Player', href: href('/features/library') },
+      { label: 'Content Board', href: href('/features/pipeline') },
+      { label: 'Automations', href: href('/features/automations') },
+    ],
+  },
+  {
+    label: 'More',
+    links: [
+      { label: 'Contact', href: href('/contact') },
+      { label: 'Security', href: href('/security') },
+      { label: 'Changelog', href: href('/changelog') },
     ],
   },
 ];

@@ -615,10 +615,12 @@ async function runVerification() {
       if (pnavBars.length > 0) failures.push(`Duplicate persistent navigation bar (.pnav) detected on /features/library/`);
       else passedChecks.push('Zero duplicate navigation bars outside homepage');
 
-      // 2. Primary nav dropdown contains feature chapters
-      const featureSubLinks = await pg.$$eval('.dropdown-menu a[href*="/features/"], .dropdown-menu a[href*="/ai"]', (as) => as.length);
-      if (featureSubLinks < 4) failures.push(`Primary nav Features dropdown has ${featureSubLinks} links, expected at least 4`);
-      else passedChecks.push('Primary nav: 4 feature chapters in Features dropdown');
+      // 2. The header's menu reaches every feature chapter, and shows them
+      await pg.click('[data-mh-toggle]');
+      await pg.waitForTimeout(300);
+      const featureSubLinks = await pg.$$eval('#site-menu a[href*="/features/"], #site-menu a[href*="/ai"]', (as) => as.filter((a) => a.getBoundingClientRect().height > 0).length);
+      if (featureSubLinks < 4) failures.push(`The menu shows ${featureSubLinks} feature chapters, expected at least 4`);
+      else passedChecks.push('Header menu: the 4 feature chapters are in it');
 
       await pg.goto(`${baseUrl}/`, { waitUntil: 'load' });
       const rows = await pg.$$eval('#works-with tbody tr', (r) => r.length);
@@ -636,14 +638,14 @@ async function runVerification() {
       else passedChecks.push('Zero duplicate mobile menu toggles on mobile');
 
       // Unified mobile menu opens, displays subsections, and closes with Escape
-      const before = await pp.isVisible('#mobile-menu a >> nth=0');
-      await pp.click('.menu-btn');
+      const before = await pp.isVisible('#site-menu a >> nth=0');
+      await pp.click('[data-mh-toggle]');
       await pp.waitForTimeout(400);
-      const expanded = await pp.getAttribute('.menu-btn', 'aria-expanded');
-      const after = await pp.isVisible('#mobile-menu a >> nth=0');
+      const expanded = await pp.getAttribute('[data-mh-toggle]', 'aria-expanded');
+      const after = await pp.isVisible('#site-menu a >> nth=0');
       await pp.keyboard.press('Escape');
       await pp.waitForTimeout(300);
-      const closed = await pp.getAttribute('.menu-btn', 'aria-expanded');
+      const closed = await pp.getAttribute('[data-mh-toggle]', 'aria-expanded');
       if (before || expanded !== 'true' || !after || closed !== 'false') {
         failures.push(`Unified mobile menu: hidden-first ${!before}, opens ${expanded}, links shown ${after}, Escape closes ${closed}`);
       } else {
@@ -904,7 +906,7 @@ async function runVerification() {
         await pg.waitForTimeout(100);
         const found = await pg.evaluate((vw) => {
           const out = new Set();
-          const skip = (el) => el.closest('[aria-hidden="true"], .sr-only, svg, .mobile-menu, [hidden]');
+          const skip = (el) => el.closest('[aria-hidden="true"], .sr-only, svg, .mh-menu, [hidden]');
           const scrollerOf = (el) => {
             for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
               if (['auto', 'scroll'].includes(getComputedStyle(a).overflowX)) return a;
@@ -1085,7 +1087,7 @@ async function runVerification() {
     // -------------------------------------------------------------
     // TEST SUITE 17: Phone menu is top level; sections live in the pane
     // -------------------------------------------------------------
-    // The phone menu lists the five sections and fits the screen without
+    // The phone menu lists the site's six pages and fits the screen without
     // scrolling. A page's own sections are in the side pane, titled with
     // the page's name; picking an entry opens that accordion row.
     console.log('\n--- 17. Testing Phone Menu and Side Pane ---');
@@ -1093,19 +1095,19 @@ async function runVerification() {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       const pg = await ctx.newPage();
       await pg.goto(`${baseUrl}/features/library/`, { waitUntil: 'load' });
-      await pg.click('.menu-btn');
+      await pg.click('[data-mh-toggle]');
       await pg.waitForTimeout(300);
       const menu = await pg.evaluate(() => {
-        const m = document.querySelector('#mobile-menu');
+        const m = document.querySelector('#site-menu');
         return {
-          top: m.querySelectorAll('.mobile-main-link').length,
-          sub: m.querySelectorAll('.mobile-sub-list, .mobile-sub-link').length,
+          top: m.querySelectorAll('.mh-menu-link').length,
+          sections: m.querySelectorAll('[data-mh-contents], a[href*="#"]').length,
           scrolls: m.scrollHeight > m.clientHeight + 1,
         };
       });
-      if (menu.top !== 5 || menu.sub || menu.scrolls) failures.push(`Phone menu: ${menu.top} top-level links, ${menu.sub} sub-links, scrolls ${menu.scrolls}`);
-      else passedChecks.push('Phone menu: the 5 sections only, no sub-lists, fits the screen without scrolling');
-      await pg.click('.menu-btn');
+      if (menu.top !== 6 || menu.sections || menu.scrolls) failures.push(`Phone menu: ${menu.top} top-level links, ${menu.sections} page sections, scrolls ${menu.scrolls}`);
+      else passedChecks.push('Phone menu: the 6 pages, no page sections, fits the screen without scrolling');
+      await pg.click('[data-mh-toggle]');
       await pg.waitForTimeout(200);
       // The pane lists TOP-LEVEL sections only: never an accordion row, never
       // "Top", and a jump never opens anything (the owner's rule).
@@ -1141,7 +1143,7 @@ async function runVerification() {
           const pn = document.querySelector('.page-nav');
           const pr = pn && !pn.hidden ? pn.getBoundingClientRect() : null;
           return {
-            menu: shown(document.querySelector('.menu-btn')),
+            menu: shown(document.querySelector('[data-mh-toggle]')),
             links: shown(document.querySelector('.desktop-nav')),
             corner: pr ? pr.top > innerHeight * 0.6 && pr.width <= 46 : true,
             h1: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize) <= innerHeight * 0.14,

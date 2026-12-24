@@ -22,7 +22,9 @@
  * It keeps the hooks the other shared parts look for (.site-nav, .wordmark,
  * .nav-link, .nav-right-actions, #site-header, data-action="open-search"),
  * so it is a drop-in for Nav.astro. Theme it with --masthead-bg,
- * --masthead-accent (the underlines) and --masthead-hover (link text).
+ * --masthead-accent (the underlines), --masthead-hover (link text),
+ * --masthead-ink, -ink-2 and -ink-3 (text, strong to quiet), --masthead-line,
+ * --masthead-shadow and --masthead-shade (the page behind the open menu).
  */
 import type { LogoAsset, NavItem, SocialLink } from './types';
 
@@ -38,6 +40,9 @@ interface Props {
   action?: { label: string; href: string; external?: boolean };
   /** Extra link groups in the menu. */
   groups?: { label: string; links: { label: string; href: string; external?: boolean }[] }[];
+  /** List the page's own sections in the menu. Off for a site whose side
+      panel (PageNav) stays on screen at every width. */
+  pageSections?: boolean;
   /** A row of icons at the foot of the menu. */
   socials?: SocialLink[];
   search?: { label?: string; ariaLabel: string; title?: string; mobileText: string; keyShortcuts?: string };
@@ -51,6 +56,7 @@ const {
   links,
   action,
   groups = [],
+  pageSections = true,
   socials = [],
   search,
   labels = {},
@@ -70,7 +76,8 @@ const isCurrent = (item: NavItem) =>
     return currentPath === path || currentPath.startsWith(`${path}/`);
   });
 const isExact = (href: string) => !href.includes('#') && pathOf(href) === currentPath;
-const barLinks = links.filter((l) => !isHomeLink(l.href));
+/* Home is the logo, and the action is already on the right: neither twice. */
+const barLinks = links.filter((l) => !isHomeLink(l.href) && l.href !== action?.href);
 ---
 <div class="safe-area-blackout" aria-hidden="true"></div>
 <header class="site-nav masthead" id="site-header" data-home-path={homePath} data-masthead>
@@ -91,7 +98,11 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     </div>
 
     <a class="mh-logo wordmark" href={homeHref} aria-label={homeLabel} data-logo-home={isHome ? true : undefined}>
-      <img src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} class="wordmark-logo" />
+      {logo.darkSrc ? (
+        <picture><source media="(prefers-color-scheme: dark)" srcset={logo.darkSrc} /><img src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} class="wordmark-logo" /></picture>
+      ) : (
+        <img src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} class="wordmark-logo" />
+      )}
     </a>
 
     <div class="mh-right nav-right-actions">
@@ -153,10 +164,12 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
             </ul>
           </nav>
         ))}
-        <nav class="mh-col mh-col--contents" aria-label={L.contents} data-mh-contents hidden>
-          <p class="mh-head" aria-hidden="true">{L.contents}</p>
-          <ul class="mh-quiet" data-mh-contents-list></ul>
-        </nav>
+        {pageSections && (
+          <nav class="mh-col mh-col--contents" aria-label={L.contents} data-mh-contents hidden>
+            <p class="mh-head" aria-hidden="true">{L.contents}</p>
+            <ul class="mh-quiet" data-mh-contents-list></ul>
+          </nav>
+        )}
       </div>
       {socials.length > 0 && (
         <ul class="mh-socials" aria-label={L.follow}>
@@ -206,9 +219,10 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
 
     // ─── The menu ────────────────────────────────────────────────────────
     // The page's own sections, from the panel that already lists them.
-    const contents = nav.querySelector<HTMLElement>('[data-mh-contents]')!;
-    const contentsList = nav.querySelector<HTMLElement>('[data-mh-contents-list]')!;
+    const contents = nav.querySelector<HTMLElement>('[data-mh-contents]');
+    const contentsList = nav.querySelector<HTMLElement>('[data-mh-contents-list]');
     const fillContents = () => {
+      if (!contents || !contentsList) return;
       const entries = Array.from(document.querySelectorAll<HTMLAnchorElement>('#page-nav [data-pn-link]'));
       contentsList.replaceChildren(
         ...entries.map((entry) => {
@@ -361,9 +375,9 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px);
     background: var(--masthead-bg, #0a0a0a);
-    border-bottom: 1px solid #2a2a2a;
+    border-bottom: 1px solid var(--masthead-line, #2a2a2a);
     --mh-accent: var(--masthead-accent, #f5f5f5);
-    --mh-hover: var(--masthead-hover, #fff);
+    --mh-hover: var(--masthead-hover, var(--masthead-ink, #fff));
     --mh-inset: 32px;
   }
   .site-nav.menu-open {
@@ -428,7 +442,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
   .mh-toggle {
     width: 44px;
     padding: 0;
-    color: #fff;
+    color: var(--masthead-ink, #fff);
   }
   .mh-bars {
     display: inline-flex;
@@ -449,10 +463,10 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     gap: 10px;
     min-width: 44px;
     padding: 0 4px;
-    color: #b8b8b8;
+    color: var(--masthead-ink-3, #b8b8b8);
   }
   .mh-search:is(:hover, :focus-visible) {
-    color: #fff;
+    color: var(--masthead-ink, #fff);
   }
   .mh-search-label,
   .mh-action {
@@ -489,7 +503,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: #fff;
+    color: var(--masthead-ink, #fff);
     text-decoration: none;
     white-space: nowrap;
   }
@@ -519,7 +533,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     z-index: 1;
     height: 44px;
     box-sizing: border-box;
-    border-top: 1px solid #2a2a2a;
+    border-top: 1px solid var(--masthead-line, #2a2a2a);
     overflow: hidden;
     transition: height 280ms cubic-bezier(0.33, 1, 0.68, 1), opacity 220ms ease-out, border-color 220ms ease-out;
   }
@@ -555,7 +569,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     justify-content: center;
     min-width: 44px;
     height: 44px;
-    color: #d8d8d8;
+    color: var(--masthead-ink-2, #d8d8d8);
     font-family: var(--font-body, sans-serif);
     font-size: 13px;
     font-weight: 600;
@@ -581,7 +595,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     color: var(--mh-hover);
   }
   .nav-link.active {
-    color: #fff;
+    color: var(--masthead-ink, #fff);
   }
   .nav-link:is(:hover, :focus-visible, .active)::after {
     transform: scaleX(1);
@@ -597,11 +611,11 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     max-height: calc(100dvh - var(--nav-bar-h));
     overflow-y: auto;
     overscroll-behavior: contain;
-    background: #0a0a0a;
+    background: var(--masthead-bg, #0a0a0a);
     border-top: 2px solid var(--mh-accent);
-    border-bottom: 1px solid #2a2a2a;
+    border-bottom: 1px solid var(--masthead-line, #2a2a2a);
     /* The far shadow dims the page behind it; the clip keeps it off row 1. */
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.85), 0 0 0 200vmax rgba(0, 0, 0, 0.62);
+    box-shadow: var(--masthead-shadow, 0 24px 48px rgba(0, 0, 0, 0.85)), 0 0 0 200vmax var(--masthead-shade, rgba(0, 0, 0, 0.62));
     clip-path: inset(0 0 -200vmax);
     opacity: 0;
     transform: translateY(-6px);
@@ -639,7 +653,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     flex: 1 1 0;
     min-width: 0;
     padding-inline: 32px;
-    border-left: 1px solid #2a2a2a;
+    border-left: 1px solid var(--masthead-line, #2a2a2a);
   }
   .mh-col[hidden] {
     display: none;
@@ -653,7 +667,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
   }
   .mh-head {
     margin: 0 0 14px;
-    color: #a8a8a8;
+    color: var(--masthead-ink-3, #a8a8a8);
     font-family: var(--font-body, sans-serif);
     font-size: 11px;
     font-weight: 600;
@@ -674,7 +688,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     justify-content: space-between;
     min-height: 44px;
     padding-left: 14px;
-    color: #d8d8d8;
+    color: var(--masthead-ink-2, #d8d8d8);
     font-family: var(--font-display, sans-serif);
     font-size: 23px;
     font-weight: 700;
@@ -696,7 +710,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     transition: background-color 160ms ease;
   }
   .mh-menu-link:is(:hover, :focus-visible, .active) {
-    color: #fff;
+    color: var(--masthead-ink, #fff);
   }
   .mh-menu-link:is(:hover, :focus-visible, .active)::before {
     background: var(--mh-accent);
@@ -711,7 +725,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     min-height: 36px;
     padding: 4px 0;
     box-sizing: border-box;
-    color: #b8b8b8;
+    color: var(--masthead-ink-3, #b8b8b8);
     font-family: var(--font-body, sans-serif);
     font-size: 14px;
     line-height: 1.3;
@@ -719,7 +733,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     transition: color 160ms ease;
   }
   .mh-quiet :global(.mh-quiet-link:is(:hover, :focus-visible, [aria-current])) {
-    color: #fff;
+    color: var(--masthead-ink, #fff);
   }
   .mh-socials {
     display: flex;
@@ -735,18 +749,18 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     justify-content: center;
     width: 44px;
     height: 44px;
-    color: #a8a8a8;
+    color: var(--masthead-ink-3, #a8a8a8);
     transition: color 160ms ease;
   }
   .mh-socials a:is(:hover, :focus-visible) {
-    color: #fff;
+    color: var(--masthead-ink, #fff);
   }
   .mh-socials :global(svg) {
     width: 20px;
     height: 20px;
   }
   .site-nav :is(a, button):focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--masthead-ink, #fff);
     outline-offset: 2px;
   }
   .nav-link:focus-visible,
@@ -768,7 +782,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     .site-nav {
       --mh-inset: 16px;
       background: var(--chrome, #000);
-      border-bottom-color: rgba(255, 255, 255, 0.12);
+      border-bottom-color: var(--masthead-line, rgba(255, 255, 255, 0.12));
     }
     .mh-top {
       height: 64px;
@@ -788,7 +802,7 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     }
     .mh-menu {
       height: calc(100dvh - var(--nav-bar-h));
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      border-top: 1px solid var(--masthead-line, rgba(255, 255, 255, 0.12));
     }
     .mh-menu-inner {
       padding: 16px var(--mh-inset) max(24px, env(safe-area-inset-bottom, 0px));
@@ -803,9 +817,9 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
       padding: 0 14px;
       box-sizing: border-box;
       background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      border: 1px solid var(--masthead-line, rgba(255, 255, 255, 0.16));
       border-radius: 0;
-      color: #b8b8b8;
+      color: var(--masthead-ink-3, #b8b8b8);
       font-family: var(--font-body, sans-serif);
       font-size: 16px;
       text-align: left;
@@ -820,13 +834,13 @@ const barLinks = links.filter((l) => !isHomeLink(l.href));
     .mh-menu-link {
       min-height: 54px;
       padding-right: 4px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid var(--masthead-line, rgba(255, 255, 255, 0.1));
       font-size: 21px;
     }
     .mh-chevron {
       display: block;
       flex: none;
-      color: rgba(245, 245, 245, 0.45);
+      color: var(--masthead-ink-3, rgba(245, 245, 245, 0.45));
     }
     /* The quiet groups read as small print under the big links. */
     .mh-col:not(.mh-col--sections) .mh-head {
