@@ -10,6 +10,7 @@ import SectionHeader from '@andrew/ui/SectionHeader.astro';
 import { getCollection } from 'astro:content';
 import path from 'node:path';
 import { sampleAccent, NEUTRAL_ACCENT } from '../lib/gear-accent';
+import { gearItemId, gearSectionId } from '../lib/gear-anchor';
 
 const gear = (await getCollection('gear')).sort((a, b) => a.data.order - b.data.order);
 
@@ -28,6 +29,37 @@ const collectionTiles = await Promise.all(
     return { ...c, accent, imageSrc: `${siteBase}${c.image}` };
   })
 );
+
+const accentOf = (image: string) => sampleAccent(path.join(process.cwd(), 'public', image));
+
+// The opener: the main camera.
+const HERO = { name: 'Sony a7IV', image: '/gear/sony-a7iv.jpg', note: 'The workhorse body' };
+const heroAccent = await accentOf(HERO.image);
+
+// The picture that stands for each category. The desk has no photo of its
+// own on file yet, so it borrows the desk mic.
+const INDEX_IMAGE: Record<string, string> = {
+  bodies: '/gear/sony-a7cr.jpg',
+  lenses: '/gear/sony-70-200-gm2.jpg',
+  lighting: '/gear/amaran-200d.jpg',
+  tools: '/gear/switchpod.jpg',
+  audio: '/gear/rode-videomicro.jpg',
+  desk: '/gear/shure-mv6.jpg',
+  cafe: '/gear/ascaso-steel-duo.jpg',
+  gaming: '/gear/playstation-portal.jpg',
+};
+const index = await Promise.all(
+  gear.map(async (c) => {
+    const image = INDEX_IMAGE[c.id] ?? HERO.image;
+    return {
+      domId: gearSectionId(c.id),
+      title: c.data.category,
+      count: c.data.items.filter((it) => it.stores.length > 0).length,
+      src: `${siteBase}${image}`,
+      accent: await accentOf(image),
+    };
+  })
+);
 ---
 
 <BaseLayout
@@ -37,19 +69,32 @@ const collectionTiles = await Promise.all(
   topLabel="The Kit"
 >
   <div class="gear-page">
-    <div class="container">
-      <header class="gear-header">
-        <div class="gear-title-block">
-          <h1 class="gear-title">Gear</h1>
-          <p class="gear-lede">Behind the work. Updated as it evolves.</p>
-        </div>
-        <p class="gear-disclosure font-mono" data-affiliate-disclosure>
-          As an Amazon Associate, I earn from qualifying purchases.
-        </p>
-      </header>
-    </div>
+    <header class="gear-hero" style={`--accent: ${heroAccent};`}>
+      <div class="gear-hero-copy">
+        <h1 class="gear-title">Gear</h1>
+        <p class="gear-lede">Behind the work. Updated as it evolves.</p>
+        <p class="gear-disclosure" data-affiliate-disclosure>As an Amazon Associate, I earn from qualifying purchases.</p>
+      </div>
+      <a class="gear-hero-piece" href={`#${gearItemId(HERO.name)}`}>
+        <img src={`${siteBase}${HERO.image}`} width="1500" height="1126" alt={HERO.name} fetchpriority="high" decoding="async" />
+        <span class="gear-hero-caption"><strong>{HERO.name}</strong> {HERO.note}</span>
+      </a>
+    </header>
 
-    <h2 class="vh">Camera and studio kit</h2>
+    <nav class="gear-index" aria-label="Gear categories">
+      <ul role="list">
+        {index.map((c) => (
+          <li>
+            <a href={`#${c.domId}`} style={`--accent: ${c.accent};`}>
+              <img src={c.src} alt="" loading="lazy" decoding="async" />
+              <span class="gear-index-name">{c.title}</span>
+              <span class="gear-index-count">{c.count}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
     <GearGrid categories={gear} />
 
     <div class="container">
@@ -93,50 +138,58 @@ const collectionTiles = await Promise.all(
 </BaseLayout>
 
 <style>
-  .gear-page {
-    width: 100%;
-    padding-top: clamp(28px, 3.4vw, 56px);
-    padding-bottom: clamp(2.5rem, 4vw, 4rem);
+  .gear-page { width: 100%; padding-bottom: clamp(2.5rem, 4vw, 4rem); }
+
+  /* The opener: the camera, as large as the screen allows, on the page itself. */
+  .gear-hero {
+    --edge: clamp(16px, 3vw, 72px);
+    position: relative; isolation: isolate; overflow: hidden;
+    display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center;
+    min-height: min(74svh, 980px); padding: clamp(20px, 2vw, 40px) var(--edge);
+    background: #0d0d0d;
   }
-  .gear-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px 40px;
-    margin-bottom: clamp(20px, 2.2vw, 36px);
+  .gear-hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; background: radial-gradient(ellipse 56% 84% at 69% 48%, rgba(var(--accent), 0.34), rgba(var(--accent), 0.1) 55%, transparent 82%); }
+  .gear-hero-copy { position: relative; z-index: 1; align-self: end; padding-bottom: clamp(8px, 2vw, 36px); }
+  .gear-title { margin: 0; font: 700 clamp(112px, 19.5vw, 400px) / 0.78 var(--font-display); letter-spacing: -0.02em; text-transform: uppercase; color: #fff; }
+  .gear-lede { margin: clamp(22px, 2.4vw, 44px) 0 0; font-size: clamp(18px, 1.55vw, 28px); line-height: 1.35; color: #fff; }
+  .gear-disclosure { margin: 12px 0 0; font-size: clamp(13px, 0.9vw, 16px); line-height: 1.5; color: rgba(255, 255, 255, 0.74); }
+  .gear-hero-piece { position: relative; display: block; color: #fff; text-decoration: none; }
+  .gear-hero-piece img { display: block; width: 100%; height: auto; max-height: min(70svh, 920px); object-fit: contain; transition: scale 1s cubic-bezier(0.25, 1, 0.5, 1); }
+  .gear-hero-caption { position: absolute; right: 0; bottom: 0; font-size: clamp(13px, 0.95vw, 17px); color: rgba(255, 255, 255, 0.8); }
+  .gear-hero-caption strong { margin-right: 6px; color: #fff; }
+  .gear-hero-piece:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+
+  .gear-index { border-block: 1px solid rgba(255, 255, 255, 0.14); background: #0d0d0d; }
+  .gear-index ul { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+  .gear-index li + li { border-left: 1px solid rgba(255, 255, 255, 0.14); }
+  .gear-index a { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; height: 100%; padding: clamp(12px, 1.1vw, 22px); color: #fff; text-decoration: none; }
+  .gear-index a::after { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; background: radial-gradient(ellipse 86% 70% at 50% 34%, rgba(var(--accent), 0.36), transparent 80%); opacity: 0.6; transition: opacity 0.4s ease; }
+  .gear-index img { grid-column: 1 / -1; width: 100%; height: clamp(84px, 8vw, 170px); object-fit: contain; transition: scale 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
+  .gear-index-name { text-wrap: balance; font: 700 clamp(17px, 1.3vw, 26px) / 1 var(--font-display); text-transform: uppercase; }
+  .gear-index-count { font: 600 clamp(13px, 0.9vw, 17px) / 1 var(--font-body); color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
+  .gear-index a:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+  @media (hover: hover) {
+    .gear-hero-piece:hover img { scale: 1.025; }
+    .gear-index a:hover::after { opacity: 1; }
+    .gear-index a:hover img { scale: 1.08; }
   }
-  .gear-title {
-    margin: 0;
-    font: 700 clamp(64px, 9vw, 168px) / 0.84 var(--font-display);
-    letter-spacing: -0.01em;
-    text-transform: uppercase;
-    color: #fff;
+  @media (max-width: 1023px) {
+    .gear-index ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gear-index li:nth-child(4n + 1) { border-left: 0; }
+    .gear-index li:nth-child(n + 5) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
   }
-  .mono-tag {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    font-weight: 500;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--muted);
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid var(--border);
-    padding: 0.3rem 0.65rem;
-    display: inline-block;
+  @media (max-width: 700px) {
+    .gear-hero { grid-template-columns: 1fr; min-height: 0; padding-top: 12px; }
+    .gear-hero::after { background: radial-gradient(ellipse 96% 48% at 50% 32%, rgba(var(--accent), 0.34), rgba(var(--accent), 0.1) 58%, transparent 84%); }
+    .gear-hero-piece { order: -1; }
+    .gear-hero-caption { position: static; display: block; margin-top: 4px; text-align: right; }
+    .gear-title { font-size: 46vw; }
+    .gear-index ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gear-index li:nth-child(odd) { border-left: 0; }
+    .gear-index li:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
   }
-  .gear-lede {
-    margin: 14px 0 0;
-    font-size: clamp(16px, 1.25vw, 22px);
-    line-height: 1.4;
-    color: rgba(255, 255, 255, 0.84);
-  }
-  .gear-disclosure {
-    margin: 0;
-    font-size: max(0.72rem, 11px);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
+  @media (prefers-reduced-motion: reduce) {
+    .gear-hero-piece img, .gear-index img { transition: none; }
   }
   .gear-collections {
     margin-top: clamp(36px, 4vw, 64px);
@@ -174,7 +227,8 @@ const collectionTiles = await Promise.all(
   .gear-collection-glow {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: 1;
+    mix-blend-mode: screen;
     background: radial-gradient(ellipse 65% 65% at 50% 42%, rgba(var(--accent), 0.24), transparent 72%);
     opacity: 0.85;
     transition: opacity 0.6s var(--hover-ease);
@@ -183,7 +237,7 @@ const collectionTiles = await Promise.all(
   .gear-collection-img {
     position: absolute;
     inset: 0;
-    z-index: 1;
+    z-index: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
