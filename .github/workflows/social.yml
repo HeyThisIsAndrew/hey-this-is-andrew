@@ -1,0 +1,114 @@
+# Social distribution Workers, one per site. Guide: packages/automation/README.md.
+#
+# Each site keeps its keys in its OWN GitHub environment, "social-<site>"
+# (Settings > Environments), so no site can ever post with another's accounts.
+# A site's Worker is deployed only once its environment has the variable
+# SOCIAL_WORKER set to "on". Deploying still posts nothing: that also needs
+# LIVE_PLATFORMS in the site's automation/wrangler.jsonc and approved wording.
+name: Deploy social Workers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/automation/**
+      - sites/*/automation/**
+      - .github/workflows/social.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.pick.outputs.sites }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: |
+          node -e '
+            const fs = require("fs");
+            const sites = fs.readdirSync("sites").filter((s) => fs.existsSync(`sites/${s}/automation/wrangler.jsonc`));
+            console.log("sites=" + JSON.stringify(sites));
+          ' >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: ${{ matrix.site }}
+    needs: plan
+    if: needs.plan.outputs.sites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJson(needs.plan.outputs.sites) }}
+    environment: social-${{ matrix.site }}
+    concurrency:
+      group: social-${{ matrix.site }}
+      cancel-in-progress: false
+    env:
+      SITE: ${{ matrix.site }}
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - name: Is this site's Worker switched on?
+        id: ready
+        env:
+          SWITCH: ${{ vars.SOCIAL_WORKER }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ "$SWITCH" = "on" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$SITE: SOCIAL_WORKER is not \"on\" in the social-$SITE environment. Nothing deployed."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.ready.outputs.ok == 'true'
+        run: pnpm install --frozen-lockfile --filter "./sites/$SITE..." --filter .
+      - name: Tests (engine and every site's wording)
+        if: steps.ready.outputs.ok == 'true'
+        run: pnpm --filter @andrew/automation test
+      - name: Deploy
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config "sites/$SITE/automation/wrangler.jsonc"
+      # Only the keys that are set are sent. A platform switched on without its
+      # keys is reported by the Worker, never attempted.
+      - name: Set the Worker's keys
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+          SOCIAL_RESEND_API_KEY: ${{ secrets.SOCIAL_RESEND_API_KEY }}
+          BLUESKY_IDENTIFIER: ${{ secrets.BLUESKY_IDENTIFIER }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          node -e '
+            const names = ["AUTOMATION_SECRET","BLUESKY_IDENTIFIER","BLUESKY_APP_PASSWORD","THREADS_USER_ID","THREADS_ACCESS_TOKEN","FB_PAGE_ID","FB_PAGE_ACCESS_TOKEN","IG_USER_ID","IG_ACCESS_TOKEN","BUFFER_API_KEY"];
+            const keys = Object.fromEntries(names.filter((n) => process.env[n]).map((n) => [n, process.env[n]]));
+            if (process.env.SOCIAL_RESEND_API_KEY) keys.RESEND_API_KEY = process.env.SOCIAL_RESEND_API_KEY;
+            process.stdout.write(JSON.stringify(keys));
+          ' > "$RUNNER_TEMP/keys.json"
+          if [ "$(cat "$RUNNER_TEMP/keys.json")" = "{}" ]; then echo "No keys set yet."; else
+            pnpm exec wrangler secret bulk "$RUNNER_TEMP/keys.json" --config "sites/$SITE/automation/wrangler.jsonc"
+          fi
+          rm -f "$RUNNER_TEMP/keys.json"
