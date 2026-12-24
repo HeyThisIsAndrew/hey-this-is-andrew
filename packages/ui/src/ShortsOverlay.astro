@@ -24,6 +24,8 @@ export interface ShortItem {
   srcset?: string;
   /** Optional override URL; defaults to https://www.youtube.com/shorts/${youtubeId}. */
   href?: string;
+  /** Optional words under the tile: a name, and a line about it. */
+  note?: { name: string; text: string };
 }
 
 export interface ShortsOverlayProps {
@@ -34,6 +36,8 @@ export interface ShortsOverlayProps {
   label: string;
   /** Optional count or kicker beside the heading. */
   meta?: string;
+  /** Optional sentence under the heading. */
+  line?: string;
   shorts: ShortItem[];
   /** Optional link to the channel's Shorts tab. */
   allHref?: string;
@@ -51,6 +55,7 @@ const {
   heading,
   label,
   meta = '',
+  line = '',
   shorts,
   allHref,
   allLabel = 'All Shorts',
@@ -61,6 +66,8 @@ const {
 const first = shorts[0];
 const watchHref = (item: ShortItem) =>
   item.href || `https://www.youtube.com/shorts/${encodeURIComponent(item.youtubeId)}`;
+/** A link within the site stays in this tab. */
+const allElsewhere = /^https?:/.test(allHref ?? '');
 const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
 ---
 
@@ -76,6 +83,7 @@ const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
       <div class="shorts-player-heading-wrap">
         <h2 class="shorts-player-heading" id={`${id}-heading`}>{heading}</h2>
         {meta && <span class="shorts-player-meta">{meta}</span>}
+        {line && <p class="shorts-player-line">{line}</p>}
       </div>
       <span class="shorts-player-nav" role="group" aria-label={`Scroll ${label}`}>
         <button type="button" class="shorts-player-arrow" data-shorts-dir="prev" aria-label="Previous Shorts">
@@ -99,8 +107,9 @@ const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
     >
       {shorts.map((short) => {
         const href = watchHref(short);
-        return (
-          <li
+        const Tile = short.note ? 'div' : 'li';
+        const tile = (
+          <Tile
             class="short-tile"
             data-short={short.youtubeId}
             data-short-title={short.title}
@@ -140,8 +149,14 @@ const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
               </span>
             </a>
             <div class="inline-player-mount short-inline-mount" data-inline-mount hidden></div>
-          </li>
+          </Tile>
         );
+        return short.note ? (
+          <li class="short-item">
+            {tile}
+            <p class="short-note"><strong>{short.note.name}</strong> <span>{short.note.text}</span></p>
+          </li>
+        ) : tile;
       })}
     </ul>
 
@@ -184,7 +199,7 @@ const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
         {watchLabel}
       </a>
       {allHref && (
-        <a class="short-text-link" href={allHref} target="_blank" rel="noopener noreferrer">
+        <a class="short-text-link" href={allHref} target={allElsewhere ? '_blank' : undefined} rel={allElsewhere ? 'noopener noreferrer' : undefined}>
           {allLabel} <span aria-hidden="true">&rarr;</span>
         </a>
       )}
@@ -323,6 +338,23 @@ const TILE_SIZES = '(max-width: 899px) 62vw, 270px';
     aspect-ratio: 9 / 16;
     scroll-snap-align: start;
     border-radius: var(--radius, 0);
+  }
+
+  .short-item {
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+
+  .short-note {
+    margin: 12px 0 0;
+    font: 400 16px / 1.45 var(--font-body, system-ui, sans-serif);
+    color: var(--text-muted, #b5b5b5);
+  }
+
+  .short-note strong {
+    display: block;
+    font-weight: 600;
+    color: var(--ink, #f0f0f0);
   }
 
   .short-tile-link {

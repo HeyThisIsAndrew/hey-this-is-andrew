@@ -237,7 +237,7 @@ test.describe('Global QA', () => {
     const lead = page.locator('.ab-lead');
     await expect(lead).toHaveText('I spent 13 years in games, from QA to Junior Software Engineer at PlayStation. Now I test creator gear, make videos, and build my own apps.');
     await expect(lead).toBeInViewport();
-    await expect(page.locator('#story').getByRole('link', { name: 'See my résumé' })).toHaveAttribute('href', /\/resume\/$/);
+    await expect(page.locator('#story').getByRole('link', { name: 'See my resume' })).toHaveAttribute('href', /\/resume\/$/);
 
     // No tape, no tilt.
     await expect(page.locator('main [class*="tape"]')).toHaveCount(0);

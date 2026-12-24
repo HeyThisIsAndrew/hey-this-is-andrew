@@ -1,0 +1,76 @@
+---
+/**
+ * Every public Short on the channel, newest first. The list is shorts.json,
+ * which the hourly YouTube sync keeps, so this page updates by itself.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ShortsOverlay from '@andrew/ui/ShortsOverlay.astro';
+import { getShorts } from '../lib/videos';
+import { YOUTUBE_CHANNEL_URL } from '../data/nav';
+
+const shorts = getShorts().map((s) => ({ ...s, src: s.cover }));
+/** How many show at first, and how many each tap adds (also in the styles). */
+const STEP = 48;
+---
+<BaseLayout title="All Shorts · HEY_THISISANDREW" description="Every public Short on Andrew Baxter's YouTube channel, newest first.">
+  <div class="sh is-first" data-shorts-page data-step={STEP}>
+    <header class="sh-head">
+      <h1 class="sh-title">All Shorts</h1>
+      <p class="sh-lede">All {shorts.length} public Shorts on my YouTube channel, newest first.</p>
+    </header>
+    <ShortsOverlay id="all-shorts" heading="Every Short" label="Every Short" shorts={shorts} allHref={`${YOUTUBE_CHANNEL_URL}/shorts`} allLabel="Shorts on YouTube" />
+    {shorts.length > STEP && <p class="sh-more" data-shorts-more><button type="button">Show more Shorts</button></p>}
+    <noscript><style is:inline>.sh.is-first .short-tile { display: block !important; } .sh-more { display: none; }</style></noscript>
+  </div>
+</BaseLayout>
+
+<script>
+  function initShortsPage() {
+    const root = document.querySelector<HTMLElement>('[data-shorts-page]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = 'true';
+    const tiles = [...root.querySelectorAll<HTMLElement>('[data-short]')];
+    const more = root.querySelector<HTMLElement>('[data-shorts-more]');
+    const step = Number(root.dataset.step);
+    let shown = step;
+    const show = () => {
+      tiles.forEach((tile, i) => { tile.hidden = i >= shown; });
+      if (more) more.hidden = shown >= tiles.length;
+    };
+    show();
+    root.classList.remove('is-first');
+    more?.querySelector('button')?.addEventListener('click', () => {
+      const next = tiles[shown];
+      shown += step;
+      show();
+      next?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+    });
+  }
+  initShortsPage();
+  document.addEventListener('astro:page-load', initShortsPage);
+</script>
+
+<style>
+  .sh { --gutter: clamp(16px, 4vw, 72px); width: min(100% - 2 * var(--gutter), 1640px); margin-inline: auto; padding-block: clamp(18px, 2.6vw, 48px) clamp(48px, 6vw, 96px); }
+  .sh-head { display: grid; grid-template-columns: auto minmax(0, 34ch); align-items: end; justify-content: space-between; gap: 14px 48px; margin-bottom: clamp(20px, 2.4vw, 40px); }
+  .sh-title { margin: 0; font: 700 clamp(64px, 11vw, 200px) / 0.84 var(--font-display); letter-spacing: -0.012em; text-transform: uppercase; color: #fff; }
+  .sh-lede { margin: 0; font: 400 clamp(16px, 1.25vw, 21px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.78); }
+  .sh.is-first :global(.short-tile:nth-child(n + 49)) { display: none; }
+  .sh :global(.shorts-player) { margin: 0; padding: 0; }
+  .sh :global(.shorts-player-head) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sh :global(.shorts-player-nav), .sh :global([data-shorts-watch]) { display: none; }
+  .sh :global(.shorts-player-track) { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(clamp(180px, 15.4vw, 270px), 1fr)); gap: clamp(8px, 0.9vw, 16px); overflow: visible; }
+  .sh :global(.shorts-player-foot) { justify-content: center; }
+  .sh-more { margin: 24px 0 0; text-align: center; }
+  .sh-more button { min-height: 52px; padding: 0 34px; border: 1px solid rgba(255, 255, 255, 0.5); background: none; color: #fff; font: 700 16px / 1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease; }
+  .sh-more button:hover { background: #fff; color: #080808; }
+  .sh-more button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  @media (max-width: 767px) {
+    .sh-head { grid-template-columns: minmax(0, 1fr); }
+    .sh-title { font-size: 22vw; }
+    .sh :global(.shorts-player-track) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) { .sh-more button { transition: none; } }
+  @media (min-width: 2400px) { .sh { zoom: 1.35; } }
+  @media (min-width: 3400px) { .sh { zoom: 1.75; } }
+</style>

@@ -16,6 +16,7 @@ import {
   runSync,
   stableVideosSnapshot,
 } from './sync-youtube.mjs';
+import { buildShorts, nextShorts, PUBLIC_UPLOADS_URL, SHORTS_FEED_URL, SHORTS_PLAYLIST_ID } from './sync-shorts.mjs';
 
 test('parseYouTubeAtomFeed correctly extracts long-form video entries', () => {
   const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -142,10 +143,8 @@ test('fetchChannelUploadsApiV3 verifies channel ID and classifies Shorts vs long
       return {
         ok: true,
         json: async () => ({
-          items: [
-            { contentDetails: { videoId: 'long1' } },
-            { contentDetails: { videoId: 'short1' } },
-          ],
+          items: (u.searchParams.get('playlistId') === SHORTS_PLAYLIST_ID ? ['short1', 'short2'] : ['long1', 'short1', 'short2'])
+            .map((videoId) => ({ contentDetails: { videoId } })),
         }),
       };
     }
@@ -167,6 +166,13 @@ test('fetchChannelUploadsApiV3 verifies channel ID and classifies Shorts vs long
               contentDetails: { duration: 'PT38S' },
               status: { privacyStatus: 'public' },
             },
+            {
+              // Over a minute: only YouTube's own Shorts list can tell.
+              id: 'short2',
+              snippet: { channelId: CHANNEL_ID, title: 'Two Minute Short', description: '', publishedAt: '2026-12-12T00:00:00Z' },
+              contentDetails: { duration: 'PT2M5S' },
+              status: { privacyStatus: 'public' },
+            },
           ],
         }),
       };
@@ -179,6 +185,8 @@ test('fetchChannelUploadsApiV3 verifies channel ID and classifies Shorts vs long
   assert.equal(result.videos.find((v) => v.id === 'long1').contentType, 'video');
   assert.equal(result.videos.find((v) => v.id === 'short1').contentType, 'short');
   assert.equal(result.videos.find((v) => v.id === 'short1').url, 'https://www.youtube.com/shorts/short1');
+
+  assert.equal(result.videos.find((v) => v.id === 'short2').contentType, 'short');
 
   // Channel ID mismatch fails closed
   await assert.rejects(
@@ -206,4 +214,45 @@ test('stableVideosSnapshot ignores syncedAt and runSync dry-run does not touch d
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+const short = (id, day) => ({ id, title: `Short ${id}`, published_at: day ? `2026-12-${day}T00:00:00Z` : null, cover: 'maxresdefault' });
+const ids = (list) => list.map((s) => s.id);
+
+test('Shorts: new ones go first, and one that is no longer public drops off', () => {
+  const existing = [short('c', '10'), short('b', '05'), short('a', null)];
+  const feed = [short('d', '12'), short('c', '10')];
+
+  // Every id still public.
+  assert.deepEqual(ids(nextShorts(existing, feed, { publicIds: ['d', 'x', 'c', 'b', 'a'] })), ['d', 'c', 'b', 'a']);
+  // An old one went Unlisted or private: it left the public list.
+  assert.deepEqual(ids(nextShorts(existing, feed, { publicIds: ['d', 'c', 'a'] })), ['d', 'c', 'a']);
+  // The public list cannot be read: a recent one missing from the feed still goes.
+  assert.deepEqual(ids(nextShorts([short('hidden', '11'), ...existing], feed)), ['d', 'c', 'b', 'a']);
+  // A broken public list never empties the page.
+  assert.deepEqual(ids(nextShorts(existing, feed, { publicIds: ['zzz'] })), ['d', 'c', 'b', 'a']);
+});
+
+test('Shorts: with a key the whole list is replaced, dates fill in, and a bad answer is refused', () => {
+  const existing = [short('b', '05'), short('a', null)];
+  const next = nextShorts(existing, [short('a', '01'), short('b', '05'), short('c', '09')], { complete: true });
+  assert.deepEqual(ids(next), ['c', 'b', 'a']);
+  assert.equal(next[2].published_at, '2026-12-01T00:00:00Z');
+  assert.throws(() => nextShorts([...existing, short('c', '02'), short('d', '03')], [short('a', '01')], { complete: true }), /Refusing/);
+});
+
+test('Shorts: without a key it reads the public feed and list, and an unreadable list keeps the older ones', async () => {
+  const entry = `<entry><yt:videoId>newshort001</yt:videoId><title>New one</title><published>2026-12-20T00:00:00+00:00</published></entry>`;
+  const page = (list) => `var ytInitialData = ${JSON.stringify({ rows: list.map((contentId) => ({ lockupViewModel: { contentId } })) })};</script>`;
+  const fake = (listOk) => async (url) => {
+    if (url === SHORTS_FEED_URL) return { ok: true, text: async () => entry };
+    if (url === PUBLIC_UPLOADS_URL) return listOk ? { ok: true, text: async () => page(['newshort001', 'oldshort001']) } : { ok: false, status: 429 };
+    return { ok: true, headers: new Map([['content-length', '50000']]) };
+  };
+  const existing = [{ ...short('oldshort001', '01') }, { ...short('goneshort01', '01') }];
+  const read = await buildShorts({ existing, parseFeed: parseYouTubeAtomFeed, fetchImpl: fake(true) });
+  assert.deepEqual(ids(read), ['newshort001', 'oldshort001']);
+  assert.equal(read[0].cover, 'maxresdefault');
+  const blocked = await buildShorts({ existing, parseFeed: parseYouTubeAtomFeed, fetchImpl: fake(false) });
+  assert.deepEqual(ids(blocked), ['newshort001', 'oldshort001', 'goneshort01']);
 });

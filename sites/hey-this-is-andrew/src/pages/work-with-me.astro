@@ -4,10 +4,19 @@ import SectionHeader from '@andrew/ui/SectionHeader.astro';
 import FlipCard from '@andrew/ui/FlipCard.astro';
 import { CLIENT_WORK, CLIENT_WORK_TIERS } from '../data/client-work';
 import { CONTACT } from '../data/contact';
-import { SERVICES, SERVICES_LEDE } from '../data/services';
+import { SERVICES } from '../data/services';
+import { PRESS_KIT_HREF, RESUME_HREF, UGC_HREF } from '../data/nav';
 
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
+
+/** The four ways in, brands first. */
+const CHOICES = [
+  { name: 'Brands', text: 'Product videos. See the work and what you can order.', label: 'See my UGC', href: UGC_HREF },
+  { name: 'Bars and restaurants', text: 'Photos and video from one night at your place.', label: 'See the photos', href: `${base}/ccc/` },
+  { name: 'Websites', text: 'A site for your business, in your own words.', label: 'How it works', href: '#start' },
+  { name: 'Employers', text: 'Test automation, 13 years in games, and what I build now.', label: 'See my resume', href: RESUME_HREF },
+];
 
 const depositText = '50% before build, 50% before launch.';
 const shortIntakeNote = 'Answer the questions first.';
@@ -66,14 +75,30 @@ const cleanWordingChanges = CLIENT_WORK.wordingChanges
   .trim();
 ---
 
-<BaseLayout title="Work With Me · HEY_THISISANDREW" description={CLIENT_WORK.paragraph} pane="Work With Me">
+<BaseLayout title="Work With Me · HEY_THISISANDREW" description="Product videos for brands, photos and video for bars and restaurants, websites for small businesses, and my resume for employers." pane="Work With Me">
   <div class="container client-work">
-    {/* The way in comes first. People could not find it when it sat
-        under the services and the three tiers. */}
-    <section id="start" class="ww-hero" aria-labelledby="ww-title" data-pn-top data-pn-label="Start here">
+    {/* Who are you? Four doors, before anything else. */}
+    <section id="choose" class="ww-choose" aria-labelledby="ww-title" data-pn-top data-pn-label="Start here">
+      <h1 id="ww-title" class="ww-main">Work with me</h1>
+      <ul class="ww-doors" role="list">
+        {CHOICES.map((c) => (
+          <li>
+            <a class="ww-door" href={c.href}>
+              <span class="ww-door-name">{c.name}</span>
+              <span class="ww-door-text">{c.text}</span>
+              <span class="ww-door-go">{c.label} <span aria-hidden="true">{c.href.startsWith('#') ? '\u2193' : '\u2192'}</span></span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p class="ww-press">Writing about me? <a href={PRESS_KIT_HREF}>Press kit</a></p>
+    </section>
+
+    {/* The website brief stays above the services and the three tiers:
+        people could not find it below them. */}
+    <section id="start" class="ww-hero" aria-labelledby="ww-web-title" data-pn-entry data-pn-label="Websites">
       <div class="ww-hero-copy">
-        <p class="ww-kicker">Work with me</p>
-        <h1 id="ww-title" class="ww-title">Let's build your website.</h1>
+        <h2 id="ww-web-title" class="ww-title">Let's build your website.</h2>
         <p class="ww-lede">{CLIENT_WORK.paragraph}</p>
       </div>
       <div class="ww-start">
@@ -91,10 +116,7 @@ const cleanWordingChanges = CLIENT_WORK.wordingChanges
     {/* Every service, above the website build tiers: the five from
         services.json, front and back copy as written there. */}
     <section id="services" class="client-work-services" aria-labelledby="services-heading" data-pn-label="What I do">
-      <SectionHeader variant="rule" id="services-heading" title="What I do" lede={SERVICES_LEDE} />
-      <p class="client-work-press">
-        <a class="btn btn-secondary" href={`${base}/about/#press`}>Visit the press kit <span aria-hidden="true">&rarr;</span></a>
-      </p>
+      <SectionHeader variant="rule" id="services-heading" title="What I do" lede="Five services, all done by me." />
       <ul class="client-work-service-list" role="list">
         {SERVICES.map((service, index) => (
           <li class="client-work-service-item">
@@ -190,9 +212,30 @@ const cleanWordingChanges = CLIENT_WORK.wordingChanges
 </BaseLayout>
 
 <style>
+  .ww-choose { padding-top: 0; margin-bottom: 0; }
+  .ww-main { margin: 0 0 clamp(14px, 1.6vw, 28px); font: 600 clamp(18px, 1.5vw, 26px) / 1.2 var(--font-body); color: #fff; }
+  .ww-doors { margin: 0; padding: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.2); list-style: none; }
+  .ww-door { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(0, 1fr) 180px; align-items: center; gap: 4px clamp(20px, 3vw, 56px); padding: clamp(14px, 1.35vw, 26px) 0; border-top: 1px solid rgba(255, 255, 255, 0.2); color: #fff; text-decoration: none; transition: padding-left 0.35s cubic-bezier(0.25, 1, 0.5, 1); }
+  .ww-door-name { font: 700 clamp(40px, 5.4vw, 104px) / 0.9 var(--font-display); letter-spacing: -0.01em; text-transform: uppercase; }
+  .ww-door-text { font: 400 clamp(16px, 1.15vw, 20px) / 1.45 var(--font-body); color: rgba(255, 255, 255, 0.76); }
+  .ww-door-go { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 18px; border: 1px solid rgba(255, 255, 255, 0.5); font: 700 15px / 1 var(--font-display); letter-spacing: 0.05em; text-transform: uppercase; transition: background-color 0.2s ease, color 0.2s ease; }
+  .ww-door:is(:hover, :focus-visible) .ww-door-go { background: #fff; color: #080808; }
+  .ww-door:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  @media (hover: hover) and (min-width: 768px) { .ww-door:hover { padding-left: 18px; } }
+  .ww-press { margin: 10px 0 0; font-size: clamp(15px, 1.05vw, 18px); color: rgba(255, 255, 255, 0.78); }
+  .ww-press a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 600; text-underline-offset: 5px; }
+  @media (max-width: 767px) {
+    .ww-door { grid-template-columns: minmax(0, 1fr); padding: 14px 0; }
+    .ww-door-name { font-size: clamp(36px, 10.8vw, 72px); }
+    .ww-door-text { font-size: 15px; }
+    .ww-door-go { justify-self: start; min-height: 24px; padding: 0; border: 0; }
+    .ww-door:is(:hover, :focus-visible) .ww-door-go { background: none; color: #fff; text-decoration: underline; text-underline-offset: 5px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ww-door { transition: none; } .ww-door:hover { padding-left: 0; } }
+
   .ww-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: clamp(28px, 5vw, 96px); align-items: end; padding-bottom: clamp(36px, 5vw, 80px); margin-bottom: var(--cw-section-pad); border-bottom: 1px solid var(--line); }
-  .ww-kicker, .ww-start-label { margin: 0; font: 600 clamp(12px, 0.9vw, 15px) / 1.4 var(--font-body); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 255, 255, 0.8); }
-  .ww-title { margin: 14px 0 0; font: 700 clamp(56px, 8.4vw, 156px) / 0.88 var(--font-display); letter-spacing: -0.008em; text-transform: uppercase; color: #fff; text-wrap: balance; }
+  .ww-start-label { margin: 0; font: 600 clamp(12px, 0.9vw, 15px) / 1.4 var(--font-body); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 255, 255, 0.8); }
+  .ww-title { margin: 0; font: 700 clamp(48px, 6.4vw, 120px) / 0.88 var(--font-display); letter-spacing: -0.008em; text-transform: uppercase; color: #fff; text-wrap: balance; }
   .ww-lede { margin: clamp(18px, 2vw, 32px) 0 0; max-width: 62ch; font-size: clamp(15px, 1.15vw, 20px); line-height: 1.6; color: rgba(255, 255, 255, 0.78); }
   .ww-start { padding: clamp(22px, 2.4vw, 40px); border: 1px solid var(--line); background: var(--surface); }
   .ww-start-btn { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 56px; margin-top: 16px; padding: 12px 22px; background: #f5f5f5; color: #0a0a0a; font: 700 clamp(18px, 1.35vw, 24px) / 1.05 var(--font-display); text-transform: uppercase; text-decoration: none; transition: background-color 0.2s ease; }
@@ -202,12 +245,11 @@ const cleanWordingChanges = CLIENT_WORK.wordingChanges
   .ww-start-alt { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 10px 0 0; font-size: clamp(14px, 1vw, 17px); }
   .ww-start-alt a { display: inline-flex; align-items: center; min-height: 44px; color: #f5f5f5; font-weight: 600; text-underline-offset: 4px; }
   @media (max-width: 1023px) { .ww-hero { grid-template-columns: 1fr; align-items: start; } }
-  @media (max-width: 600px) { .ww-title { font-size: clamp(56px, 17vw, 96px); } .ww-hero { gap: 20px; } .ww-lede { font-size: 15px; } }
+  @media (max-width: 600px) { .ww-title { font-size: clamp(48px, 14vw, 84px); } .ww-hero { gap: 20px; } .ww-lede { font-size: 15px; } }
 
   /* Sections flow with small, even gaps (as on the homepage). */
   .client-work { --cw-section-pad: clamp(1.5rem, 2.75vw, 2.5rem); padding-block: clamp(2rem, 3.5vw, 3.5rem) 0; }
   .client-work-services { padding: 0 0 var(--cw-section-pad); margin-bottom: var(--cw-section-pad); border-bottom: 1px solid var(--line); }
-  .client-work-press { margin: 0 0 2rem; }
   .client-work-service-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.25rem; list-style: none; margin: 0; padding: 0; align-items: stretch; --flip-value-size: clamp(1rem, 1.15vw, 1.35rem); }
   .client-work-service-list :global(.stat-value),
   .client-work-terms :global(.stat-value) {

@@ -37,6 +37,7 @@ async function answerAll(page: Page) {
 test('Work With Me leads to the assistant, and nothing points at a Google Form', async ({ page }) => {
   await page.goto('./work-with-me/');
   const start = page.locator('#start');
+  await page.locator('.ww-door', { hasText: 'Websites' }).click();
   await expect(start.getByRole('link', { name: /Design your website/ })).toBeInViewport();
   await expect(page.locator('a[href*="docs.google.com/forms"]')).toHaveCount(0);
   await start.getByRole('link', { name: /Design your website/ }).click();

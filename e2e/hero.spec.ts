@@ -12,7 +12,7 @@ test.describe('Home opening', () => {
     await expect(hero.getByRole('heading', { level: 1 })).toHaveText(/I test the gear\.\s+I build the tools\./);
     await expect(hero.getByRole('link', { name: 'Work with me' })).toHaveAttribute('href', /\/work-with-me\/$/);
     await expect(hero.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\//);
-    await hero.getByRole('link', { name: 'See my résumé' }).click();
+    await hero.getByRole('link', { name: 'See my resume' }).click();
     await expect(page).toHaveURL(/\/resume\/$/);
   });
 
@@ -51,6 +51,27 @@ test.describe('Home opening', () => {
       expect(clear, `${at}: the title is not over the face`).toBe(true);
       expect(m.buttons, `${at}: buttons on the first screen`).toBeLessThanOrEqual(height);
       expect(m.overflow, `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('the photo column takes the size of its frame, never of the photograph, and the headline keeps its room', async ({ page }) => {
+    // Safari gave an auto column the photograph's full width at these sizes.
+    for (const [width, height, lines] of [[1024, 600, 2], [1290, 640, 2], [1290, 1000, 3], [1440, 640, 2], [1440, 900, 2], [1920, 700, 2]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('./');
+      const m = await page.evaluate(() => {
+        const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+        const title = document.querySelector('.hh-title')!;
+        return {
+          frame: box('.hh-frame').width / box('.hh-frame').height,
+          columns: getComputedStyle(document.querySelector('.hh-stage')!).gridTemplateColumns.split(' ').map(parseFloat),
+          frameWidth: box('.hh-frame').width,
+          lines: Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight)),
+        };
+      });
+      expect(m.frame, `${width}x${height}`).toBeCloseTo(0.8, 1);
+      expect(m.columns[1], `${width}x${height}`).toBeCloseTo(m.frameWidth, 0);
+      expect(m.lines, `${width}x${height}`).toBeLessThanOrEqual(lines);
     }
   });
 });

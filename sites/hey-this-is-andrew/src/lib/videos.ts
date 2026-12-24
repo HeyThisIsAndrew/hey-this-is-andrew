@@ -3,10 +3,10 @@
  * in src/data/hidden-videos.json. The homepage, Links and search all read this.
  */
 import committed from '../data/videos.json';
+import publicShorts from '../data/shorts.json';
 import hidden from '../data/hidden-videos.json';
 import { cleanFeedText } from './feed-text';
 import { formatFeedDate } from './dates';
-import { getSocialLatest } from './social-latest';
 
 interface RawVideo {
   id?: string;
@@ -55,15 +55,25 @@ export function getVideos(limit = Infinity): SiteVideo[] {
     }));
 }
 
-export function getShorts(limit = 8) {
-  return (getSocialLatest().latest?.youtube_shorts ?? [])
-    .filter((s) => s?.id && s.title && !HIDDEN_VIDEO_IDS.has(s.id))
+/** The hashtags at the end of a title are for YouTube, not for reading. */
+const withoutTags = (title: string) => title.replace(/(\s*#[a-z]\w*)+\s*$/i, '').trim() || title;
+
+/**
+ * Every public Short, newest first. shorts.json is kept by the hourly YouTube
+ * sync and only ever holds public ones. Some older ones have no exact date, so
+ * they show none.
+ */
+export function getShorts(limit = Infinity) {
+  return publicShorts
+    .filter((s) => s.id && s.title && !HIDDEN_VIDEO_IDS.has(s.id))
     .slice(0, limit)
     .map((s) => ({
       youtubeId: s.id,
-      title: plainTitle(s.title as string),
+      title: withoutTags(plainTitle(s.title)),
+      iso: s.published_at ?? '',
       date: shortDate(s.published_at),
-      src: s.thumbnail || `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`,
+      src: `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`,
+      cover: `https://i.ytimg.com/vi/${s.id}/${s.cover}.jpg`,
       href: `https://www.youtube.com/shorts/${s.id}`,
     }));
 }

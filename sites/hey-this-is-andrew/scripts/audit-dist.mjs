@@ -212,17 +212,19 @@ for (const page of pages) {
       const mainLinks = [...mainHtml.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
       for (const link of mainLinks) {
         if (!link.startsWith('http') && !link.startsWith('#') && !link.startsWith(base + '#')) {
-          const allowed = [base + 'about/', base + 'about/#press', base + 'gear/', base + 'latest/', base + 'rss.xml', base + 'work-with-me/', base + 'work-with-me/design/', base + 'resume/'];
+          const allowed = [base + 'about/', base + 'about/#press', base + 'gear/', base + 'latest/', base + 'rss.xml', base + 'work-with-me/', base + 'work-with-me/design/', base + 'resume/', base + 'ugc/', base + 'shorts/'];
           // Explore and hero SpotlightBar link to Build/Writing and hosted articles.
           const isBuildRow = link === base + 'build/' || link.startsWith(base + 'build/#');
           const isWriting = link === base + 'writing/' || link.startsWith(base + 'writing/');
           // The Gear carousel's cards open their section on /gear/
           // (GearCarousel.astro); /gear/ also opens an item a link names.
           const isGearItem = link.startsWith(base + 'gear/#');
+          // The UGC strip opens its group on /ugc/.
+          const isUgc = link.startsWith(base + 'ugc/#');
           // The Capture Create Caffeinate and BE Unconventional HQ cards open their brand hub pages.
           const isCcc = link.startsWith(base + 'ccc/');
           const isBrands = link.startsWith(base + 'brands/');
-          if (!allowed.includes(link) && !isBuildRow && !isWriting && !isGearItem && !isCcc && !isBrands && !link.startsWith('mailto:')) {
+          if (!allowed.includes(link) && !isBuildRow && !isWriting && !isGearItem && !isUgc && !isCcc && !isBrands && !link.startsWith('mailto:')) {
             fail(page, 'homepage main link to another internal page not allowed: ' + link);
           }
         }

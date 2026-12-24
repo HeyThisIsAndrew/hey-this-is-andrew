@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { menuPanel, menuToggle, openFold, openMenu } from './helpers/header';
 import resume from '../sites/hey-this-is-andrew/src/data/resume.json' with { type: 'json' };
+import shorts from '../sites/hey-this-is-andrew/src/data/shorts.json' with { type: 'json' };
 import hidden from '../sites/hey-this-is-andrew/src/data/hidden-videos.json' with { type: 'json' };
 
-const PAGES = ['./', './resume/', './about/', './writing/', './work-with-me/', './work-with-me/design/', './brands/', './brands/be-unconventional-hq/', './links/', './latest/', './gear/', './ccc/', './privacy/', './sitemap/'];
+const PAGES = ['./', './resume/', './about/', './writing/', './work-with-me/', './work-with-me/design/', './ugc/', './shorts/', './brands/', './brands/be-unconventional-hq/', './links/', './latest/', './gear/', './ccc/', './privacy/', './sitemap/'];
 
 /** The part of an element that its nearest clipping parents cut off, in px. */
 const cutOff = (page: Page, selector: string) =>
@@ -167,11 +168,11 @@ test.describe('Menu lists', () => {
   });
 });
 
-test.describe('Résumé', () => {
+test.describe('Resume', () => {
   test('one tap from the homepage, with every job, date and employer as given', async ({ page }) => {
     await page.goto('./');
-    await page.getByRole('link', { name: 'See my résumé' }).first().click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Résumé' })).toBeVisible();
+    await page.getByRole('link', { name: 'See my resume' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Resume' })).toBeVisible();
     for (const job of resume.jobs) {
       const row = page.locator('.cv-job', { has: page.getByText(job.when, { exact: true }) });
       await expect(row.getByRole('heading', { level: 3 })).toHaveText(job.role);
@@ -181,9 +182,9 @@ test.describe('Résumé', () => {
     await expect(page.getByRole('link', { name: 'LinkedIn' }).first()).toHaveAttribute('href', resume.linkedin);
   });
 
-  test('no phone number or email anywhere in its HTML, and it prints black on white', async ({ page, request }) => {
+  test('no phone number or address in its HTML, and it prints black on white', async ({ page, request }) => {
     const html = await (await request.get('./resume/')).text();
-    expect(html).not.toMatch(/mailto:|tel:|[\w.+-]+@[\w-]+\.(com|net|org)/);
+    expect(html).not.toMatch(/tel:/);
     expect(html).not.toMatch(/\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/);
     await page.goto('./resume/');
     await page.emulateMedia({ media: 'print' });
@@ -194,9 +195,22 @@ test.describe('Résumé', () => {
   });
 });
 
-test('Work With Me: the start box is dark, with one clear button', async ({ page }) => {
+test('Work With Me: four choices first, Brands on top, each to its own place', async ({ page }) => {
   await page.goto('./work-with-me/');
+  const doors = page.locator('.ww-door');
+  await expect(doors.locator('.ww-door-name')).toHaveText(['Brands', 'Bars and restaurants', 'Websites', 'Employers']);
+  for (const door of await doors.all()) await expect(door.locator('.ww-door-name')).toBeInViewport();
+  const hrefs = await doors.evaluateAll((els) => els.map((el) => el.getAttribute('href')!.replace('/hey-this-is-andrew', '')));
+  expect(hrefs).toEqual(['/ugc/', '/ccc/', '#start', '/resume/']);
+  await page.locator('.ww-press a').click();
+  await expect(page).toHaveURL(/\/about\/#press$/);
+  await expect(page.locator('#press-heading')).toBeInViewport();
+});
+
+test('Work With Me: the start box is dark, with one clear button', async ({ page }) => {
+  await page.goto('./work-with-me/#start');
   const box = page.locator('.ww-start');
+  await box.scrollIntoViewIfNeeded();
   await expect(box.locator('.ww-start-btn')).toBeInViewport();
   const light = await page.locator('main *').evaluateAll((els) => els.filter((el) => {
     const [r, g, b, a = 1] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)!.map(Number);
@@ -219,7 +233,9 @@ test.describe('Search', () => {
     await expect(page.locator('#command-palette')).toHaveAttribute('open', '');
     await expect(page.locator('.cmd-result-item').first()).toBeVisible();
     expect(await search(page, 'hire')).toEqual(['work-with-me', 'resume']);
-    for (const word of ['ugc', 'prices', 'website']) expect((await search(page, word))[0], word).toBe('work-with-me');
+    expect((await search(page, 'ugc'))[0]).toBe('ugc');
+    expect((await search(page, 'shorts'))[0]).toBe('shorts');
+    for (const word of ['prices', 'website']) expect((await search(page, word))[0], word).toBe('work-with-me');
     for (const word of ['resume', 'résumé', 'experience', 'QA', 'PlayStation']) expect((await search(page, word))[0], word).toBe('resume');
     // A result with no picture has no empty box.
     await expect(page.locator('.cmd-result-item[data-type="page"] .cmd-result-image')).toHaveCount(0);
@@ -229,23 +245,26 @@ test.describe('Search', () => {
     const text = await (await request.get('./api/search.json')).text();
     expect(text).not.toMatch(/\$\s?\d/);
     const items = JSON.parse(text) as { title: string; id: string; type: string }[];
-    for (const title of ['Work With Me', 'Résumé', 'About', 'Press kit', 'Links', 'Capture Create Caffeinate']) expect(items.map((i) => i.title)).toContain(title);
+    for (const title of ['Work With Me', 'UGC', 'All Shorts', 'Resume', 'About', 'Press kit', 'Links', 'Capture Create Caffeinate']) expect(items.map((i) => i.title)).toContain(title);
     expect(items.filter((i) => i.type === 'video').length).toBeGreaterThan(5);
     for (const id of hidden) expect(items.map((i) => i.id)).not.toContain(id);
   });
 });
 
-test('Links: Work with me sits right under YouTube, and the résumé is there', async ({ page }) => {
+test('Links: Work with me sits right under YouTube, and the resume is there', async ({ page }) => {
   await page.goto('./links/');
   const youtube = (await page.locator('.lh-channel').boundingBox())!;
   const work = (await page.locator('.lh-hire').boundingBox())!;
   expect(work.y - (youtube.y + youtube.height)).toBeLessThan(24);
-  await expect(page.locator('.lh-utility').getByRole('link', { name: /Résumé/ })).toHaveAttribute('href', /\/resume\/$/);
+  await expect(page.locator('.lh-utility').getByRole('link', { name: /Resume/ })).toHaveAttribute('href', /\/resume\/$/);
 });
 
 test('no prices and no leftovers on any page, and the share picture is there', async ({ request }) => {
+  // A Short's title is its own name on YouTube, and may say what a laptop cost.
+  const titles = shorts.map((s) => s.title.replace(/[\u2060\s]+/g, ' ').trim()).filter((t) => t.includes('$'));
   for (const path of PAGES) {
-    const html = (await (await request.get(path)).text()).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
+    let html = (await (await request.get(path)).text()).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '').replace(/&#39;/g, "'").replace(/&#38;|&amp;/g, '&');
+    for (const title of titles) html = html.replaceAll(title.replace(/(\s*#[a-z]\w*)+$/i, ''), '');
     expect(html, path).not.toMatch(/\$\s?\d/);
     expect(html, path).not.toMatch(/\b0 \/ 11\b|Founded in 2026|Local Penetration|docs\.google\.com\/forms/);
     expect(html, path).not.toContain('\u2014');

@@ -11,12 +11,15 @@
  *   Public long-form Atom playlist feed:
  *   https://www.youtube.com/feeds/videos.xml?playlist_id=UULFNn5badDO7pbspeS6noInCw
  *
+ * Also keeps src/data/shorts.json, every public Short (see sync-shorts.mjs).
+ *
  * Never writes social-latest.json. Dry-run by default; pass --execute to write.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildShorts, readShorts, SHORTS_PLAYLIST_ID } from './sync-shorts.mjs';
 import { withFileLock } from '@andrew/content-pipeline/file-lock';
 import {
   isThumbnailVersion,
@@ -238,6 +241,31 @@ export async function fetchChannelUploadsApiV3({
     throw new Error(`Uploads playlist missing for channel ${channelId}`);
   }
 
+  // YouTube's own list of the channel's Shorts: length alone cannot tell a
+  // two-minute Short from a two-minute video. Without it, length decides.
+  const shortIds = new Set();
+  let shortsListed = false;
+  for (let page = 0, token = ''; page < maxPages; page += 1) {
+    const url = new URL(`${API_BASE}/playlistItems`);
+    url.searchParams.set('part', 'contentDetails');
+    url.searchParams.set('playlistId', SHORTS_PLAYLIST_ID);
+    url.searchParams.set('maxResults', '50');
+    if (token) url.searchParams.set('pageToken', token);
+    url.searchParams.set('key', apiKey);
+    const res = await fetchImpl(url.toString());
+    if (!res.ok) {
+      shortsListed = false;
+      break;
+    }
+    const json = await res.json();
+    for (const item of json?.items ?? []) if (item?.contentDetails?.videoId) shortIds.add(item.contentDetails.videoId);
+    token = json?.nextPageToken || '';
+    if (!token) {
+      shortsListed = shortIds.size > 0;
+      break;
+    }
+  }
+
   const videoIds = [];
   let pageToken = '';
   for (let page = 0; page < maxPages; page += 1) {
@@ -295,6 +323,10 @@ export async function fetchChannelUploadsApiV3({
         description: snippet.description || '',
         tags: snippet.tags || [],
       });
+      if (shortsListed && !isLive) {
+        cls.isShort = shortIds.has(id);
+        cls.contentType = cls.isShort ? 'short' : 'video';
+      }
 
       const bestThumb =
         snippet.thumbnails?.maxres?.url ||
@@ -456,7 +488,7 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
     includeShorts: argv.includes('--include-shorts'),
     channelId: CHANNEL_ID,
     dataPath: path.resolve(__dirname, '../src/data/videos.json'),
-    shortsOut: null,
+    shortsOut: path.resolve(__dirname, '../src/data/shorts.json'),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -474,7 +506,8 @@ export async function runSync(options = {}) {
   const channelId = options.channelId ?? cli.channelId;
   const feedUrl = options.feedUrl ?? FEED_URL;
   const dataPath = options.dataPath ?? cli.dataPath;
-  const shortsOut = options.shortsOut ?? cli.shortsOut;
+  // Tests that point dataPath elsewhere never touch the real Shorts file.
+  const shortsOut = options.shortsOut ?? (options.dataPath ? null : cli.shortsOut);
   const apiKey = options.apiKey ?? (process.env.YOUTUBE_API_KEY || '').trim();
   const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -545,6 +578,29 @@ export async function runSync(options = {}) {
 
   const changed = stableVideosSnapshot(existing) !== stableVideosSnapshot(merged);
 
+  // The Shorts list stands on its own: if YouTube will not answer, the last
+  // good list stays and the videos above still sync.
+  if (shortsOut) {
+    try {
+      const listed = readShorts(shortsOut);
+      const next = await buildShorts({
+        existing: listed,
+        apiShorts: apiKey ? shorts : null,
+        parseFeed: parseYouTubeAtomFeed,
+        fetchImpl,
+      });
+      const shortsChanged = JSON.stringify(listed) !== JSON.stringify(next);
+      console.log(`[sync-youtube] Public Shorts: ${next.length} (changed=${shortsChanged}).`);
+      if (execute && shortsChanged && next.length > 0) {
+        await withFileLock(shortsOut, () => writeJsonAtomic(shortsOut, next));
+        console.log(`[sync-youtube] Written ${next.length} Shorts to ${shortsOut}`);
+      }
+      shorts = next;
+    } catch (err) {
+      console.warn('[sync-youtube] Shorts list kept as it was:', err instanceof Error ? err.message : err);
+    }
+  }
+
   if (execute) {
     if (changed) {
       await withFileLock(dataPath, () => {
@@ -553,24 +609,6 @@ export async function runSync(options = {}) {
       console.log(`[sync-youtube] Written updated snapshot to ${dataPath}`);
     } else {
       console.log('[sync-youtube] Snapshot unchanged; skipping write.');
-    }
-
-    if (shortsOut && shorts.length > 0) {
-      let existingShorts = [];
-      if (fs.existsSync(shortsOut)) {
-        try {
-          const parsed = JSON.parse(fs.readFileSync(shortsOut, 'utf8'));
-          if (Array.isArray(parsed)) existingShorts = parsed;
-        } catch {
-          existingShorts = [];
-        }
-      }
-      if (stableVideosSnapshot(existingShorts) !== stableVideosSnapshot(shorts)) {
-        await withFileLock(shortsOut, () => {
-          writeJsonAtomic(shortsOut, shorts);
-        });
-        console.log(`[sync-youtube] Written ${shorts.length} shorts to ${shortsOut}`);
-      }
     }
   } else {
     console.log(`[sync-youtube] Dry-run complete (changed=${changed}). Pass --execute to write to disk.`);

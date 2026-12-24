@@ -86,7 +86,7 @@ import { getCollection } from 'astro:content';
 import { cleanFeedText } from './feed-text';
 import { getInstagramPhotos } from './instagram';
 import { getSocialLatest } from './social-latest';
-import { HIDDEN_VIDEO_IDS, plainTitle } from './videos';
+import { getShorts, plainTitle } from './videos';
 import type { ImageMetadata } from 'astro';
 
 // ---- BE Unconventional HQ: build-time RSS ingestion ----
@@ -262,23 +262,23 @@ export async function getNetworkFeed(limit = 8, depth: FeedDepth = {}): Promise<
 }
 
 /** Everything published, for /latest/: the feed above at full depth, plus the
- *  Shorts from the social snapshot and the Capture Create Caffeinate photos. */
+ *  newest Shorts and the Capture Create Caffeinate photos. */
 export async function getAllUpdates(): Promise<UpdateItem[]> {
   const [feed, photos] = await Promise.all([
     getNetworkFeed(400, { videos: 60, articles: 60, be: 60 }),
     getInstagramPhotos().catch(() => []),
   ]);
   const seen = new Set(feed.map((i) => i.url));
-  const latestShorts = getSocialLatest().latest.youtube_shorts ?? [];
-  const covers = await Promise.all(latestShorts.map((s) => shortCover(s.id, s.thumbnail)));
+  const latestShorts = getShorts(8).filter((s) => s.iso);
+  const covers = await Promise.all(latestShorts.map((s) => shortCover(s.youtubeId, s.src)));
   const shorts = latestShorts.flatMap((s, i): UpdateItem[] => {
-    if (!s.url || !s.title || !s.published_at || seen.has(s.url) || HIDDEN_VIDEO_IDS.has(s.id)) return [];
+    if (seen.has(s.href)) return [];
     return [{
       brand: 'htia',
       kind: 'short',
-      title: plainTitle(s.title),
-      date: s.published_at,
-      url: s.url,
+      title: s.title,
+      date: s.iso,
+      url: s.href,
       image: covers[i],
       external: true,
     }];

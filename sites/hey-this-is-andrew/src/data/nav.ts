@@ -8,6 +8,9 @@ export const homeUrl = base ? `${base}/` : '/';
 const page = (slug: string) => `${base}/${slug}/`;
 export const WORK_WITH_ME_HREF = page('work-with-me');
 export const RESUME_HREF = page('resume');
+export const UGC_HREF = page('ugc');
+export const SHORTS_HREF = page('shorts');
+export const PRESS_KIT_HREF = `${page('about')}#press`;
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@HeyThisIsAndrew';
 
 const toSubsections = (sections: { id: string; label: string; kicker?: string }[], baseUrl: string) =>
@@ -43,6 +46,7 @@ export const NAV_LINKS: NavItem[] = [
       },
     ].sort((a, b) => a.label.localeCompare(b.label, 'en')),
   },
+  { label: 'UGC', href: UGC_HREF, section: 'ugc', subsections: [] },
   {
     label: 'Build in Public',
     href: page('writing'),
@@ -61,7 +65,7 @@ export const NAV_LINKS: NavItem[] = [
     section: 'about',
     subsections: toSubsections(ABOUT_SECTIONS, page('about')),
   },
-  { label: 'Résumé', href: RESUME_HREF, section: 'resume', subsections: [] },
+  { label: 'Resume', href: RESUME_HREF, section: 'resume', subsections: [] },
   { label: 'Work With Me', href: WORK_WITH_ME_HREF, section: 'client-work', subsections: [] },
 ];
 
@@ -99,12 +103,15 @@ export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: b
     links: [
       { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
       { label: 'Capture Create Caffeinate', href: page('ccc') },
+      // Its own page waits for its photos, so this opens its panel on the homepage.
+      { label: 'Sip the Magic', href: `${homeUrl}#brand-sip-the-magic` },
     ],
   },
   {
     label: 'More',
     links: [
       { label: 'Latest updates', href: page('latest') },
+      { label: 'All Shorts', href: SHORTS_HREF },
       { label: 'All my links', href: page('links') },
       { label: 'Press kit', href: `${page('about')}#press` },
       { label: 'RSS', href: `${base}/rss.xml` },

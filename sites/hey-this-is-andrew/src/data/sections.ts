@@ -8,6 +8,7 @@ export const HOME_SECTIONS: PageSection[] = [
   { id: 'experience', label: 'Experience' },
   { id: 'photography', label: 'Photos' },
   { id: 'gear', label: 'Gear' },
+  { id: 'ugc', label: 'UGC' },
   { id: 'services', label: 'Work with me' },
   { id: 'newsletter', label: 'Newsletter' }
 ];
