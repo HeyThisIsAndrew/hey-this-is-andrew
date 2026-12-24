@@ -1,133 +1,87 @@
 import { test, expect } from '@playwright/test';
 
 /*
- * Homepage hero carousel: the portrait slide first (a logo-sized wordmark
- * with the line and the buttons), then the latest posts, each with its
- * brand's logo and the brands section's metadata chips, never a headline.
+ * The homepage banner: the work, not the face. One line in type over a frame
+ * of Andrew's, two buttons, and a rail of the newest work across the brands.
  */
-test.describe('Hero carousel', () => {
-  test('portrait slide: the wordmark is a logo, not the whole frame', async ({ page }) => {
+test.describe('Home banner', () => {
+  test('leads with words and two actions, not a portrait or a second logo', async ({ page }) => {
     await page.goto('./');
-    const lead = page.locator('.hs-carousel .ui-spotlight-slide--lead');
-    await expect(lead).toHaveClass(/is-current/);
-    const vw = page.viewportSize()!.width;
-    const w = await lead.locator('.hs-wordmark img').evaluate((el) => el.getBoundingClientRect().width);
-    expect(w).toBeLessThanOrEqual(Math.min(vw * 0.46, 360) + 1);
-    // The line is said once, in the meta line beside the controls.
-    await expect(lead.locator('.hs-line')).toHaveCount(0);
-    await expect(page.locator('.hs-carousel [data-spotlight-meta]')).toHaveText('Creator, Photographer, Coffee Drinker. Building in Public.');
-    await expect(lead.getByRole('link', { name: /Brands/ })).toBeVisible();
-    await expect(lead.getByRole('link', { name: 'Work With Me' })).toBeVisible();
+    const banner = page.locator('#overview');
+    await expect(banner.getByRole('heading', { level: 2 })).toHaveText(/Building\s+media brands\s+in public\./);
+    await expect(banner.getByRole('link', { name: 'Subscribe on YouTube' })).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\//);
+    await expect(banner.getByRole('link', { name: 'Work With Me' })).toHaveAttribute('href', /\/work-with-me\/$/);
+    // One picture behind the words, decorative, and it loads.
+    const frame = banner.locator('.hb-media img');
+    await expect(frame).toHaveCount(1);
+    await expect(frame).toHaveAttribute('alt', '');
+    await expect.poll(() => frame.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+    await expect(banner.locator('img[alt*="HEY_THISISANDREW"], .ui-spotlight-slide')).toHaveCount(0);
   });
 
-  test('post slides: brand logo and metadata chips, no headline, linked to the post', async ({ page }) => {
+  test('rail: linked work, two at most from a brand, none repeated below', async ({ page }) => {
     await page.goto('./');
-    const posts = page.locator('.hs-carousel a.ui-spotlight-slide');
-    test.skip((await posts.count()) === 0, 'no posts with images in this build');
-    await expect(page.locator('.hs-carousel .ui-spotlight-title')).toHaveCount(0);
-    for (const post of await posts.all()) {
-      await expect(post).toHaveAttribute('href', /^https?:\/\//);
-      await expect(post.locator('.ui-spotlight-logo')).toHaveAttribute('src', /\.png/);
-      const chips = post.locator('.ui-spotlight-chip');
-      await expect(chips).toHaveCount(2);
-      await expect(chips.first()).toHaveClass(/ui-spotlight-chip--brand/);
-      // No title line on the slide (the meta line shows it); still read out.
-      await expect(post.locator('.ui-spotlight-title-sm')).toHaveCount(0);
-      await expect(post.locator('.vh')).not.toBeEmpty();
+    const items = page.locator('.hb-item');
+    test.skip((await items.count()) === 0, 'no posts with images in this build');
+    expect(await items.count()).toBeLessThanOrEqual(4);
+    const rail = await items.evaluateAll((els) => els.map((el) => ({
+      brand: el.querySelector('.hb-meta')!.textContent!.split('·')[0].trim(),
+      href: el.querySelector<HTMLAnchorElement>('.hb-link')!.href,
+      title: el.querySelector('.hb-link')!.textContent!.trim(),
+    })));
+    const below = await page.locator('#latest-videos a[href]').evaluateAll((els) => els.map((el) => (el as HTMLAnchorElement).href));
+    for (const item of rail) {
+      expect(item.href).toMatch(/^https?:\/\//);
+      expect(item.title).not.toBe('');
+      expect(rail.filter((other) => other.brand === item.brand).length).toBeLessThanOrEqual(2);
+      expect(below).not.toContain(item.href);
     }
-
-    // The first post: the chips line up with the header's logo, upper left.
-    await page.locator('.hs-carousel [data-spotlight-next]').click();
-    const current = page.locator('.hs-carousel a.ui-spotlight-slide.is-current');
-    const [slide, meta, logo] = await Promise.all([
-      current.evaluate((el) => el.getBoundingClientRect().toJSON()),
-      current.locator('.ui-spotlight-meta-block').evaluate((el) => el.getBoundingClientRect().toJSON()),
-      page.locator('.site-nav .wordmark').evaluate((el) => el.getBoundingClientRect().toJSON()),
-    ]);
-    expect(Math.abs(meta.left - logo.left)).toBeLessThanOrEqual(2);
-    expect(meta.top - slide.top).toBeLessThan(80);
-    await expect(page.locator('.hs-carousel [data-spotlight-meta]')).toContainText(' · ');
   });
 
-  test('overlay controls stay clear of hero CTA in current viewport and under safe-area inset', async ({ page }) => {
-    await page.goto('./');
-    const carousel = page.locator('.hs-carousel');
-    const cta = page.locator('.hs-cta');
-    const controls = page.locator('.hs-carousel .ui-spotlight-controls');
-
-    const checkClearance = async () => {
-      const [ctaBox, ctrlBox] = await Promise.all([
-        cta.evaluate((el) => el.getBoundingClientRect().toJSON()),
-        controls.evaluate((el) => el.getBoundingClientRect().toJSON()),
-      ]);
-      expect(ctrlBox.top - ctaBox.bottom).toBeGreaterThanOrEqual(16);
-    };
-
-    await checkClearance();
-
-    const safeBottom = page.viewportSize()!.width <= 599 ? '34px' : '20px';
-    await carousel.evaluate((el, v) => el.style.setProperty('--spotlight-safe-bottom', v), safeBottom);
-    await checkClearance();
-  });
-
-  test('13-inch iPad Pro viewports and zoom states keep controls clear of hero CTA and post slide content', async ({ browser }, testInfo) => {
-    const baseURL = testInfo.project.use.baseURL;
-    const iPadViewports = [
-      { label: '13" iPad Pro 100% landscape', width: 1376, height: 920 },
-      { label: '13" iPad Pro More Space / zoomed out', width: 1668, height: 1143 },
+  test('words, buttons and rail stay clear of each other, and the brands follow on closely', async ({ browser }, testInfo) => {
+    const sizes = [
+      { label: '13" iPad Pro landscape', width: 1376, height: 920 },
+      { label: '13" iPad Pro More Space', width: 1668, height: 1143 },
       { label: '13" iPad Pro ~115% zoom', width: 1196, height: 800 },
       { label: '13" iPad Pro ~125% zoom', width: 1100, height: 736 },
-      { label: '13" iPad Pro 100% portrait', width: 1032, height: 1260 },
+      { label: '13" iPad Pro portrait', width: 1032, height: 1260 },
+      { label: 'laptop', width: 1440, height: 900 },
+      { label: 'phone', width: 390, height: 844 },
+      { label: 'small phone', width: 320, height: 568 },
+      { label: 'phone landscape', width: 844, height: 390 },
     ];
-
-    for (const vp of iPadViewports) {
-      const ctx = await browser.newContext({
-        baseURL,
-        viewport: { width: vp.width, height: vp.height },
-        hasTouch: true,
-        isMobile: true,
-      });
-      const page = await ctx.newPage();
+    const ctx = await browser.newContext({ baseURL: testInfo.project.use.baseURL, hasTouch: true });
+    const page = await ctx.newPage();
+    for (const { label, ...size } of sizes) {
+      await page.setViewportSize(size);
       await page.goto('./');
-
-      const carousel = page.locator('.hs-carousel');
-      const controls = carousel.locator('.ui-spotlight-controls');
-      const cta = carousel.locator('.hs-cta');
-
-      for (const safeBottom of ['0px', '20px']) {
-        await carousel.evaluate((el, v) => el.style.setProperty('--spotlight-safe-bottom', v), safeBottom);
-        const [ctaBox, ctrlBox] = await Promise.all([
-          cta.evaluate((el) => el.getBoundingClientRect().toJSON()),
-          controls.evaluate((el) => el.getBoundingClientRect().toJSON()),
-        ]);
-        expect(
-          ctrlBox.top - ctaBox.bottom,
-          `${vp.label} lead CTA clearance at safe-area ${safeBottom}`
-        ).toBeGreaterThanOrEqual(16);
+      const m = await page.evaluate(() => {
+        // Page positions: a reload may keep where the last one was scrolled.
+        const box = (sel: string) => {
+          const r = document.querySelector(sel)!.getBoundingClientRect();
+          return { top: r.top + window.scrollY, bottom: r.bottom + window.scrollY };
+        };
+        const rail = document.querySelector<HTMLElement>('.hb-rail');
+        return {
+          header: box('.site-nav-spacer').bottom,
+          kicker: box('.hb-kicker').top,
+          title: box('.hb-title').bottom,
+          actionsTop: box('.hb-actions').top,
+          actions: box('.hb-actions').bottom,
+          rail: rail?.offsetParent ? box('.hb-rail').top : null,
+          banner: box('#overview').bottom,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(m.kicker, `${label}: words clear the header`).toBeGreaterThanOrEqual(m.header);
+      expect(m.actionsTop, `${label}: buttons under the words`).toBeGreaterThanOrEqual(m.title);
+      if (m.rail !== null) expect(m.rail - m.actions, `${label}: rail under the buttons`).toBeGreaterThanOrEqual(16);
+      expect(m.overflow, `${label}: no sideways scroll`).toBeLessThanOrEqual(0);
+      if (size.height >= 700) {
+        expect(m.actions, `${label}: buttons on the first screen`).toBeLessThanOrEqual(size.height);
+        expect(m.banner, `${label}: the brands start on the first screen`).toBeLessThan(size.height);
       }
-
-      const posts = carousel.locator('a.ui-spotlight-slide');
-      if ((await posts.count()) > 0) {
-        await carousel.locator('[data-spotlight-next]').click();
-        const current = carousel.locator('a.ui-spotlight-slide.is-current');
-        const body = current.locator('.ui-spotlight-body');
-        const slideCta = current.locator('.ui-spotlight-cta');
-        const [bodyBox, slideCtaBox, ctrlBox] = await Promise.all([
-          body.evaluate((el) => el.getBoundingClientRect().toJSON()),
-          slideCta.evaluate((el) => el.getBoundingClientRect().toJSON()),
-          controls.evaluate((el) => el.getBoundingClientRect().toJSON()),
-        ]);
-        expect(
-          ctrlBox.top - bodyBox.bottom,
-          `${vp.label} post body clearance`
-        ).toBeGreaterThanOrEqual(16);
-        expect(
-          ctrlBox.top - slideCtaBox.bottom,
-          `${vp.label} post CTA clearance`
-        ).toBeGreaterThanOrEqual(16);
-      }
-
-      await ctx.close();
     }
+    await ctx.close();
   });
 });

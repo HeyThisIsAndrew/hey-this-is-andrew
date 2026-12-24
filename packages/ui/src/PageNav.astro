@@ -544,7 +544,13 @@ const { items = [], heading = 'Contents', selector = 'main h2[id], main [data-pn
 
     // Build the entries from the page's headings unless they were given.
     if (!list.children.length) {
-      let headings = Array.from(document.querySelectorAll<HTMLElement>(nav.dataset.selector || 'main h2[id], main [data-pn-entry][id]')).filter((h) => visible(h) && labelOf(h));
+      /* The heading that names a section already listed by `data-pn-entry`
+         is that section, not another one. */
+      const namesItsEntry = (h: HTMLElement) => {
+        const entry = h.parentElement?.closest('[data-pn-entry][data-pn-label]');
+        return entry?.getAttribute('aria-labelledby') === h.id;
+      };
+      let headings = Array.from(document.querySelectorAll<HTMLElement>(nav.dataset.selector || 'main h2[id], main [data-pn-entry][id]')).filter((h) => visible(h) && labelOf(h) && !namesItsEntry(h));
       // A page built of accordion rows (/build) or whole sections has its
       // ids on the row, not on an <h2>: list those instead (each row's
       // data-pn-label is its title, so labelOf never reads its body).

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { followHeaderLink } from './helpers/header';
 
 /*
  * The header holds still between pages (2026-11-20): /brands/ (no scroll,
@@ -14,7 +15,7 @@ const navBoxes = (page: Page) =>
       const r = document.querySelector(sel)?.getBoundingClientRect();
       return r && r.width ? [r.left, r.top, r.width].map(Math.round).join(',') : 'none';
     };
-    return ['.site-nav', '.site-nav .wordmark', '.desktop-nav', '.nav-search-btn', '.site-nav .menu-btn'].map(box).join(' | ');
+    return ['.site-nav', '.site-nav .wordmark', '.desktop-nav', '.nav-search-btn', '.site-nav .mh-toggle', '.site-nav .mh-action'].map(box).join(' | ');
   });
 
 test('the header sits in the same place on every page', async ({ page }) => {
@@ -30,13 +31,7 @@ test('the header sits in the same place on every page', async ({ page }) => {
   // Moving between pages with the header, as a visitor does.
   await page.goto('./about/');
   await page.waitForLoadState('networkidle');
-  const menu = page.locator('.site-nav .menu-btn');
-  if (await menu.isVisible()) {
-    await menu.click();
-    await page.locator('#mobile-menu').getByRole('link', { name: 'Brands', exact: true }).first().click();
-  } else {
-    await page.locator('.desktop-nav').getByRole('link', { name: 'Brands', exact: true }).first().click();
-  }
+  await followHeaderLink(page, 'Brands');
   await expect(page).toHaveURL(/\/brands\/$/);
   await page.waitForFunction(() => document.querySelector('main')?.getAttribute('data-chrome-wired') === '1');
   await expect.poll(() => navBoxes(page)).toBe(home);

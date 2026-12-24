@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { menuPanel, menuToggle, openMenu } from './helpers/header';
 
 test.describe('Global QA', () => {
   const pages = ['./', './build/', './about/'];
@@ -49,34 +50,31 @@ test.describe('Global QA', () => {
     await expect(page.locator('button[aria-controls="' + targetId + '"]')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('Dropdown paints over the scroll bar, and the bar never hides', async ({ page, isMobile }) => {
-    if (isMobile) test.skip();
+  test('The menu paints over the scroll bar, and the bar never hides', async ({ page }) => {
     await page.goto('./');
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
     await page.waitForTimeout(300);
     const bar = page.locator('#scroll-progress');
-    await page.locator('.nav-link[aria-haspopup="true"]').first().hover();
-    const dropdown = page.locator('.nav-item.is-open .dropdown-menu');
-    await expect(dropdown).toBeVisible();
-    // Hovering a nav link never wipes the line out (it used to be hidden
-    // while any dropdown was open).
+    await expect(bar).toBeVisible();
+    await openMenu(page);
+    // Opening the menu never wipes the line out.
     await expect(bar).toBeVisible();
     // Where the menu crosses the bar, the menu is on top: paint order, not
-    // z-index numbers (the menu's z-index only counts inside the header).
+    // z-index numbers.
     const onTop = await page.evaluate(() => {
       const b = document.querySelector('#scroll-progress')!.getBoundingClientRect();
-      const m = document.querySelector('.nav-item.is-open .dropdown-inner')!.getBoundingClientRect();
+      const m = document.querySelector('#site-menu')!.getBoundingClientRect();
       const x = m.left + m.width / 2;
       const y = b.top + b.height / 2;
       if (y < m.top || y > m.bottom) return true; // they do not cross at all
-      return Boolean(document.elementFromPoint(x, y)?.closest('.dropdown-menu'));
+      return Boolean(document.elementFromPoint(x, y)?.closest('.site-nav'));
     });
     expect(onTop).toBe(true);
   });
 
   test('Hover never clears the active nav underline', async ({ page, isMobile }) => {
     if (isMobile) test.skip();
-    await page.goto('./build/');
+    await page.goto('./writing/');
     const underline = (el: Element) => getComputedStyle(el, '::after').transform;
     const active = page.locator('.desktop-nav .nav-link.active');
     await expect(active).toHaveCount(1);
@@ -374,8 +372,8 @@ test.describe('Global QA', () => {
     if (isMobile) {
       // One search on a phone: inside the Menu, not beside it too.
       await expect(page.locator('#nav-search-trigger')).toBeHidden();
-      await page.locator('.menu-btn').click();
-      await page.locator('#mobile-search-trigger').click();
+      await openMenu(page);
+      await page.locator('.mh-menu-search').click();
     } else {
       await page.locator('#nav-search-trigger').click();
     }
@@ -417,8 +415,8 @@ test.describe('Global QA', () => {
   test('Gear is its own page, reached from the nav', async ({ page, isMobile }) => {
     await page.goto('./');
     if (isMobile) {
-      await page.locator('.menu-btn').click();
-      await page.locator('.mobile-main-link', { hasText: 'Gear' }).click();
+      await openMenu(page);
+      await menuPanel(page).locator('.mh-menu-link', { hasText: 'Gear' }).click();
     } else {
       await page.locator('.desktop-nav .nav-link', { hasText: 'Gear' }).click();
     }
@@ -443,17 +441,12 @@ test.describe('Global QA', () => {
     }
   });
 
-  test('Brands dropdown & BE Unconventional HQ hub page', async ({ page, isMobile }) => {
+  test('Brands in the menu & BE Unconventional HQ hub page', async ({ page, isMobile }) => {
     await page.goto('./');
-    if (isMobile) {
-      await page.locator('.menu-btn').click();
-      const subLinks = page.locator('.mobile-sub-link');
-      await expect(subLinks).toHaveCount(2);
-      await subLinks.filter({ hasText: /BE Unconventional HQ/i }).click();
-    } else {
-      // 861px and 899px keep "Build in Public" on one line, so the nav is
-      // as tall there as at 1099 (its height is padding plus the tallest
-      // control; a wrapped link would add a line).
+    const brandLinks = menuPanel(page).getByRole('navigation', { name: 'The brands' }).getByRole('link');
+    if (!isMobile) {
+      // 861px and 899px keep "Build in Public" on one line, so the header is
+      // as tall there as at 1099.
       await page.setViewportSize({ width: 1099, height: 844 });
       const baseNavH = await page.evaluate(() => Math.round(document.querySelector('.site-nav')!.getBoundingClientRect().height));
       for (const vw of [861, 899]) {
@@ -471,29 +464,24 @@ test.describe('Global QA', () => {
         expect(navMetrics.navH).toBe(baseNavH);
         expect(navMetrics.bipH).toBeLessThanOrEqual(45);
       }
-
       await page.setViewportSize({ width: 1440, height: 900 });
-      const brandsItem = page.locator('.desktop-nav .nav-item').filter({ has: page.locator('.nav-link', { hasText: 'Brands' }) });
-      const brandsMainLink = brandsItem.locator('.nav-link', { hasText: 'Brands' });
-
-      // Keyboard ArrowDown opens dropdown; Escape closes it without reopening on focus return; ArrowDown reopens
-      await brandsMainLink.focus();
-      await page.keyboard.press('ArrowDown');
-      await expect(brandsMainLink).toHaveAttribute('aria-expanded', 'true');
-      await expect(brandsItem).toHaveClass(/\bis-open\b/);
-
-      await page.keyboard.press('Escape');
-      await expect(brandsMainLink).toHaveAttribute('aria-expanded', 'false');
-      await expect(brandsItem).not.toHaveClass(/\bis-open\b/);
-      await expect(brandsMainLink).toBeFocused();
-
-      await page.keyboard.press('ArrowDown');
-      await expect(brandsMainLink).toHaveAttribute('aria-expanded', 'true');
-
-      const dropdownLinks = brandsItem.locator('.dropdown-link');
-      await expect(dropdownLinks).toHaveCount(2);
-      await dropdownLinks.filter({ hasText: /BE Unconventional HQ/i }).click();
     }
+
+    // Keyboard: Enter opens the menu; Escape closes it, hands focus back and
+    // does not reopen it; Enter opens it again.
+    const toggle = menuToggle(page);
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(menuPanel(page)).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await expect(brandLinks).toHaveCount(2);
+    await brandLinks.filter({ hasText: /BE Unconventional HQ/i }).click();
     await page.waitForURL('**/brands/be-unconventional-hq/');
     await expect(page.locator('#hq-hero-title')).toContainText(/Where nerd culture/i);
 
@@ -522,14 +510,8 @@ test.describe('Global QA', () => {
     const desktopBrandsLink = page.locator('.desktop-nav .nav-link', { hasText: 'Brands' });
     await expect(desktopBrandsLink).toHaveClass(/\bactive\b/);
     expect(await desktopBrandsLink.getAttribute('aria-current')).toBeNull();
-    const desktopHqSubLink = page
-      .locator('.desktop-nav .nav-item')
-      .filter({ has: page.locator('.nav-link', { hasText: 'Brands' }) })
-      .locator('.dropdown-link')
-      .filter({ hasText: /BE Unconventional HQ/i });
-    await expect(desktopHqSubLink).toHaveAttribute('aria-current', 'page');
-    const mobileHqSubLink = page.locator('.mobile-sub-link').filter({ hasText: /BE Unconventional HQ/i });
-    await expect(mobileHqSubLink).toHaveAttribute('aria-current', 'page');
+    const hqMenuLink = page.locator('#site-menu .mh-quiet-link').filter({ hasText: /BE Unconventional HQ/i });
+    await expect(hqMenuLink).toHaveAttribute('aria-current', 'page');
 
     // Publication Section: Live latest content rendering
     const missionMedia = page.locator('#mission .hq-why-media');
@@ -549,7 +531,7 @@ test.describe('Global QA', () => {
 
     // Closer Press button (renamed from "Press inquiry" in 3f07156) routes to Collaborations
     const pressBtn = page.locator('#visit .hq-actions a', { hasText: /^\s*Press\b/i });
-    await expect(pressBtn).toHaveAttribute('href', 'https://beunconventionalhq.com/collaborations');
+    await expect(pressBtn).toHaveAttribute('href', 'https://beunconventionalhq.com/press');
 
     // Coverage Flip Cards on HQ Hub
     const coverageCards = page.locator('#coverage .hq-card');

@@ -22,7 +22,7 @@ test.describe('Gear page', () => {
     await page.goto('/hey-this-is-andrew/gear/');
     await expect(page).toHaveTitle(/Gear · HEY_THISISANDREW/);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page.locator('h1')).toHaveClass(/\bvh\b/);
+    await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator('.gear-lede')).toHaveText('Behind the work. Updated as it evolves.');
     await expect(page.locator('[data-affiliate-disclosure]')).toContainText('As an Amazon Associate');
 
@@ -38,9 +38,9 @@ test.describe('Gear page', () => {
     await expect(page.locator('#gear-bodies .deck-card.active .card-title')).toHaveText('Sony a7IV');
     await expect(count(page)).toHaveText('59 products');
 
-    // The active thumbnail: a thin red outline; the rest dimmed.
+    // The active thumbnail: a white outline; the rest dimmed.
     const active = page.locator('#gear-bodies .deck-thumb-tile.is-active');
-    await expect(active).toHaveCSS('border-top-color', 'rgb(230, 0, 0)');
+    await expect(active).toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
     const dim = await page.locator('#gear-bodies .deck-thumb-tile:not(.is-active)').first().evaluate((el) => parseFloat(getComputedStyle(el).opacity));
     expect(dim).toBeLessThan(0.7);
 

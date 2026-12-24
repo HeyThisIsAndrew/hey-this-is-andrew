@@ -1,11 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { followHeaderLink } from './helpers/header';
 const base = '/hey-this-is-andrew/';
 async function navigateWithHeader(page: Page, name: string) {
-  const menu = page.locator('.site-nav .menu-btn');
-  if (await menu.isVisible()) {
-    await menu.click();
-    await page.locator('#mobile-menu').getByRole('link', {name, exact:true}).first().click();
-  } else await page.locator('.desktop-nav').getByRole('link', {name, exact:true}).first().click();
+  await followHeaderLink(page, name);
   await page.waitForFunction(() => document.querySelector('main')?.getAttribute('data-chrome-wired') === '1');
 }
 
@@ -35,16 +32,20 @@ for (const width of [390, 1440]) {
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toHaveClass(/\bvh\b/);
     await expect(page.locator('#scroll-progress')).toHaveCount(0);
-    await expect(page.locator('.links-profile img[alt="HEY_THISISANDREW"]')).toHaveAttribute('src', /hey-thisisandrew\..*\.png/);
+    await expect(page.locator('.lh-profile img[alt="HEY_THISISANDREW"]')).toHaveAttribute('src', /hey-thisisandrew\..*\.png/);
     await expect(page.locator('img[alt="HEY_THISISANDREW"]')).toHaveCount(1);
-    await expect(page.locator('.links-actions a')).toHaveCount(1);
-    await expect(page.locator('.links-actions a')).toHaveText(/Explore the full site/);
-    await expect(page.locator('.links-socials a')).toHaveCount(7);
-    await expect(page.locator('.links-socials svg')).toHaveCount(7);
+    // The logo introduces the page, not a portrait.
+    await expect(page.locator('.lh-portrait')).toHaveCount(0);
+    await expect(page.locator('.lh-primary')).toHaveText(/Explore the full site/);
+    // All seven accounts: YouTube as the main button, the rest by name.
+    await expect(page.locator('.lh-channel')).toHaveText(/Subscribe on YouTube/);
+    await expect(page.locator('.lh-socials .lh-social-name')).toHaveText(['Instagram', 'TikTok', 'Threads', 'Substack', 'Bluesky', 'LinkedIn']);
+    await expect(page.locator(':is(.lh-channel, .lh-socials) svg')).toHaveCount(7);
+    await expect(page.locator('.lh-brands a')).toHaveCount(2);
     await expect(page.locator('a[href^="mailto:"]:not(dialog a)')).toHaveCount(0);
-    await expect(page.locator('.links-content-grid .latest-card')).toHaveCount(2);
+    await expect(page.locator('.lh-tile')).toHaveCount(5);
     await expect(page.locator('a[href$="rss.xml"]')).toHaveCount(0);
-    const trigger=page.getByRole('button',{name:'Open my links QR code'});
+    const trigger=page.getByRole('button',{name:'QR code',exact:true});
     await trigger.click();
     const dialog=page.getByRole('dialog',{name:'Keep in touch'});
     await expect(dialog).toBeVisible();

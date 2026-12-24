@@ -1,13 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { followHeaderLink } from './helpers/header';
 
 async function navigate(page: Page, name: string, path: string) {
-  const menu = page.locator('.site-nav .menu-btn');
-  if (await menu.isVisible()) {
-    await menu.click();
-    await page.locator('#mobile-menu').getByRole('link', { name, exact: true }).first().click();
-  } else {
-    await page.locator('.desktop-nav').getByRole('link', { name, exact: true }).first().click();
-  }
+  await followHeaderLink(page, name);
   await expect(page).toHaveURL(new RegExp(`/hey-this-is-andrew/${path}/$`));
   if (path === 'writing') {
     await expect(page.locator('#goal-modal')).toHaveAttribute('data-goal-modal-ready', 'true');

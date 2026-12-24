@@ -27,7 +27,7 @@ for (const vp of viewports) {
 
       // 3. Homepage section order at this viewport
       const sections = await page.locator('#main-content > section').evaluateAll(els => els.map(el => el.id));
-      expect(sections).toEqual(['overview', 'directory', 'gear', 'services', 'newsletter']);
+      expect(sections).toEqual(['overview', 'directory', 'latest-videos', 'latest-writing', 'gear', 'services', 'newsletter']);
 
       // 4. Elevator 4 columns at 1920 / desktop
       if (vp.width >= 1200) {

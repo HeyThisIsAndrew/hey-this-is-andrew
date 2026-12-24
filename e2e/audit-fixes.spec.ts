@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { menuPanel, openMenu } from './helpers/header';
 
 /* The homepage elevator is compact: the first click opens the fullscreen
    elevator; inside it a tile click zooms the camera onto that tile. */
@@ -63,20 +64,23 @@ test.describe('Audit Fixes Verification', () => {
   test('Homepage shows its sections in order', async ({ page }) => {
     await page.goto('./');
     const sections = await page.locator('#main-content > section').evaluateAll(els => els.map(el => el.id));
-    expect(sections).toEqual(['overview', 'directory', 'gear', 'services', 'newsletter']);
+    expect(sections).toEqual(['overview', 'directory', 'latest-videos', 'latest-writing', 'gear', 'services', 'newsletter']);
   });
 
   test('Homepage Contents panel includes clickable Brands entry', async ({ page }) => {
     await page.goto('./');
     const labels = await page.locator('#page-nav .pn-label').allTextContents();
-    expect(labels.map(t => t.trim())).toEqual(['Overview', 'Brands', 'Gear', 'What I do', 'Newsletter']);
+    expect(labels.map(t => t.trim())).toEqual(['Overview', 'Brands', 'Videos', 'Shorts', 'Writing', 'Gear', 'What I do', 'Newsletter']);
 
-    const brandsLink = page.locator('#page-nav [data-pn-link="directory"]');
-    await expect(brandsLink.locator('.pn-label')).toHaveText('Brands');
+    await expect(page.locator('#page-nav [data-pn-link="directory"] .pn-label')).toHaveText('Brands');
 
-    await page.locator('.pn-dock-btn').click();
-    await expect(page.locator('#page-nav')).toHaveClass(/\bis-open\b/);
-    await brandsLink.click();
+    // The header's Menu carries the same list, once: no second button for it.
+    await expect(page.locator('.pn-dock-btn')).toBeHidden();
+    await openMenu(page);
+    const contents = menuPanel(page).locator('[data-mh-contents-list] a');
+    await expect(contents).toHaveText(labels.map((t) => t.trim()));
+    await contents.filter({ hasText: /^Brands$/ }).click();
+    await expect(menuPanel(page)).toBeHidden();
 
     await expect.poll(() => new URL(page.url()).hash).toBe('#directory');
     await expect.poll(async () => {
@@ -151,6 +155,7 @@ test.describe('Audit Fixes Verification', () => {
   });
 
   test('Elevator zoom: HUD counter, and every way out of the zoom stays fullscreen', async ({ page }) => {
+    test.slow(); // 48 tiles walked at 650ms each is most of the usual limit
     await page.goto('./');
     test.skip((await page.locator('.photo-item:not([data-video-url])').count()) === 0, 'no photos in this build');
     const section = await openFullscreenElevator(page);

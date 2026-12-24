@@ -321,7 +321,16 @@ test.describe('CCC Page Overhaul & Regression Acceptance (CCC-01 through CCC-07)
       await page.evaluate((h) => {
         location.hash = h;
       }, hash);
-      await page.waitForTimeout(150);
+      // The jump scrolls smoothly: measure where it lands, not on the way.
+      await page.evaluate(async () => {
+        let last = -1;
+        let still = 0;
+        while (still < 10) {
+          await new Promise((r) => requestAnimationFrame(r));
+          still = window.scrollY === last ? still + 1 : 0;
+          last = window.scrollY;
+        }
+      });
       const clearance = await page.evaluate((h) => {
         const sec = document.querySelector(h)!;
         const head = sec.querySelector<HTMLElement>('.sec-head, [data-sec-head]')!;
