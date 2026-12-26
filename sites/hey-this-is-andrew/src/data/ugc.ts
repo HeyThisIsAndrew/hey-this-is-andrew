@@ -67,10 +67,7 @@ export const UGC_ORDERS = [
   { name: 'Editing', text: 'Editing, color, and sound for footage you already have.' },
 ];
 
-export const UGC_PROCESS = [
-  'Send the brief, product details, and where the clips or stills will run.',
-  'We agree on deliverables, timeline, and usage before filming starts.',
-  'I shoot, edit, and deliver finished files ready for your channels.',
-];
+export const UGC_PROCESS =
+  "Send me the product details, where the content will run, and what you want people to notice. We'll agree on the shots, format, and delivery date before I start.";
 
 export const UGC_TERMS = 'Usage, revisions, and turnaround are agreed per project.';

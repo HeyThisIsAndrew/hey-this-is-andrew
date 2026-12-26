@@ -235,7 +235,7 @@ test.describe('Global QA', () => {
   test('About: the story first, beside one straight photo, the quote lower and smaller, then the press kit', async ({ page, isMobile }) => {
     await page.goto('./about/');
     const lead = page.locator('.ab-lead');
-    await expect(lead).toHaveText('I spent 13 years in games, from QA to Junior Software Engineer at PlayStation. Now I test creator gear, make videos, and build my own apps.');
+    await expect(lead).toHaveText("I'm Andrew, a creator, photographer, and former PlayStation software engineer. I make videos, build brands, and develop the tools I wish already existed.");
     await expect(lead).toBeInViewport();
     await expect(page.locator('#story').getByRole('link', { name: 'See my resume' })).toHaveAttribute('href', /\/resume\/$/);
 

@@ -1,18 +1,67 @@
 import { test, expect } from '@playwright/test';
 
 /*
- * The opening shot: who Andrew is, what Andrew does and how to hire them, on
- * the first screen, beside a portrait that is never cropped through.
+ * The opening shot: who Andrew is, what Andrew makes, and where to explore or
+ * hire, on the first screen beside a portrait that is never cropped through.
  */
 test.describe('Home opening', () => {
-  test('says who, what and how to hire', async ({ page }) => {
+  test('says who, what and where to explore', async ({ page }) => {
     await page.goto('./');
-    const hero = page.locator('#overview');
-    await expect(hero.getByText('Andrew Baxter, Southern California')).toBeVisible();
-    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(/QA engineer\.\s+Test automation\./);
-    await expect(hero.getByRole('link', { name: 'Work with me' })).toHaveAttribute('href', /\/work-with-me\/$/);
-    await expect(hero.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\//);
-    await hero.getByRole('link', { name: 'See my resume' }).click();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const img = document.querySelector<HTMLImageElement>('.hh-photo');
+      if (img && !img.complete) await img.decode().catch(() => {});
+    });
+
+    const copy = page.locator('#overview .hh-copy');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(copy.locator('h1 > span')).toHaveText(['I create.', 'I build.', 'I keep moving.']);
+    await expect(copy.locator('.hh-who')).toHaveText('Andrew Baxter, Southern California');
+    await expect(copy.locator('.hh-text')).toHaveText(
+      "I'm a creator, photographer, and former PlayStation software engineer. I make videos, build brands, and ship my own software and websites. There's always something in the works."
+    );
+    await expect(copy.locator('a')).toHaveText(['Explore my work', 'Work with me', 'See my resume']);
+
+    const primary = copy.locator('.hh-actions .hh-btn--main');
+    await expect(primary).toHaveText('Explore my work');
+    await expect(primary).toHaveAttribute('href', '#current-work');
+    await expect(copy.getByRole('link', { name: 'Work with me', exact: true })).toHaveAttribute('href', /\/work-with-me\/$/);
+    const cv = copy.getByRole('link', { name: 'See my resume', exact: true });
+    await expect(cv).toHaveAttribute('href', /\/resume\/$/);
+
+    await primary.click();
+    await expect(page).toHaveURL(/#current-work$/);
+    await expect(page.locator('#current-work h2')).toBeInViewport();
+    await expect.poll(async () => {
+      return page.evaluate(() => {
+        const nav = document.querySelector<HTMLElement>('.site-nav');
+        const h2 = document.querySelector<HTMLElement>('#current-work h2')!;
+        const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
+        return h2.getBoundingClientRect().top - navBottom;
+      });
+    }).toBeGreaterThanOrEqual(0);
+
+    // Direct hash load clears sticky header
+    await page.goto('./#current-work');
+    await expect(page.locator('#current-work h2')).toBeInViewport();
+    await expect.poll(async () => {
+      return page.evaluate(() => {
+        const nav = document.querySelector<HTMLElement>('.site-nav');
+        const h2 = document.querySelector<HTMLElement>('#current-work h2')!;
+        const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
+        return h2.getBoundingClientRect().top - navBottom;
+      });
+    }).toBeGreaterThanOrEqual(0);
+
+    // Keyboard activation from top
+    await page.goto('./');
+    await primary.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#current-work$/);
+    await expect(page.locator('#current-work h2')).toBeInViewport();
+
+    await page.goto('./');
+    await cv.click();
     await expect(page).toHaveURL(/\/resume\/$/);
   });
 
@@ -22,6 +71,11 @@ test.describe('Home opening', () => {
     for (const [width, height] of [[360, 780], [390, 844], [430, 932], [768, 1024], [1440, 900], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       await page.goto('./');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const img = document.querySelector<HTMLImageElement>('.hh-photo');
+        if (img && !img.complete) await img.decode().catch(() => {});
+      });
       const m = await page.evaluate(() => {
         const frame = document.querySelector('.hh-frame')!.getBoundingClientRect();
         const img = document.querySelector<HTMLImageElement>('.hh-photo')!;
@@ -30,14 +84,19 @@ test.describe('Home opening', () => {
         const [px, py] = getComputedStyle(img).objectPosition.split(' ').map((v) => parseFloat(v) / 100);
         const x0 = r.left + (r.width - 1600 * scale) * px;
         const y0 = r.top + (r.height - 900 * scale) * (py || 0);
-        const buttons = document.querySelector('.hh-actions')!.getBoundingClientRect();
+        const btns = Array.from(document.querySelectorAll<HTMLElement>('.hh-actions .hh-btn')).map((b) => {
+          const br = b.getBoundingClientRect();
+          return { top: br.top, bottom: br.bottom, left: br.left, right: br.right, height: br.height };
+        });
+        const resume = document.querySelector<HTMLElement>('.hh-resume')!.getBoundingClientRect();
         const title = document.querySelector('.hh-title')!.getBoundingClientRect();
         return {
           shown: { left: (frame.left - x0) / scale, right: (frame.right - x0) / scale, top: (frame.top - y0) / scale, bottom: (frame.bottom - y0) / scale },
           face: { left: x0 + 600 * scale, right: x0 + 1015 * scale, top: y0, bottom: y0 + 450 * scale },
           frame: { width: frame.width, height: frame.height, top: frame.top },
           title: { left: title.left, right: title.right, top: title.top, bottom: title.bottom },
-          buttons: buttons.bottom,
+          btns,
+          resume: { top: resume.top, bottom: resume.bottom, height: resume.height },
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
       });
@@ -49,29 +108,51 @@ test.describe('Home opening', () => {
       expect(m.frame.width * m.frame.height, `${at}: the photo is contained`).toBeLessThan(width * height * 0.6);
       const clear = m.title.top >= m.face.bottom || m.title.bottom <= m.face.top || m.title.left >= m.face.right || m.title.right <= m.face.left;
       expect(clear, `${at}: the title is not over the face`).toBe(true);
-      expect(m.buttons, `${at}: buttons on the first screen`).toBeLessThanOrEqual(height);
+      for (const b of m.btns) {
+        expect(b.bottom, `${at}: button fits in viewport`).toBeLessThanOrEqual(height);
+        expect(b.right, `${at}: button right fits`).toBeLessThanOrEqual(width);
+        expect(b.height, `${at}: button min 44px`).toBeGreaterThanOrEqual(43.5);
+      }
+      if (width === 360 && height === 780) {
+        expect(m.resume.bottom, `${at}: resume link visible on first screen`).toBeLessThanOrEqual(height);
+      }
       expect(m.overflow, `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
     }
   });
 
-  test('the photo column takes the size of its frame, never of the photograph, and the headline keeps its room', async ({ page }) => {
-    // Safari gave an auto column the photograph's full width at these sizes.
-    for (const [width, height, lines] of [[1024, 600, 2], [1290, 640, 2], [1290, 1000, 3], [1440, 640, 2], [1440, 900, 2], [1920, 700, 2]]) {
+  test('the photo column takes the size of its frame, never of the photograph, and the headline keeps three intentional lines', async ({ page }) => {
+    for (const [width, height] of [[1024, 600], [1290, 640], [1290, 1000], [1440, 640], [1440, 900], [1920, 700]]) {
       await page.setViewportSize({ width, height });
       await page.goto('./');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
       const m = await page.evaluate(() => {
         const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-        const title = document.querySelector('.hh-title')!;
+        const spans = Array.from(document.querySelectorAll<HTMLElement>('.hh-title > span'));
+        const spanMetrics = spans.map((span) => {
+          const range = document.createRange();
+          range.selectNodeContents(span);
+          const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+          const distinctTops = [...new Set(rects.map((r) => Math.round(r.top)))];
+          const r = span.getBoundingClientRect();
+          return { top: Math.round(r.top), bottom: Math.round(r.bottom), lines: distinctTops.length };
+        });
         return {
           frame: box('.hh-frame').width / box('.hh-frame').height,
           columns: getComputedStyle(document.querySelector('.hh-stage')!).gridTemplateColumns.split(' ').map(parseFloat),
           frameWidth: box('.hh-frame').width,
-          lines: Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight)),
+          spanMetrics,
         };
       });
       expect(m.frame, `${width}x${height}`).toBeCloseTo(0.8, 1);
       expect(m.columns[1], `${width}x${height}`).toBeCloseTo(m.frameWidth, 0);
-      expect(m.lines, `${width}x${height}`).toBeLessThanOrEqual(lines);
+      expect(m.spanMetrics, `${width}x${height}: 3 spans`).toHaveLength(3);
+      for (const sm of m.spanMetrics) {
+        expect(sm.lines, `${width}x${height}: 1 line per span`).toBe(1);
+      }
+      expect(m.spanMetrics[1].top, `${width}x${height}: span 2 below span 1`).toBeGreaterThan(m.spanMetrics[0].top);
+      expect(m.spanMetrics[2].top, `${width}x${height}: span 3 below span 2`).toBeGreaterThan(m.spanMetrics[1].top);
     }
   });
 });
