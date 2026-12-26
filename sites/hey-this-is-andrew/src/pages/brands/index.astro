@@ -1,8 +1,8 @@
 ---
-/** Full-height brand cards in a single viewport deck. */
+/** Brands: equal three-column vertical cards on desktop, in-flow swipe deck below 1024px. */
 import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { childBrands } from '../../data/brands';
+import { childBrands, isSocialOnlyBrand } from '../../data/brands';
 import { homeUrl } from '../../data/nav';
 import type { ImageMetadata } from 'astro';
 import type { RemoteImage } from '@andrew/ui/types';
@@ -12,95 +12,105 @@ const sources = (image: ImageMetadata | RemoteImage) =>
 ---
 
 <BaseLayout
-  title="Brands · HEY_THISISANDREW"
-  description="Explore the brands Andrew is building: BE Unconventional HQ, Capture Create Caffeinate, and Sip the Magic."
+  title="Brands by Andrew Baxter | HEY_THISISANDREW"
+  description="Explore the brands Andrew Baxter is building, including BE Unconventional HQ, Capture Create Caffeinate, and Sip the Magic."
 >
   <div class="brands-cinematic-wrap" data-brand-deck role="region" aria-labelledby="brands-deck-heading" aria-roledescription="carousel">
-    <h1 class="vh" id="brands-deck-heading">Brands</h1>
-    <div class="brand-tiles" data-brand-tiles>
-      {childBrands.map((brand, i) => {
-        const isComingSoon = Boolean(brand.comingSoon);
-        const Tag = brand.url && !isComingSoon ? 'a' : 'article';
-        const href = brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.url;
-        const visual = brand.mediaSrc ?? brand.logoSrc;
-        // A logo is shown whole: never cropped, and never twice.
-        const isBanner = brand.mediaFit === 'contain';
-        return (
-          <Tag
-            class:list={['brand-tile', { 'is-link': Tag === 'a', 'is-coming-soon': isComingSoon, 'is-banner': isBanner }]}
-            href={Tag === 'a' ? href : undefined}
-            draggable="false"
-            aria-label={Tag === 'a' ? undefined : `${brand.name} - Coming Soon`}
-            data-accent={brand.accent}
-            data-brand-id={brand.id}
-            data-depth={i}
-          >
-            <div class="brand-tile-visual" aria-hidden="true">
-              {visual ? (
-                <Image
-                  {...sources(visual)}
-                  alt=""
-                  widths={[640, 960, 1280]}
-                  sizes={isBanner ? '(max-width: 1023px) 85vw, 94vw' : '(max-width: 1023px) 85vw, 46vw'}
-                  class="brand-tile-image"
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                />
-              ) : (
-                <span class="brand-tile-teaser" set:html={brand.teaserSvg || ''} />
-              )}
-            </div>
-            <div class="brand-tile-scrim" aria-hidden="true" />
-            <div class="brand-tile-tint" aria-hidden="true" />
-            <div class="brand-tile-tags" aria-hidden="true">
-              <span class="brand-tag brand-tag--name">{brand.name}</span>
-              <span class="brand-tag">{brand.kicker}</span>
-            </div>
-            <div class="brand-tile-footer">
-              {Tag === 'a' && <span class="vh">Explore </span>}
-              <div class:list={['brand-tile-brand', `brand-tile-brand--${brand.id}`]}>
-                {brand.logoSrc && !isBanner && (
-                  <div class="brand-logo-frame">
-                    <Image
-                      {...sources(brand.logoSrc)}
-                      alt=""
-                      widths={[160, 240, 360]}
-                      sizes="(max-width: 899px) 160px, 220px"
-                      class="brand-logo-img"
-                    />
-                  </div>
-                )}
-                {brand.id === 'be' && (
-                  <span class="brand-door-wordmark font-be">BE Unconventional HQ</span>
-                )}
-                {brand.id === 'ccc' && (
-                  <span class="brand-door-wordmark font-ccc">Capture Create Caffeinate</span>
-                )}
-                {brand.id === 'sip-the-magic' && (
-                  <span class="brand-door-wordmark font-stm">Sip the Magic</span>
-                )}
-                {isComingSoon && (
-                  <span class="brand-door-status font-mono">Coming Soon</span>
-                )}
-                {Tag === 'article' && brand.links && brand.links.length > 0 && (
-                  <div class="brand-tile-links" aria-label={`${brand.name} social channels`}>
-                    {brand.links.map((link) => (
-                      <a
-                        class="brand-tile-social"
-                        href={link.href}
-                        target={link.external ? '_blank' : undefined}
-                        rel={link.external ? 'noopener noreferrer' : undefined}
-                      >
-                        {link.label} <span aria-hidden="true">&#8599;</span>
-                      </a>
-                    ))}
-                  </div>
+    <header class="brands-head">
+      <h1 class="brands-page-title" id="brands-deck-heading">Brands</h1>
+      <p class="brands-page-sub">I cover movies and games, photograph bars and restaurants, and find out what's worth drinking at Disneyland.</p>
+    </header>
+
+    <div class="brands-deck-viewport">
+      <div class="brand-tiles" data-brand-tiles>
+        {childBrands.map((brand, i) => {
+          const socialOnly = isSocialOnlyBrand(brand);
+          const Tag = brand.url && !socialOnly ? 'a' : 'article';
+          const href = brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.url;
+          const visual = brand.mediaSrc ?? brand.logoSrc;
+          const isContain = brand.mediaFit === 'contain';
+          return (
+            <Tag
+              class:list={['brand-tile', { 'is-link': Tag === 'a', 'is-social-only': socialOnly, 'is-contain': isContain }]}
+              href={Tag === 'a' ? href : undefined}
+              draggable="false"
+              aria-label={Tag === 'a' ? `Explore ${brand.name}` : brand.name}
+              data-accent={brand.accent}
+              data-brand-id={brand.id}
+              data-depth={i}
+              data-ht-surface="feature"
+              data-ht-lift={Tag === 'a' ? '' : undefined}
+            >
+              <div class="brand-tile-visual" aria-hidden="true">
+                {visual ? (
+                  <Image
+                    {...sources(visual)}
+                    alt=""
+                    widths={[480, 720, 960]}
+                    sizes="(max-width: 1023px) 85vw, 30vw"
+                    class="brand-tile-image"
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                  />
+                ) : (
+                  <span class="brand-tile-teaser" set:html={brand.teaserSvg || ''} />
                 )}
               </div>
-            </div>
-          </Tag>
-        );
-      })}
+              <div class="brand-tile-scrim" aria-hidden="true" />
+
+              <div class="brand-tile-tags" aria-hidden="true">
+                <span class="brand-tag brand-tag--name">{brand.name}</span>
+                <span class="brand-tag">{brand.kicker}</span>
+              </div>
+
+              <div class="brand-tile-spacer" aria-hidden="true" />
+
+              <div class="brand-tile-footer">
+                <div class:list={['brand-tile-brand', `brand-tile-brand--${brand.id}`]}>
+                  {brand.logoSrc && !isContain && (
+                    <div class="brand-logo-frame">
+                      <Image
+                        {...sources(brand.logoSrc)}
+                        alt=""
+                        widths={[160, 240, 360]}
+                        sizes="(max-width: 899px) 160px, 200px"
+                        class="brand-logo-img"
+                      />
+                    </div>
+                  )}
+                  {brand.id === 'be' && (
+                    <span class="brand-door-wordmark font-be">BE Unconventional HQ</span>
+                  )}
+                  {brand.id === 'ccc' && (
+                    <span class="brand-door-wordmark font-ccc">Capture Create Caffeinate</span>
+                  )}
+                  {brand.id === 'sip-the-magic' && (
+                    <span class="brand-door-wordmark font-stm">Sip the Magic</span>
+                  )}
+                  {socialOnly && brand.links && brand.links.length > 0 && (
+                    <div class="brand-social-group">
+                      <p class="brand-follow-label">Follow Sip the Magic</p>
+                      <div class="brand-tile-links" aria-label="Follow Sip the Magic">
+                        {brand.links.map((link) => (
+                          <a
+                            class="brand-tile-social"
+                            href={link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {link.label} <span aria-hidden="true">&#8599;</span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Tag>
+          );
+        })}
+      </div>
     </div>
+
     <div class="brand-deck-indicators" role="group" aria-label="Choose a brand">
       {childBrands.map((brand, i) => (
         <button type="button" class="brand-deck-indicator" data-brand-index={i} aria-label={brand.name} aria-current={i === 0 ? 'true' : undefined}></button>
@@ -111,21 +121,50 @@ const sources = (image: ImageMetadata | RemoteImage) =>
 
 <style>
   .brands-cinematic-wrap {
-    --peek-room: clamp(34px, 5vw, 56px);
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-    justify-items: center;
-    flex: 1 1 0%;
-    min-height: 0;
-    padding: 15px 16px 0;
+    --peek-room: clamp(28px, 5vw, 52px);
+    width: 100%;
+    max-width: 1520px;
+    margin-inline: auto;
+    padding: clamp(16px, 2.4vw, 36px) var(--ht-gutter, clamp(16px, 3vw, 56px)) clamp(16px, 2vw, 32px);
     box-sizing: border-box;
+    display: grid;
+    gap: clamp(16px, 2vw, 24px);
+  }
+
+  .brands-head {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+  }
+
+  .brands-page-title {
+    margin: 0;
+    font: 700 clamp(38px, 5vw, 72px) / 0.9 var(--font-display);
+    letter-spacing: -0.015em;
+    text-transform: uppercase;
+    color: var(--ht-ink, #f7f7f7);
+  }
+
+  .brands-page-sub {
+    margin: 0;
+    max-width: 64ch;
+    font: 400 clamp(16px, 1.15vw, 19px) / 1.55 var(--font-body);
+    color: var(--ht-copy, #d6d6d6);
+  }
+
+  .brands-deck-viewport {
+    position: relative;
+    overflow-x: clip;
+    padding: 6px 4px;
+    margin: -6px -4px;
   }
 
   .brand-tiles {
     position: relative;
     isolation: isolate;
     width: min(100%, calc(450px + var(--peek-room)));
-    min-height: 0;
+    min-height: max(420px, 60svh);
+    margin-inline: auto;
     box-sizing: border-box;
     touch-action: pan-y pinch-zoom;
     user-select: none;
@@ -135,6 +174,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
   }
 
   .brand-deck-indicator {
@@ -146,14 +186,15 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: var(--muted);
+    color: var(--ht-muted, #aeaeae);
     cursor: pointer;
   }
 
   .brand-deck-indicator::before {
     content: '';
-    width: 18px;
+    width: 22px;
     height: 3px;
+    border-radius: 0;
     background: currentColor;
   }
 
@@ -161,25 +202,19 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     color: #fff;
   }
 
-  .brand-deck-indicator:focus-visible {
-    outline: 2px solid var(--focus-ring, #fff);
-    outline-offset: -4px;
-  }
-
   .brand-tile {
     position: absolute;
     inset: 0 var(--peek-room) 0 0;
     overflow: hidden;
-    border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
-    border-radius: 0;
-    background: #080808;
-    color: #f0f0f0;
+    color: var(--ht-ink, #f7f7f7);
     text-decoration: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    display: grid;
+    grid-template-rows: auto minmax(160px, 1fr) auto;
+    align-items: stretch;
+    padding: clamp(18px, 2vw, 28px);
+    box-sizing: border-box;
     -webkit-tap-highlight-color: transparent;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.45s ease-in-out, opacity 0.45s ease-in-out;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.42s var(--ht-ease, ease), opacity 0.42s ease;
   }
 
   .brand-tile[data-depth="0"] {
@@ -190,14 +225,14 @@ const sources = (image: ImageMetadata | RemoteImage) =>
   .brand-tile[data-depth="1"] {
     z-index: 2;
     transform: translateX(calc(var(--peek-room) * 0.65)) scale(0.96);
-    opacity: 0.8;
+    opacity: 0.78;
     pointer-events: none;
   }
 
   .brand-tile[data-depth="2"] {
     z-index: 1;
     transform: translateX(calc(var(--peek-room) + 3%)) scale(0.94);
-    opacity: 0.58;
+    opacity: 0.56;
     pointer-events: none;
   }
 
@@ -210,13 +245,8 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     cursor: pointer;
   }
 
-  .brand-tile.is-coming-soon {
+  .brand-tile.is-social-only {
     cursor: default;
-  }
-
-  a.brand-tile:focus-visible {
-    outline: 2px solid var(--focus-ring, #ffffff);
-    outline-offset: 4px;
   }
 
   .brand-tile-visual {
@@ -226,6 +256,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     height: 100%;
     z-index: 0;
     overflow: hidden;
+    border-radius: inherit;
   }
 
   .brand-tile-image {
@@ -236,18 +267,17 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     object-position: center;
   }
 
-  /* The whole logo, over a floor in its own colours. */
-  .is-banner .brand-tile-visual {
-    background: radial-gradient(ellipse 70% 72% at 50% 44%, #3a0709, #0d0d0d 78%);
+  .is-contain .brand-tile-visual {
+    background: radial-gradient(ellipse 72% 72% at 50% 44%, #32080a, #101010 78%);
   }
-  .is-banner .brand-tile-image {
-    position: absolute;
-    top: 45%;
-    left: 8%;
-    width: 84%;
-    height: auto;
+
+  .is-contain .brand-tile-image {
+    width: 100%;
+    height: 100%;
+    padding: 10%;
+    box-sizing: border-box;
     object-fit: contain;
-    translate: 0 -50%;
+    object-position: center;
   }
 
   .brand-tile-teaser {
@@ -255,24 +285,24 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     place-items: center;
     width: 100%;
     height: 100%;
-    background: radial-gradient(circle at center, #18181f 0%, #0a0a0d 70%);
-    color: #888888;
-    padding: 2rem;
+    background: radial-gradient(circle at 50% 42%, #1d1d22 0%, #101012 72%);
+    color: rgba(247, 247, 247, 0.72);
+    padding: 10%;
     box-sizing: border-box;
   }
 
   .brand-tile-teaser :global(svg) {
-    width: clamp(100px, 10vw, 150px);
-    height: clamp(100px, 10vw, 150px);
-    opacity: 0.45;
+    width: clamp(110px, 14vw, 180px);
+    height: clamp(110px, 14vw, 180px);
+    opacity: 0.78;
   }
 
   .brand-tile-image,
   .brand-tile-teaser {
-    transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1), filter 0.4s ease;
+    transition: transform 0.7s var(--ht-ease, cubic-bezier(0.2, 0.7, 0.25, 1));
   }
 
-  .brand-tile:is(:hover, :focus-visible) :is(.brand-tile-image, .brand-tile-teaser) {
+  a.brand-tile:is(:hover, :focus-visible) :is(.brand-tile-image, .brand-tile-teaser) {
     transform: scale(1.03);
   }
 
@@ -283,59 +313,20 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     pointer-events: none;
     background: linear-gradient(
       to bottom,
-      rgba(0, 0, 0, 0.78) 0%,
-      rgba(0, 0, 0, 0.12) 35%,
-      rgba(0, 0, 0, 0.25) 60%,
-      rgba(0, 0, 0, 0.9) 100%
+      rgba(8, 8, 8, 0.72) 0%,
+      rgba(8, 8, 8, 0.14) 34%,
+      rgba(8, 8, 8, 0.26) 58%,
+      rgba(8, 8, 8, 0.92) 100%
     );
   }
 
-  .brand-tile-tint {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    opacity: 0.75;
-    transition: opacity 0.4s ease;
-  }
-
-  .brand-tile[data-accent="be-red"] {
-    --brand-rgb: 230, 0, 0;
-  }
-
-  .brand-tile[data-accent="ccc-gold"] {
-    --brand-rgb: 201, 169, 110;
-  }
-
-  .brand-tile[data-accent="slate"] {
-    --brand-rgb: 130, 130, 160;
-    --tint-opacity: 0.2;
-  }
-
-  .brand-tile-tint {
-    background: radial-gradient(circle at 50% 100%, rgba(var(--brand-rgb, 245, 245, 245), var(--tint-opacity, 0.28)) 0%, transparent 68%);
-  }
-
-  .brand-tile:is(:hover, :focus-visible) .brand-tile-tint {
-    opacity: 1;
-  }
-
-  .brand-tile:is(:hover, :focus-visible) {
-    border-color: rgba(var(--brand-rgb, 245, 245, 245), 0.65);
-    box-shadow: 0 0 30px rgba(var(--brand-rgb, 245, 245, 245), 0.28);
-  }
-
-  /* Metadata tags in upper left corner */
   .brand-tile-tags {
-    position: absolute;
-    top: clamp(1.25rem, 2.2vw, 2rem);
-    left: clamp(1.25rem, 2.2vw, 2rem);
-    right: clamp(1.25rem, 2.2vw, 2rem);
+    position: relative;
     z-index: 3;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 8px;
   }
 
   .brand-tag {
@@ -343,70 +334,66 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     align-items: center;
     max-width: 100%;
     box-sizing: border-box;
-    padding: 0.35rem 0.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(10, 10, 10, 0.65);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    color: rgba(255, 255, 255, 0.75);
-    font-family: var(--font-body, sans-serif);
-    font-weight: 600;
-    font-size: 0.68rem;
-    letter-spacing: 0.18em;
+    padding: 6px 10px;
+    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.11));
+    border-radius: 0;
+    background: rgba(14, 14, 14, 0.74);
+    color: var(--ht-copy, #d6d6d6);
+    font: 600 12px / 1.2 var(--font-mono);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    line-height: 1.2;
     white-space: normal;
     overflow-wrap: break-word;
   }
 
   .brand-tag--name {
-    border-left: 2px solid #f0f0f0;
-    color: rgba(255, 255, 255, 0.95);
+    gap: 8px;
+    color: var(--ht-ink, #f7f7f7);
   }
 
-  [data-brand-id="be"] .brand-tag--name {
-    border-left-color: var(--be-red, #e60000);
+  .brand-tag--name::before {
+    content: '';
+    width: 2px;
+    height: 11px;
+    flex: none;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.78);
   }
 
-  [data-brand-id="ccc"] .brand-tag--name {
-    border-left-color: var(--ccc-gold, #c9a96e);
+  [data-brand-id="be"] .brand-tag--name::before {
+    background: var(--be-red, #e60000);
   }
 
-  [data-brand-id="ccc"] .brand-tag:not(.brand-tag--name) {
-    color: var(--ccc-gold, #c9a96e);
+  .brand-tile-spacer {
+    min-height: 160px;
   }
 
-  [data-brand-id="sip-the-magic"] .brand-tag--name {
-    border-left-color: rgba(255, 255, 255, 0.6);
-  }
-
-  /* Brand logo and wordmark in lower left corner */
   .brand-tile-footer {
-    position: absolute;
-    bottom: clamp(1.5rem, 2.5vw, 2.25rem);
-    left: clamp(1.5rem, 2.5vw, 2.25rem);
-    right: clamp(1.5rem, 2.5vw, 2.25rem);
+    position: relative;
     z-index: 3;
-    pointer-events: none;
+    min-height: 124px;
+    display: flex;
+    align-items: flex-end;
   }
 
   .brand-tile-brand {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.5rem;
+    gap: 8px;
+    width: 100%;
   }
 
   .brand-logo-frame {
-    max-height: 48px;
+    max-height: 52px;
     display: flex;
     align-items: flex-end;
   }
 
   .brand-logo-img {
-    max-height: 48px;
+    max-height: 52px;
     width: auto;
-    max-width: 200px;
+    max-width: 190px;
     object-fit: contain;
     object-position: left bottom;
     display: block;
@@ -423,73 +410,71 @@ const sources = (image: ImageMetadata | RemoteImage) =>
   .font-be {
     font-family: 'Syncopate', sans-serif;
     font-weight: 700;
-    font-size: clamp(0.85rem, 1.1vw, 1.15rem);
+    font-size: clamp(0.85rem, 1.05vw, 1.1rem);
     letter-spacing: 0.12em;
-    text-transform: uppercase;
     color: #ffffff;
   }
 
   .font-ccc {
     font-family: 'Cinzel', Georgia, serif;
     font-weight: 700;
-    font-size: clamp(0.95rem, 1.2vw, 1.25rem);
+    font-size: clamp(0.95rem, 1.15vw, 1.2rem);
     letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ccc-gold, #c9a96e);
+    color: #f5f5f5;
   }
 
   .font-stm {
     font-family: 'Cinzel', Georgia, serif;
     font-weight: 700;
-    font-size: clamp(1rem, 1.25vw, 1.35rem);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #f0f0f0;
+    font-size: clamp(1rem, 1.2vw, 1.3rem);
+    letter-spacing: 0.12em;
+    color: #f5f5f5;
   }
 
-  .brand-door-status {
-    padding: 0.25rem 0.55rem;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    background: rgba(10, 10, 10, 0.65);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    color: #dedede;
-    font-size: 0.68rem;
-    letter-spacing: 0.1em;
+  .brand-social-group {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .brand-follow-label {
+    margin: 0;
+    font: 600 12px / 1.2 var(--font-mono);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    margin-top: 0.25rem;
+    color: var(--ht-copy, #d6d6d6);
   }
 
   .brand-tile-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-top: 0.45rem;
-    pointer-events: auto;
+    gap: 8px;
   }
 
   .brand-tile-social {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    min-height: 36px;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    justify-content: center;
+    gap: 4px;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    border: 1px solid var(--ht-rim-active, rgba(255, 255, 255, 0.32));
     border-radius: 0;
-    background: rgba(10, 10, 10, 0.78);
-    color: #f0f0f0;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    letter-spacing: 0.1em;
+    background: var(--ht-float, rgb(19 19 19 / 0.78));
+    color: var(--ht-ink, #f7f7f7);
+    font: 600 12px / 1 var(--font-mono);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     text-decoration: none;
-    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
   }
 
   .brand-tile-social:is(:hover, :focus-visible) {
-    background: #f0f0f0;
+    background: #f5f5f5;
     color: #080808;
-    border-color: #f0f0f0;
+    border-color: #f5f5f5;
   }
 
   :global(body:has(.brands-cinematic-wrap) .client-work-footer-contact),
@@ -497,170 +482,68 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     display: none !important;
   }
 
-  /* Phones and tablets: a one-screen swipe deck. Desktop scrolls. */
-  @media (max-width: 1023px) {
-    :global(html:has(.brands-cinematic-wrap)),
-    :global(body:has(.brands-cinematic-wrap)) {
-      height: 100vh;
-      height: 100dvh;
-      /* No scrolling here, but the same scrollbar gutter as every other
-         page (global.css), so the nav never shifts between pages. */
-      overflow: hidden;
-    }
-
-    :global(body:has(.brands-cinematic-wrap) .site-camera-stage),
-    :global(body:has(.brands-cinematic-wrap) #main-content) {
-      flex: 1 1 0%;
-      min-height: 0;
-      overflow: clip;
-      display: flex;
-      flex-direction: column;
-    }
-
-    :global(body:has(.brands-cinematic-wrap) .site-footer) {
-      margin-top: 0;
-      padding: 0.75rem clamp(1.5rem, 3vw, 3rem);
-      flex-shrink: 0;
-      border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
-    }
-
-    :global(body:has(.brands-cinematic-wrap) .footer-inner) {
-      gap: 1.5rem;
-      padding-bottom: 0;
-    }
-
-    :global(body:has(.brands-cinematic-wrap) .footer-bottom) {
-      margin-top: 0.5rem;
-      padding-top: 0.4rem;
-    }
-  }
-
-  @media (max-width: 1023px) {
-    .brands-cinematic-wrap {
-      padding-top: 12px;
-    }
-
+  /* Short-height mobile/tablet landscape fallback */
+  @media (max-width: 1023px) and (max-height: 700px) {
     .brand-tiles {
-      max-height: clamp(480px, 72dvh, 600px);
-      align-self: center;
-      height: 100%;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .site-footer) {
-      box-sizing: border-box;
-      max-width: 100%;
-      padding: 6px 12px 8px;
-      border-radius: 0;
-      overflow-x: clip;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .footer-inner) {
-      display: block;
-      padding-bottom: 6px;
-      min-width: 0;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) :is(.footer-brand, .footer-nav, .footer-label, .footer-bottom > p:nth-child(n + 3))) {
-      display: none;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .footer-socials-col) {
-      max-width: 100%;
-      width: 100%;
-      min-width: 0;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .socials) {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 2px 4px;
-      width: 100%;
-      max-width: 100%;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .socials li:last-child:nth-child(3n + 1)) {
-      grid-column: auto;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .socials a) {
-      min-width: 44px;
-      min-height: 44px;
-      border-radius: 0;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .footer-bottom) {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 2px 12px;
-      margin-top: 2px;
-      padding-top: 2px;
-      min-width: 0;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .footer-legal-links) {
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    :global(#site:has(.brands-cinematic-wrap) .footer-legal-links a) {
-      min-width: 44px;
-      min-height: 44px;
-      border-radius: 0;
+      min-height: 460px;
     }
   }
 
-  /* HQ across the top with its whole logo, and
-     the two picture brands side by side below. */
-  @media (min-width: 1024px) {
-    .brands-cinematic-wrap {
-      display: block;
+  @media (max-width: 420px) {
+    .brand-tiles {
+      min-height: max(480px, 60svh);
+    }
+    .brand-tile-links {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .brand-tile-social {
       width: 100%;
-      padding: 24px 3vw clamp(3rem, 5vw, 5rem);
+      min-height: 48px;
+      box-sizing: border-box;
+    }
+  }
+
+  /* Desktop: three equal vertical columns in source order */
+  @media (min-width: 1024px) {
+    .brands-deck-viewport {
+      overflow: visible;
+      padding: 0;
+      margin: 0;
     }
 
     .brand-tiles {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: clamp(16px, 1.6vw, 28px);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(16px, 1.5vw, 24px);
+      align-items: stretch;
       width: 100%;
+      height: auto;
+      min-height: 0;
       touch-action: auto;
       user-select: auto;
     }
 
-    .brand-tile,
-    .brand-tile[data-depth="0"],
-    .brand-tile[data-depth="1"],
-    .brand-tile[data-depth="2"] {
+    .brand-tiles > .brand-tile,
+    .brand-tiles > .brand-tile[data-depth="0"],
+    .brand-tiles > .brand-tile[data-depth="1"],
+    .brand-tiles > .brand-tile[data-depth="2"] {
       position: relative;
       inset: auto;
+      grid-column: auto;
+      grid-row: auto;
       z-index: 1;
-      width: 100%;
-      aspect-ratio: 3 / 2;
-      max-height: 86svh;
-      transform: none;
+      width: auto;
+      min-width: 0;
+      height: auto;
+      aspect-ratio: auto;
+      max-height: none;
       opacity: 1;
       pointer-events: auto;
-    }
-
-    .brand-tile.is-banner {
-      grid-column: 1 / -1;
-      aspect-ratio: 5 / 2;
-      max-height: none;
-    }
-
-    .is-banner .brand-tile-image {
-      top: 46%;
-      left: 22%;
-      width: 56%;
-    }
-
-    .brand-tile .brand-logo-frame,
-    .brand-tile .brand-logo-img {
-      max-height: 72px;
+      min-height: clamp(440px, 60svh, 720px);
+      transform: none;
+      display: grid;
+      grid-template-rows: auto minmax(160px, 1fr) auto;
     }
 
     .brand-deck-indicators {
@@ -672,8 +555,11 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     .brand-tile,
     .brand-tile-image,
     .brand-tile-teaser,
-    .brand-tile-tint {
+    .brand-tile-social {
       transition: none;
+    }
+    a.brand-tile:is(:hover, :focus-visible) :is(.brand-tile-image, .brand-tile-teaser) {
+      transform: none;
     }
   }
 </style>
@@ -697,9 +583,22 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     let drag: { id: number; x: number; y: number; started: boolean } | null = null;
     let suppressClick = false;
 
-    function syncInert() {
+    function syncDeckState() {
+      if (desktopMq.matches) {
+        drag = null;
+        stack?.classList.remove('is-dragging');
+        stack?.style.removeProperty('--drag-x');
+        cards.forEach((card, i) => {
+          card.inert = false;
+          card.hidden = false;
+          card.dataset.depth = String(i);
+          card.style.removeProperty('transform');
+        });
+        return;
+      }
       cards.forEach((card, i) => {
-        card.inert = !desktopMq.matches && i !== active;
+        card.dataset.depth = String((i - active + cards.length) % cards.length);
+        card.inert = i !== active;
       });
     }
 
@@ -707,10 +606,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
       const next = (index + cards.length) % cards.length;
       const moveFocus = cards[active].contains(document.activeElement);
       active = next;
-      cards.forEach((card, i) => {
-        card.dataset.depth = String((i - active + cards.length) % cards.length);
-      });
-      syncInert();
+      syncDeckState();
       indicators.forEach((indicator, i) => {
         if (i === active) indicator.setAttribute('aria-current', 'true');
         else indicator.removeAttribute('aria-current');
@@ -718,9 +614,9 @@ const sources = (image: ImageMetadata | RemoteImage) =>
       if (moveFocus) indicators[active].focus({ preventScroll: true });
     }
 
-    syncInert();
-    on(desktopMq, 'change', syncInert);
-    on(window, 'resize', syncInert, { passive: true });
+    syncDeckState();
+    on(desktopMq, 'change', syncDeckState);
+    on(window, 'resize', syncDeckState, { passive: true });
 
     indicators.forEach((indicator, i) => on(indicator, 'click', () => showCard(i)));
 
@@ -740,6 +636,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     on(stack, 'pointerdown', (event) => {
       if (desktopMq.matches) return;
       if (!event.isPrimary || event.button !== 0) return;
+      if ((event.target as Element | null)?.closest('.brand-tile-social')) return;
       suppressClick = false;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false };
     });

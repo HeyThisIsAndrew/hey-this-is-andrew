@@ -16,7 +16,7 @@ const PAGES = [
   { id: 'resume', title: 'Resume', kicker: 'Experience', url: RESUME_HREF, keywords: ['resume', 'résumé', 'cv', 'experience', 'qa', 'playstation', 'sony interactive', 'hire', 'jobs', 'skills'] },
   { id: 'about', title: 'About', kicker: 'My story', url: `${base}/about/`, keywords: ['about', 'andrew', 'bio', 'story'] },
   { id: 'gear', title: 'Gear', kicker: 'What I use', url: `${base}/gear/`, keywords: ['gear', 'camera', 'kit'] },
-  { id: 'build-in-public', title: 'Build in Public', kicker: 'Notes from the build', url: `${base}/writing/`, keywords: ['build', 'writing', 'notes', 'articles', 'goals', 'reelay'] },
+  { id: 'build-in-public', title: 'Build Journal', kicker: 'Notes from the build', url: `${base}/writing/`, keywords: ['build in public', 'build journal', 'build', 'writing', 'notes', 'articles', 'goals', 'reelay'] },
   { id: 'brands-overview', title: 'Brands', kicker: 'What I run', url: `${base}/brands/`, keywords: ['brands'] },
   { id: 'ccc', title: 'Capture Create Caffeinate', kicker: 'Drink photography', url: `${base}/ccc/`, keywords: ['ccc', 'capture', 'photography', 'photos', 'cocktail', 'coffee'] },
   { id: 'press-kit', title: 'Press kit', kicker: 'Numbers and logos', url: `${base}/about/#press`, keywords: ['press', 'media kit', 'logo', 'stats'] },

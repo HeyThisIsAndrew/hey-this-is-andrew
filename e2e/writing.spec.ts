@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Build in Public & the article reader', () => {
+test.describe('Build Journal & the article reader', () => {
   test('/writing/ says what it is, then building, notes and goals, with every article in one list, newest first', async ({ page }) => {
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
     await page.goto('./writing/');
 
+    await expect(page).toHaveTitle('Build Journal · HEY_THISISANDREW');
+    await expect(page.getByRole('heading', { level: 1, name: 'Build Journal' })).toBeVisible();
     const line = page.locator('.bip-line');
     await expect(line).toHaveText('I build my own apps and tools, and I write down what works and what breaks.');
     await expect(line).toBeInViewport();
@@ -116,5 +118,17 @@ test.describe('Build in Public & the article reader', () => {
     }));
     expect(m.list).toBeGreaterThanOrEqual(2450);
     expect(m.overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('searching for Build in Public returns a working Build Journal result', async ({ page }) => {
+    await page.goto('./');
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.locator('#command-palette')).toHaveAttribute('open', '');
+    await page.locator('#cmd-palette-input').fill('Build in Public');
+    const firstResult = page.locator('.cmd-result-item', { hasText: 'Build Journal' }).first();
+    await expect(firstResult).toBeVisible();
+    await firstResult.click();
+    await expect(page).toHaveURL(/\/writing\/$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Build Journal' })).toBeVisible();
   });
 });

@@ -1,0 +1,50 @@
+# Evidence: Read-Only Tests, GitHub Workflows, and Secret Names (No Values)
+Captured: 2026-12-17T08:55Z
+
+## 1. `node --test scripts/cloudflare.test.mjs` (in hey-this-is-andrew @ 7f9b5919)
+Result: 13 passed, 2 failed (exit code 1)
+- FAIL `scripts/cloudflare.test.mjs:33:1` ("the three Cloudflare sites are registered, and HQ is not"):
+  Expected: `['hey-this-is-andrew', 'netta-henna-and-feathered-soul', 'reelay']`
+  Actual:   `['hey-this-is-andrew', 'netta-henna-and-feathered-soul', 'reelay', 'venomslab']`
+- FAIL `scripts/cloudflare.test.mjs:68:1` ("packages/local-cms selects only the sites that use it"):
+  Expected: `['hey-this-is-andrew', 'netta-henna-and-feathered-soul']`
+  Actual:   `['hey-this-is-andrew', 'netta-henna-and-feathered-soul', 'venomslab']`
+
+## 2. `pnpm --filter @andrew/local-cms test` (in hey-this-is-andrew @ 7f9b5919)
+Result: All suites passed (`local-cms store: ok`, `local-cms config: ok`, `local-cms middleware: ok`, `local-cms images: ok`).
+
+## 3. GitHub Actions Run History (`gh run list -R HeyThisIsAndrew/hey-this-is-andrew --limit 25`)
+Every scheduled sync triggers both `Deploy to Cloudflare` (success) and `Deploy to GitHub Pages` (failure):
+- `2026-12-17T08:10:29Z | Deploy to Cloudflare | workflow_run | success | 50007420812`
+- `2026-12-17T08:10:29Z | Deploy to GitHub Pages | workflow_run | failure | 50007420726`
+- `2026-12-17T08:10:00Z | Sync YouTube videos | schedule | success | 50007338845`
+- `2026-12-17T07:27:10Z | Deploy to GitHub Pages | workflow_run | failure | 50000828335`
+- `2026-12-17T07:27:10Z | Deploy to Cloudflare | workflow_run | success | 50000828329`
+- `2026-12-17T07:26:41Z | Sync Substack articles | schedule | success | 50000758549`
+- `2026-12-17T01:59:40Z | Deploy to GitHub Pages | workflow_run | failure | 49955406239`
+- `2026-12-17T01:59:40Z | Deploy to Cloudflare | workflow_run | success | 49955406207`
+
+`Deploy to GitHub Pages` run `50007420726` failure log (`gh run view 50007420726 --log-failed`):
+- `Playwright E2E smoke`: 4 failed, 7 skipped, 155 passed (3.2m)
+  - `[chromium-desktop] e2e/build-navigation.spec.ts:58`
+  - `[chromium-desktop] e2e/hero.spec.ts:23` (`expected /^https?:\/\//`, received `"/hey-this-is-andrew/writing/how-my-ugc-journey-is-going-and-how/"`)
+  - `[chromium-mobile] e2e/build-navigation.spec.ts:58`
+  - `[chromium-mobile] e2e/hero.spec.ts:23`
+
+## 4. `ci.yml` Run History (`gh run list -R HeyThisIsAndrew/hey-this-is-andrew --workflow ci.yml --limit 10`)
+Recent PR runs on `feat/venomslab-v4` (5 runs on 2026-12-07) and `venom-review-qa` (2026-12-04) failed; last green PR CI run was `2026-11-24T05:49:25Z | feat/substack-pipeline-and-pr-previews | success`.
+
+## 5. GitHub Secret Names Only (`gh secret list`, zero values printed)
+### `HeyThisIsAndrew/hey-this-is-andrew` (8 secrets)
+- `CCC_INSTAGRAM_ACCESS_TOKEN`
+- `CCC_INSTAGRAM_USER_ID`
+- `CLOUDFLARE_API_TOKEN`
+- `HEY_INSTAGRAM_ACCESS_TOKEN`
+- `HEY_INSTAGRAM_USER_ID`
+- `RESEND_API_KEY`
+- `THREADS_APP_ID`
+- `THREADS_APP_SECRET`
+(Note: `CLOUDFLARE_ACCOUNT_ID`, `RESEND_FROM_EMAIL`, `WEBSUB_SECRET`, `GITHUB_DISPATCH_TOKEN`, `SANITY_WRITE_TOKEN`, `SUBSTACK_RELAY_URL` are NOT configured in `hey-this-is-andrew` repo secrets.)
+
+### `HeyThisIsAndrew/BeUnconventionalHQ` (25 secrets)
+- `BLUESKY_APP_PASSWORD`, `BLUESKY_IDENTIFIER`, `BUFFER_API_KEY`, `CLOUDFLARE_API_TOKEN`, `FB_PAGE_ACCESS_TOKEN`, `FB_PAGE_ID`, `GOOGLE_INDEXING_CREDENTIALS`, `IG_ACCESS_TOKEN`, `IG_USER_ID`, `KIT_API_KEY`, `META_ACCESS_TOKEN`, `PUBLIC_GTM_ID`, `PUBLIC_TURNSTILE_SITE_KEY`, `RAPIDAPI_KEY`, `RESEND_API_KEY`, `SANITY_WRITE_TOKEN`, `THREADS_ACCESS_TOKEN`, `THREADS_USER_ID`, `TURNSTILE_SECRET_KEY`, `WEBSUB_SECRET`, `YOUTUBE_API_KEY`, `YOUTUBE_CHANNEL_ID`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`

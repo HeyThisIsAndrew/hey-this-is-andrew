@@ -101,7 +101,7 @@ test.describe('Homepage', () => {
     await expect(viewport).not.toHaveClass(/is-zoomed/);
   });
 
-  test('Sip the Magic shows the drawn cup and Coming soon, and nothing links to its page', async ({ page }) => {
+  test('Sip the Magic shows the drawn cup, active channels, and About deep link without linking to the unfinished route', async ({ page }) => {
     for (const path of ['./', './brands/', './about/', './sitemap/']) {
       await page.goto(path);
       await expect(page.locator('a[href*="brands/sip-the-magic"]')).toHaveCount(0);
@@ -110,7 +110,24 @@ test.describe('Homepage', () => {
     const panel = page.locator('#directory [data-bacc-panel]').nth(2);
     await expect(panel.locator('svg').first()).toBeAttached();
     await expect(panel.locator('.bacc-media img')).toHaveCount(0);
-    await expect(panel).toContainText(/Coming soon/i);
+    await expect(panel).not.toContainText(/Coming soon/i);
+    await panel.locator('[data-bacc-trigger]').click();
+    await expect(panel).toHaveClass(/is-open/);
+    await panel.locator('.bacc-primary-btn').click();
+    const viewport = page.locator('#directory [data-bacc-viewport]');
+    await expect(viewport).toHaveClass(/is-zoomed/);
+    const sipActions = viewport.locator('.bacc-caption .bacc-actions .bacc-cta:visible');
+    await expect(sipActions).toHaveCount(3);
+    await expect(sipActions).toHaveText([/Instagram/i, /TikTok/i, /YouTube/i]);
+    await page.keyboard.press('Escape');
+    await expect(viewport).not.toHaveClass(/is-zoomed/);
+
+    await page.goto('./about/');
+    const sipLink = page.locator('main a[href*="#brand-sip-the-magic"]').first();
+    await expect(sipLink).toBeVisible();
+    await sipLink.click();
+    await expect(page).toHaveURL(/#brand-sip-the-magic$/);
+    await expect(page.locator('#brand-sip-the-magic')).toHaveClass(/is-open/);
   });
 });
 

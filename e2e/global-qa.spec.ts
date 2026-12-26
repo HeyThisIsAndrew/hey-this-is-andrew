@@ -208,34 +208,68 @@ test.describe('Global QA', () => {
     expect(dupes).toEqual([]);
   });
 
-  test('Brands mobile footer stays single-row with no overflow at 390px', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('./brands/');
-    await page.waitForLoadState('networkidle');
+  test('Personal footer Explore and Follow grids hold exact geometry on / and /brands/ across widths', async ({ page }) => {
+    const expectedExplore = ['Home', 'Brands', 'UGC', 'Build Journal', 'Gear', 'About', 'Resume', 'Work With Me'];
+    const expectedFollow = ['YouTube', 'Instagram', 'TikTok', 'Threads', 'Substack', 'Bluesky', 'LinkedIn', 'BE Unconventional HQ'];
 
-    const metrics = await page.evaluate(() => {
-      const footer = document.querySelector<HTMLElement>('.site-footer');
-      const items = Array.from(document.querySelectorAll<HTMLElement>('.site-footer .socials li'));
-      const ys = items.map((el) => Math.round(el.getBoundingClientRect().top));
-      return {
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-        socialCount: items.length,
-        rowSpread: ys.length > 0 ? Math.max(...ys) - Math.min(...ys) : -1,
-        footerHeight: footer ? footer.getBoundingClientRect().height : -1,
-      };
-    });
+    for (const route of ['./', './brands/']) {
+      for (const width of [320, 390, 699, 700, 960, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(route);
+        await expect(page.locator('.site-footer')).toHaveCount(1);
+        const footer = page.locator('.site-footer');
+        await footer.scrollIntoViewIfNeeded();
+        await expect(footer).toBeInViewport();
 
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
-    expect(metrics.socialCount).toBe(7);
-    expect(metrics.rowSpread).toBeLessThanOrEqual(2);
-    expect(metrics.footerHeight).toBeLessThan(140);
+        const exploreLinks = footer.locator('[data-footer-explore] a');
+        await expect(exploreLinks).toHaveCount(8);
+        await expect(exploreLinks).toHaveText(expectedExplore);
+
+        const followLinks = footer.locator('[data-footer-follow] a');
+        await expect(followLinks).toHaveCount(8);
+        const followLabels = await followLinks.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || ''));
+        expect(followLabels).toEqual(expectedFollow);
+
+        const hqLink = followLinks.nth(7);
+        await expect(hqLink).toHaveAttribute('href', 'https://beunconventionalhq.com/');
+        expect(await hqLink.getAttribute('rel')).not.toContain('me');
+        await expect.poll(() => hqLink.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+        const geom = await footer.evaluate(() => {
+          const groupRows = (els: HTMLElement[]) => {
+            const rows: { y: number; xs: number[] }[] = [];
+            for (const el of els) {
+              const r = el.getBoundingClientRect();
+              const row = rows.find((g) => Math.abs(g.y - r.top) <= 2);
+              if (row) row.xs.push(Math.round(r.left));
+              else rows.push({ y: r.top, xs: [Math.round(r.left)] });
+            }
+            return rows.map((g) => g.xs.length);
+          };
+          const exp = Array.from(document.querySelectorAll<HTMLElement>('[data-footer-explore] a'));
+          const fol = Array.from(document.querySelectorAll<HTMLElement>('[data-footer-follow] a'));
+          const folBoxes = fol.map((el) => el.getBoundingClientRect());
+          return {
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            exploreRows: groupRows(exp),
+            followRows: groupRows(fol),
+            minFollowW: Math.min(...folBoxes.map((b) => b.width)),
+            minFollowH: Math.min(...folBoxes.map((b) => b.height)),
+          };
+        });
+        expect(geom.overflow, `${route} @ ${width}: no overflow`).toBeLessThanOrEqual(0);
+        expect(geom.followRows, `${route} @ ${width}: Follow 4x2`).toEqual([4, 4]);
+        expect(geom.exploreRows, `${route} @ ${width}: Explore grid`).toEqual(width >= 700 ? [4, 4] : [2, 2, 2, 2]);
+        expect(geom.minFollowW, `${route} @ ${width}: Follow width >=44`).toBeGreaterThanOrEqual(44);
+        expect(geom.minFollowH, `${route} @ ${width}: Follow height >=44`).toBeGreaterThanOrEqual(44);
+      }
+    }
   });
 
   test('About: the story first, beside one straight photo, the quote lower and smaller, then the press kit', async ({ page, isMobile }) => {
     await page.goto('./about/');
     const lead = page.locator('.ab-lead');
-    await expect(lead).toHaveText('I spent 13 years in games, from QA to Junior Software Engineer at PlayStation. Now I test creator gear, make videos, and build my own apps.');
+    await expect(lead).toHaveText("I'm Andrew, a creator, photographer, and former PlayStation software engineer. I make videos, build brands, and develop the tools I wish already existed.");
     await expect(lead).toBeInViewport();
     await expect(page.locator('#story').getByRole('link', { name: 'See my resume' })).toHaveAttribute('href', /\/resume\/$/);
 
@@ -369,7 +403,7 @@ test.describe('Global QA', () => {
     await page.goto('./');
     const brandLinks = menuPanel(page).getByRole('navigation', { name: 'The brands' }).getByRole('link');
     if (!isMobile) {
-      // 861px and 899px keep "Build in Public" on one line, so the header is
+      // 861px and 899px keep "Build Journal" on one line, so the header is
       // as tall there as at 1099.
       await page.setViewportSize({ width: 1099, height: 844 });
       const baseNavH = await page.evaluate(() => Math.round(document.querySelector('.site-nav')!.getBoundingClientRect().height));
@@ -378,7 +412,7 @@ test.describe('Global QA', () => {
         const navMetrics = await page.evaluate(() => {
           const nav = document.querySelector<HTMLElement>('.site-nav')!;
           const bip = Array.from(document.querySelectorAll<HTMLElement>('.desktop-nav .nav-link')).find((el) =>
-            el.textContent?.includes('Build in Public')
+            el.textContent?.includes('Build Journal')
           )!;
           return {
             navH: Math.round(nav.getBoundingClientRect().height),
@@ -405,7 +439,7 @@ test.describe('Global QA', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     await openFold(page, 'The brands');
-    await expect(brandLinks).toHaveCount(2);
+    await expect(brandLinks).toHaveCount(3);
     await brandLinks.filter({ hasText: /BE Unconventional HQ/i }).click();
     await page.waitForURL('**/brands/be-unconventional-hq/');
     await expect(page.locator('#hq-hero-title')).toContainText(/Where nerd culture/i);

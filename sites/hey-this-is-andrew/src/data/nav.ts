@@ -12,6 +12,7 @@ export const UGC_HREF = page('ugc');
 export const SHORTS_HREF = page('shorts');
 export const PRESS_KIT_HREF = `${page('about')}#press`;
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@HeyThisIsAndrew';
+export const SIP_HOME_HREF = `${homeUrl}#brand-sip-the-magic`;
 
 const toSubsections = (sections: { id: string; label: string; kicker?: string }[], baseUrl: string) =>
   sections.map((s) => ({
@@ -44,11 +45,16 @@ export const NAV_LINKS: NavItem[] = [
         kicker: 'CCC',
         href: page('ccc'),
       },
+      {
+        label: 'Sip the Magic',
+        kicker: 'STM',
+        href: SIP_HOME_HREF,
+      },
     ].sort((a, b) => a.label.localeCompare(b.label, 'en')),
   },
   { label: 'UGC', href: UGC_HREF, section: 'ugc', subsections: [] },
   {
-    label: 'Build in Public',
+    label: 'Build Journal',
     href: page('writing'),
     section: 'writing',
     subsections: toSubsections(BUILD_SECTIONS, page('writing')),
@@ -79,6 +85,7 @@ export const NAV_GROUPS: { label: string; links: (FooterLink & { external?: bool
     links: [
       { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
       { label: 'Capture Create Caffeinate', href: page('ccc') },
+      { label: 'Sip the Magic', href: SIP_HOME_HREF },
     ],
   },
   {
@@ -95,7 +102,7 @@ export const FOOTER_EXPLORE: FooterLink[] = [
   ...NAV_LINKS.map(({ label, href }) => ({ label, href })),
 ];
 
-/** The full footer's columns (DirectoryFooter). */
+/** The full footer's columns (PersonalFooter). */
 export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: boolean })[] }[] = [
   { label: 'Explore', links: FOOTER_EXPLORE },
   {
@@ -103,8 +110,7 @@ export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: b
     links: [
       { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
       { label: 'Capture Create Caffeinate', href: page('ccc') },
-      // Its own page waits for its photos, so this opens its panel on the homepage.
-      { label: 'Sip the Magic', href: `${homeUrl}#brand-sip-the-magic` },
+      { label: 'Sip the Magic', href: SIP_HOME_HREF },
     ],
   },
   {

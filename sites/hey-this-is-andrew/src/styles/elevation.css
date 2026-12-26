@@ -1,49 +1,116 @@
-/* Phase 3: Elevate Past HQ */
+/* HEY_THISISANDREW Spatial Material System
+ *
+ * Levels:
+ * - Canvas: unboxed reading space (--ht-canvas)
+ * - Panel ([data-ht-surface="panel"] or [data-ht-surface]): quiet grouped surface
+ * - Feature ([data-ht-surface="feature"]): frames meaningful photography or project media
+ * - Float ([data-ht-surface="float"]): controls over moving content, header skin, proof rail
+ * - Dialog ([data-ht-surface="dialog"]): elevated overlay above a 65% black scrim
+ */
 
-/* Cinematic image grading */
-.cinematic-img {
-  /* No saturate(0): these are real photos and thumbnails, shown in their
-     own full colour. Monochrome is for authored graphics only. */
-  filter: contrast(1.05) brightness(0.95);
-  transition: filter 0.4s ease;
-}
-.cinematic-img:hover {
-  filter: contrast(1.1) brightness(1.05);
-}
-
-/* Ambient glow treatments behind key artwork */
-.ambient-glow-wrapper {
-  position: relative;
-  z-index: 1;
-}
-.ambient-glow-wrapper::before {
-  content: "";
-  position: absolute;
-  inset: -10%;
-  background: radial-gradient(circle at center, rgba(255,255,255,0.06) 0%, transparent 70%);
-  z-index: -1;
-  opacity: 0.8;
-  pointer-events: none;
-  filter: blur(20px);
+#site[data-htia] [data-ht-surface] {
+  --mat: var(--ht-panel);
+  --depth: var(--ht-r1);
+  --corner: var(--ht-card-r);
+  background-color: var(--ht-solid);
+  background-image:
+    linear-gradient(105deg, transparent, rgb(255 255 255 / .24) 26%, rgb(255 255 255 / .06) 70%, transparent),
+    linear-gradient(160deg, rgb(255 255 255 / .045), transparent 48%);
+  background-size: 100% 1px, 100% 100%;
+  background-position: top left;
+  background-repeat: no-repeat;
+  border: 1px solid var(--ht-rim);
+  border-radius: var(--corner);
+  box-shadow: var(--ht-light), var(--depth);
 }
 
-/* Gradient-wash hover states */
-.hover-gradient-wash {
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.3s ease;
+#site[data-htia] [data-ht-surface="feature"] {
+  --corner: var(--ht-feature-r);
+  --depth: var(--ht-r2);
 }
-.hover-gradient-wash::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 100%);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-  pointer-events: none;
+
+#site[data-htia] [data-ht-surface="float"] {
+  --mat: var(--ht-float);
+  --corner: var(--ht-float-r);
+  --depth: var(--ht-r2);
 }
-.hover-gradient-wash:hover::after {
-  opacity: 1;
+
+#site[data-htia] [data-ht-surface="dialog"] {
+  --mat: var(--ht-dialog);
+  --corner: var(--ht-feature-r);
+  --depth: var(--ht-r3);
+}
+
+/* Shared component surfaces bound without modifying packages/ui */
+#site[data-htia] .masthead .mh-menu,
+#site[data-htia] #command-palette .cmd-palette-content,
+#site[data-htia] .site-search-modal .search-modal-container {
+  --mat: var(--ht-dialog);
+  --depth: var(--ht-r3);
+  --corner: var(--ht-feature-r);
+  background-color: var(--ht-solid);
+  background-image:
+    linear-gradient(105deg, transparent, rgb(255 255 255 / .24) 26%, rgb(255 255 255 / .06) 70%, transparent),
+    linear-gradient(160deg, rgb(255 255 255 / .045), transparent 48%);
+  background-size: 100% 1px, 100% 100%;
+  background-position: top left;
+  background-repeat: no-repeat;
+  border: 1px solid var(--ht-rim);
+  border-radius: var(--corner);
+  box-shadow: var(--ht-light), var(--depth);
+}
+
+#site[data-htia] .masthead .mh-menu {
+  --mat: rgb(16 16 16 / .985);
+  background-color: #101010;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #site[data-htia] [data-ht-surface] {
+    background-color: var(--mat);
+  }
+  #site[data-htia] [data-ht-surface]:is([data-ht-surface="float"], [data-ht-surface="dialog"]),
+  #site[data-htia] #command-palette .cmd-palette-content,
+  #site[data-htia] .site-search-modal .search-modal-container {
+    background-color: var(--mat);
+    -webkit-backdrop-filter: blur(var(--ht-blur));
+    backdrop-filter: blur(var(--ht-blur));
+  }
+  #site[data-htia] .masthead .mh-menu {
+    background-color: var(--mat);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+  }
+}
+
+@media (max-width: 767px) {
+  body#site[data-htia] {
+    --ht-blur: 10px;
+    --ht-card-r: 0px;
+    --ht-feature-r: 0px;
+    --ht-float-r: 0px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #site[data-htia] [data-ht-surface],
+  #site[data-htia] .masthead .mh-menu,
+  #site[data-htia] #command-palette .cmd-palette-content,
+  #site[data-htia] .site-search-modal .search-modal-container {
+    --mat: var(--ht-solid);
+    background-color: var(--ht-solid);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: #888;
+  }
+}
+
+@media (max-width: 640px), (orientation: landscape) and (max-height: 600px) {
+  #site[data-htia] #command-palette .cmd-palette-content {
+    border: none;
+    border-radius: 0;
+  }
 }
 
 /* Hairline dividers with unified section rhythm */
@@ -51,9 +118,6 @@
   border-top: 1px solid var(--hairline);
   margin-top: 0;
   padding-block: var(--space-section);
-}
-[data-theme="light"] .section-hairline {
-  border-top-color: rgba(0, 0, 0, 0.08);
 }
 
 /* Shared section handoff footer link across homepage sections */
@@ -83,32 +147,6 @@
   .section-handoff a {
     transition: none;
   }
-}
-
-/* Glow sweep motion on accordion reveals. The highlight travels INSIDE the
-   line's own box (background-position), never past it: an open row does not
-   clip (an iframe inside must have no clipping ancestor on iOS), and a
-   translated line would widen the page while it ran. */
-@keyframes glowSweep {
-  0% { background-position: -100% 0; opacity: 0; }
-  50% { opacity: 0.5; }
-  100% { background-position: 200% 0; opacity: 0; }
-}
-.accordion-row.is-expanded::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.8), transparent) no-repeat;
-  background-size: 50% 100%;
-  opacity: 0;
-  animation: glowSweep 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .accordion-row.is-expanded::after { animation: none; }
 }
 
 /* Tracked-out uppercase display typography */

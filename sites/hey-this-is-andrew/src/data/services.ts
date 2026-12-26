@@ -29,7 +29,7 @@ export const UGC_INQUIRY_HREF =
   'mailto:heythisisandrewb@gmail.com?subject=' +
   encodeURIComponent('Product review / brand partnership') +
   '&body=' +
-  encodeURIComponent('Brand:\nProduct:\nWhat you want shown:\nTimeline:\n');
+  encodeURIComponent('Brand:\nProduct:\nDeliverables (video, stills, or both):\nUsage rights needed:\nTimeline:\n');
 
 
 /** The owner's UGC creator profile on Cohley, the UGC platform he works through. */

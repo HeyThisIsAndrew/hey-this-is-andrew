@@ -33,5 +33,6 @@ export const GEAR_SECTIONS: PageSection[] = [
   { id: 'gear-audio', label: 'Audio', kicker: 'Sound' },
   { id: 'gear-desk', label: 'Desk', kicker: 'Command Station' },
   { id: 'brew', label: 'The Cafe', kicker: 'Coffee' },
-  { id: 'gear-gaming', label: 'Gaming', kicker: 'Desk' }
+  { id: 'gear-gaming', label: 'Gaming', kicker: 'Desk' },
+  { id: 'gear-edc', label: 'Everyday Carry', kicker: 'EDC' }
 ];
