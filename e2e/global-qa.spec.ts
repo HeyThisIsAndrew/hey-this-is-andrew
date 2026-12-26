@@ -53,21 +53,44 @@ test.describe('Global QA', () => {
   test('The menu paints over the scroll bar, and the bar never hides', async ({ page }) => {
     await page.goto('./');
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
-    await page.waitForTimeout(300);
-    const bar = page.locator('#scroll-progress');
-    await expect(bar).toBeVisible();
+    await expect.poll(() =>
+      page.evaluate(() =>
+        parseFloat(getComputedStyle(document.querySelector('.site-nav.masthead')!).getPropertyValue('--scroll-progress') || '0'),
+      ),
+    ).toBeGreaterThan(0.1);
+    const barState = () =>
+      page.evaluate(() => {
+        const nav = document.querySelector<HTMLElement>('.site-nav.masthead')!;
+        const after = getComputedStyle(nav, '::after');
+        return {
+          height: after.height,
+          bottom: after.bottom,
+          visibility: after.visibility,
+          opacity: after.opacity,
+          zIndex: parseInt(after.zIndex, 10),
+        };
+      });
+    const before = await barState();
+    expect(before.height).toBe('2px');
+    expect(before.bottom).toBe('0px');
+    expect(before.visibility).toBe('visible');
+    expect(parseFloat(before.opacity)).toBeGreaterThan(0);
+
     await openMenu(page);
-    // Opening the menu never wipes the line out.
-    await expect(bar).toBeVisible();
-    // Where the menu crosses the bar, the menu is on top: paint order, not
-    // z-index numbers.
+    // Opening the menu never wipes the line out, and the menu paints over it.
+    const after = await barState();
+    expect(after.height).toBe('2px');
+    expect(after.bottom).toBe('0px');
+    expect(after.visibility).toBe('visible');
+    const menuZ = await page.evaluate(() => parseInt(getComputedStyle(document.querySelector('#site-menu')!).zIndex, 10));
+    expect(menuZ).toBeGreaterThan(after.zIndex);
     const onTop = await page.evaluate(() => {
-      const b = document.querySelector('#scroll-progress')!.getBoundingClientRect();
+      const nav = document.querySelector('.site-nav.masthead')!.getBoundingClientRect();
       const m = document.querySelector('#site-menu')!.getBoundingClientRect();
       const x = m.left + m.width / 2;
-      const y = b.top + b.height / 2;
+      const y = nav.bottom - 1;
       if (y < m.top || y > m.bottom) return true; // they do not cross at all
-      return Boolean(document.elementFromPoint(x, y)?.closest('.site-nav'));
+      return Boolean(document.elementFromPoint(x, y)?.closest('#site-menu, .site-nav'));
     });
     expect(onTop).toBe(true);
   });
@@ -158,12 +181,19 @@ test.describe('Global QA', () => {
 
     await assertCloseBtnWorks();
 
-    // Panel 2 (Sip the Magic): media click opens brand view, .bacc-close closes
+    // Panel 2 (Sip the Magic): media click opens brand view with Explore Sip the Magic + 3 social links, .bacc-close closes
     const stmPanel = panels.nth(2);
     await stmPanel.locator('[data-bacc-trigger]').click();
     await expect(stmPanel).toHaveClass(/is-open/);
     await stmPanel.locator('.bacc-media').click({ force: true });
     await expect(viewport).toHaveClass(/is-zoomed/);
+    const stmActions = viewport.locator('.bacc-caption .bacc-actions .bacc-cta:visible');
+    await expect(stmActions).toHaveCount(4);
+    await expect(stmActions.nth(0)).toContainText('Explore Sip the Magic');
+    await expect(stmActions.nth(0)).toHaveAttribute('href', /\/brands\/sip-the-magic\/$/);
+    await expect(stmActions.nth(1)).toContainText('Instagram');
+    await expect(stmActions.nth(2)).toContainText('TikTok');
+    await expect(stmActions.nth(3)).toContainText('YouTube');
     await assertCloseBtnWorks();
   });
 

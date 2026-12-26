@@ -331,7 +331,7 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
         const mainRoot = document.querySelector<HTMLElement>('#main-content');
         if (!mainRoot || mainRoot.dataset.chromeWired) return;
         mainRoot.dataset.chromeWired = '1';
-        const { on, timeout } = createPageScope(mainRoot);
+        const { on, timeout, cleanup } = createPageScope(mainRoot);
       initReveals();
       initSectionAnchors();
       initAlignToLogo();
@@ -495,28 +495,35 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
       (function () {
         const progressBar = document.getElementById('scroll-progress') as HTMLElement | null;
         const main = (document.getElementById('main-content') || document.querySelector('main')) as HTMLElement | null;
+        const header = document.querySelector<HTMLElement>('.site-nav.masthead');
         if (!progressBar || !main) return;
 
         const targetBar = progressBar;
         const targetMain = main;
 
+        function syncBarPosition() {
+          if (!header || !header.isConnected) return;
+          const top = Math.max(0, Math.round(header.getBoundingClientRect().bottom) - 2);
+          targetBar.style.top = `${top}px`;
+        }
+
         let ticking = false;
         function updateProgress() {
+          syncBarPosition();
           const mainRect = targetMain.getBoundingClientRect();
           const mainTop = mainRect.top + window.scrollY;
           const mainHeight = targetMain.offsetHeight || mainRect.height;
           const viewportHeight = window.innerHeight;
           const maxScroll = mainHeight - viewportHeight;
 
-          if (maxScroll <= 0) {
-            targetBar.style.transform = 'scaleX(1)';
-            ticking = false;
-            return;
+          const value =
+            maxScroll <= 0
+              ? '1'
+              : Math.min(Math.max((window.scrollY - mainTop) / maxScroll, 0), 1).toFixed(4);
+          targetBar.style.transform = `scaleX(${value})`;
+          if (header && header.isConnected) {
+            header.style.setProperty('--scroll-progress', value);
           }
-
-          const currentScroll = window.scrollY - mainTop;
-          const progress = Math.min(Math.max(currentScroll / maxScroll, 0), 1);
-          targetBar.style.transform = `scaleX(${progress.toFixed(4)})`;
           ticking = false;
         }
 
@@ -529,6 +536,21 @@ const isAbout = Astro.url.pathname.replace(/\/+$/, '').endsWith('/about');
 
         on(window, 'scroll', onScroll, { passive: true });
         on(window, 'resize', onScroll, { passive: true });
+        on(window, 'orientationchange', () => {
+          syncBarPosition();
+          onScroll();
+        }, { passive: true });
+        on(window, 'pageshow', updateProgress, { passive: true });
+        on(document, 'astro:page-load', updateProgress);
+
+        if (header && 'ResizeObserver' in window) {
+          const ro = new ResizeObserver(() => {
+            syncBarPosition();
+          });
+          ro.observe(header);
+          cleanup(() => ro.disconnect());
+        }
+
         updateProgress();
       })();
 

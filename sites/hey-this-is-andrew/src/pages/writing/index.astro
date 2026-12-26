@@ -1,30 +1,40 @@
 ---
 /**
- * Build in Public: what I'm building now, the notes about it, and a few goals.
+ * Build Journal: latest notes from the build, what I'm building now, and goals.
  */
 import { getEntry } from 'astro:content';
-import VideoCard from '@andrew/ui/VideoCard.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import building from '../../data/building.json';
-import { SUBSTACK_PUBLICATION_URL, articleHref, getAllArticles, isExternalArticle, resolveLocalRendition, sanitizeVisibleCopy } from '../../lib/articles';
+import {
+  SUBSTACK_PUBLICATION_URL,
+  articleHref,
+  base,
+  getAllArticles,
+  isExternalArticle,
+  resolveLocalRendition,
+  sanitizeVisibleCopy,
+} from '../../lib/articles';
+import { paginateArticles } from '../../lib/article-archive';
 import { formatFeedDate } from '../../lib/dates';
 import { sitePath } from '../../lib/site-path';
-import { tileAccent } from '../../lib/tile-accent';
 
-const articles = await Promise.all(
-  getAllArticles().map(async (article) => {
-    const local = resolveLocalRendition(article.image);
-    const image = local?.src || article.image || '';
-    return {
-      title: sanitizeVisibleCopy(article.title) || article.title,
-      href: articleHref(article),
-      external: isExternalArticle(article),
-      date: formatFeedDate(article.isoDate, { month: 'short', day: 'numeric', year: 'numeric' }),
-      art: image ? { src: image, srcset: local?.srcset || undefined, width: 1456, height: 816 } : null,
-      accent: await tileAccent(image),
-    };
-  }),
-);
+const allArticles = getAllArticles();
+const totalArticles = allArticles.length;
+const { items: latestRaw } = paginateArticles(allArticles, 1, 3);
+const latestArticles = latestRaw.map((article) => {
+  const local = resolveLocalRendition(article.image);
+  const image = local?.src || article.image || '';
+  return {
+    title: sanitizeVisibleCopy(article.title) || article.title,
+    excerpt: sanitizeVisibleCopy(article.excerpt),
+    href: articleHref(article),
+    external: isExternalArticle(article),
+    isoDate: article.isoDate,
+    date: formatFeedDate(article.isoDate, { month: 'short', day: 'numeric', year: 'numeric' }),
+    art: image ? { src: image, srcset: local?.srcset || undefined, width: 1456, height: 816 } : null,
+  };
+});
+
 const goals = (await getEntry('goals', 'big-goals'))?.data.items ?? [];
 const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up next', next: 'Up next' } as const;
 ---
@@ -38,6 +48,68 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
       <h1 class="bip-title">Build Journal</h1>
       <p class="bip-line">I build my own apps and tools, and I write down what works and what breaks.</p>
     </header>
+
+    <section id="writing" class="bip-notes" aria-labelledby="writing-heading">
+      <div class="bip-notes-head">
+        <h2 id="writing-heading">Notes from the build</h2>
+        <a href={SUBSTACK_PUBLICATION_URL} target="_blank" rel="noopener noreferrer">Read on Substack</a>
+      </div>
+
+      {latestArticles.length === 0 ? (
+        <div class="bip-empty" data-ht-surface="panel">
+          <p>No articles published yet.</p>
+        </div>
+      ) : (
+        <ol class="bip-list" id="articles">
+          {latestArticles.map((a, i) => {
+            const isLead = i === 0;
+            return (
+              <li class:list={['bip-list-item', isLead ? 'bip-list-item--lead' : 'bip-list-item--sub']}>
+                <article class:list={['bip-article-card', isLead && 'bip-article-card--lead', !a.art && 'bip-article-card--no-media']} data-ht-surface="feature">
+                  <a
+                    class="bip-article-link"
+                    href={a.href}
+                    target={a.external ? '_blank' : undefined}
+                    rel={a.external ? 'noopener noreferrer' : undefined}
+                  >
+                    {a.art && (
+                      <div class="bip-article-media">
+                        <img
+                          src={a.art.src}
+                          srcset={a.art.srcset}
+                          sizes={isLead ? '(max-width: 1023px) 100vw, 56vw' : '(max-width: 599px) 100vw, 48vw'}
+                          width={a.art.width}
+                          height={a.art.height}
+                          alt=""
+                          loading={isLead ? 'eager' : 'lazy'}
+                          decoding="async"
+                        />
+                      </div>
+                    )}
+                    <div class="bip-article-body">
+                      <time class="bip-article-date" datetime={a.isoDate} data-vct-meta>{a.date}</time>
+                      <h3 class="bip-article-title">{a.title}</h3>
+                      {isLead && a.excerpt && <p class="bip-article-excerpt">{a.excerpt}</p>}
+                      <span class="bip-article-cta">
+                        {a.external ? 'Read on Substack' : 'Read article'}
+                        <span aria-hidden="true">&rarr;</span>
+                      </span>
+                    </div>
+                  </a>
+                </article>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <div class="bip-archive-row">
+        <a class="bip-archive-link" href={`${base}/writing/archive/`}>
+          <span>All articles ({totalArticles})</span>
+          <span aria-hidden="true">&rarr;</span>
+        </a>
+      </div>
+    </section>
 
     <section id="building" class="bip-now" aria-labelledby="building-heading">
       <h2 id="building-heading">What I'm building now</h2>
@@ -56,20 +128,6 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
           );
         })}
       </ul>
-    </section>
-
-    <section id="writing" class="bip-notes" aria-labelledby="writing-heading">
-      <div class="bip-notes-head">
-        <h2 id="writing-heading">Notes from the build</h2>
-        <a href={SUBSTACK_PUBLICATION_URL} target="_blank" rel="noopener noreferrer">Read on Substack</a>
-      </div>
-      <ol class="bip-list" id="articles">
-        {articles.map((a, i) => (
-          <li>
-            <VideoCard variant="condensed" mode="link" verb="Read" showPlayMark={false} external={a.external} scale={i === 0 ? 'lg' : 'md'} aspect="16/9" title={a.title} href={a.href} meta={a.date} accent={a.accent} art={a.art} eager={i === 0} sizes={i === 0 ? '(max-width: 767px) 100vw, 62vw' : '(max-width: 767px) 92vw, 31vw'} />
-          </li>
-        ))}
-      </ol>
     </section>
 
     <section id="goals" class="bip-goals" aria-labelledby="goals-heading">
@@ -92,19 +150,164 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
   .bip-line { max-width: 34ch; padding-top: clamp(14px, 1.7vw, 30px); font: 400 clamp(19px, 2vw, 36px) / 1.35 var(--font-body); color: #fff; }
 
   .bip h2 { font: 700 clamp(26px, 2.6vw, 48px) / 1 var(--font-display); color: #fff; }
-  .bip-now ul { margin-top: clamp(12px, 1.3vw, 22px); padding: clamp(8px, 1.4vw, 20px) clamp(16px, 2.2vw, 28px); }
+  .bip-notes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
+  .bip-notes-head a, .bip-item a { display: inline-flex; align-items: center; min-height: 44px; font: 600 16px / 1.3 var(--font-body); color: #fff; text-decoration-color: rgba(255, 255, 255, 0.4); text-decoration-thickness: 1px; text-underline-offset: 6px; }
+  .bip-notes-head a:hover, .bip-item a:hover { text-decoration-color: #fff; }
+
+  .bip-empty { margin-top: clamp(14px, 1.5vw, 24px); padding: clamp(20px, 2.4vw, 32px); border-radius: 0 !important; font: 400 17px / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.78); }
+
+  .bip-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(16px, 1.8vw, 28px);
+    margin-top: clamp(14px, 1.5vw, 24px) !important;
+  }
+  .bip-list-item { min-width: 0; }
+  .bip-list-item--lead { grid-column: 1 / -1; }
+
+  .bip-article-card {
+    height: 100%;
+    background: #0d0d0d;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
+  }
+  .bip-article-link {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    text-decoration: none;
+    color: inherit;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+  .bip-article-card--lead .bip-article-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .bip-article-card--lead.bip-article-card--no-media .bip-article-link {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bip-article-link:hover {
+    background-color: #121212;
+  }
+
+  .bip-article-media {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #101010;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .bip-article-card--lead .bip-article-media {
+    border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
+  }
+  .bip-article-card:not(.bip-article-card--lead) .bip-article-media {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  }
+  .bip-article-media img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 0;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .bip-article-link:hover .bip-article-media img {
+    transform: scale(1.025);
+  }
+
+  .bip-article-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: clamp(10px, 1vw, 16px);
+    padding: clamp(20px, 2.2vw, 34px);
+    min-width: 0;
+    background: #0d0d0d;
+  }
+  .bip-article-card--lead .bip-article-body {
+    justify-content: center;
+    padding: clamp(24px, 3vw, 48px);
+  }
+  .bip-article-date {
+    font: 600 12px / 1.2 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.62);
+  }
+  .bip-article-title {
+    font: 700 clamp(22px, 2vw, 32px) / 1.08 var(--font-display);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    color: #fff;
+  }
+  .bip-article-card--lead .bip-article-title {
+    font-size: clamp(28px, 3vw, 48px);
+    line-height: 1.04;
+  }
+  .bip-article-excerpt {
+    max-width: 52ch;
+    font: 400 clamp(16px, 1.15vw, 19px) / 1.5 var(--font-body);
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .bip-article-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: clamp(6px, 0.6vw, 12px);
+    font: 600 13px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.4);
+    text-underline-offset: 6px;
+  }
+  .bip-article-card--lead .bip-article-cta {
+    margin-top: clamp(8px, 0.8vw, 16px);
+  }
+  .bip-article-link:hover .bip-article-cta {
+    text-decoration-color: #fff;
+  }
+
+  .bip-archive-row {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: clamp(18px, 2vw, 28px);
+  }
+  .bip-archive-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 22px;
+    background: #0d0d0d;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 0;
+    font: 600 14px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    text-decoration: none;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .bip-archive-link:hover {
+    background: #fff;
+    border-color: #fff;
+    color: #080808;
+  }
+
+  .bip-now ul { margin-top: clamp(12px, 1.3vw, 22px); padding: clamp(8px, 1.4vw, 20px) clamp(16px, 2.2vw, 28px); border-radius: 0 !important; }
   .bip-item { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(90px, 0.5fr) minmax(0, 1.8fr) minmax(170px, auto); align-items: center; gap: 4px clamp(16px, 2.4vw, 44px); padding-block: clamp(10px, 0.9vw, 16px); border-top: 1px solid rgba(255, 255, 255, 0.12); }
   .bip-item:first-child { border-top: 0; }
   .bip-item h3 { font: 700 clamp(26px, 2.4vw, 44px) / 1 var(--font-display); text-transform: uppercase; color: #fff; }
   .bip-status { font: 500 15px / 1.3 var(--font-body); color: rgba(255, 255, 255, 0.7); }
   .bip-text { font: 400 clamp(16px, 1.1vw, 19px) / 1.45 var(--font-body); color: rgba(255, 255, 255, 0.8); }
-  .bip-item a, .bip-notes-head a { display: inline-flex; align-items: center; min-height: 44px; font: 600 16px / 1.3 var(--font-body); color: #fff; text-decoration-color: rgba(255, 255, 255, 0.4); text-decoration-thickness: 1px; text-underline-offset: 6px; }
-  .bip-item a:hover, .bip-notes-head a:hover { text-decoration-color: #fff; }
-
-  .bip-notes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
-  .bip-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1vw, 18px); margin-top: clamp(10px, 1.1vw, 20px) !important; }
-  .bip-list li { min-width: 0; }
-  .bip-list li:first-child { grid-column: span 2; grid-row: span 2; }
 
   .bip-goals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 10px clamp(20px, 3vw, 56px); }
   .bip .bip-goals h2 { font-size: clamp(20px, 1.6vw, 28px); }
@@ -112,18 +315,21 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
   .bip-goal-status { flex: none; color: rgba(255, 255, 255, 0.62); }
 
   @media (max-width: 1023px) {
+    .bip-article-card--lead .bip-article-link { grid-template-columns: minmax(0, 1fr); }
+    .bip-article-card--lead .bip-article-media { border-right: 0 !important; border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important; }
     .bip-item { grid-template-columns: minmax(0, 1fr) auto; }
     .bip-text, .bip-item a { grid-column: 1 / -1; justify-self: start; }
-    .bip-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .bip-list li:first-child { grid-row: auto; }
   }
   @media (max-width: 599px) {
     .bip-title { font-size: 16.6vw; }
     .bip-list { grid-template-columns: minmax(0, 1fr); }
-    .bip-list li:first-child { grid-column: auto; }
     .bip-goals { grid-template-columns: minmax(0, 1fr); }
   }
   /* Very large screens: the whole page grows, so it never sits small in the middle. */
   @media (min-width: 2400px) { .bip { zoom: 1.35; } }
   @media (min-width: 3400px) { .bip { zoom: 1.75; } }
+  @media (prefers-reduced-motion: reduce) {
+    .bip-article-link, .bip-article-media img, .bip-archive-link { transition: none; }
+    .bip-article-link:hover .bip-article-media img { transform: none; }
+  }
 </style>

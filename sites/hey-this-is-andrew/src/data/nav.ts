@@ -12,6 +12,7 @@ export const UGC_HREF = page('ugc');
 export const SHORTS_HREF = page('shorts');
 export const PRESS_KIT_HREF = `${page('about')}#press`;
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@HeyThisIsAndrew';
+export const SIP_PAGE_HREF = page('brands/sip-the-magic');
 export const SIP_HOME_HREF = `${homeUrl}#brand-sip-the-magic`;
 
 const toSubsections = (sections: { id: string; label: string; kicker?: string }[], baseUrl: string) =>
@@ -48,7 +49,7 @@ export const NAV_LINKS: NavItem[] = [
       {
         label: 'Sip the Magic',
         kicker: 'STM',
-        href: SIP_HOME_HREF,
+        href: SIP_PAGE_HREF,
       },
     ].sort((a, b) => a.label.localeCompare(b.label, 'en')),
   },
@@ -85,7 +86,7 @@ export const NAV_GROUPS: { label: string; links: (FooterLink & { external?: bool
     links: [
       { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
       { label: 'Capture Create Caffeinate', href: page('ccc') },
-      { label: 'Sip the Magic', href: SIP_HOME_HREF },
+      { label: 'Sip the Magic', href: SIP_PAGE_HREF },
     ],
   },
   {
@@ -110,7 +111,7 @@ export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: b
     links: [
       { label: 'BE Unconventional HQ', href: page('brands/be-unconventional-hq') },
       { label: 'Capture Create Caffeinate', href: page('ccc') },
-      { label: 'Sip the Magic', href: SIP_HOME_HREF },
+      { label: 'Sip the Magic', href: SIP_PAGE_HREF },
     ],
   },
   {

@@ -78,7 +78,7 @@ const index = await Promise.all(
       </div>
       <a class="gear-hero-piece" href={`#${gearItemId(HERO.name)}`}>
         <img src={`${siteBase}${HERO.image}`} width="1500" height="1126" alt={HERO.name} fetchpriority="high" decoding="async" />
-        <span class="gear-hero-caption"><strong>{HERO.name}</strong> {HERO.note}</span>
+        <span class="gear-hero-caption" data-ht-surface="float"><strong>{HERO.name}</strong> {HERO.note}</span>
       </a>
     </header>
 
@@ -87,7 +87,13 @@ const index = await Promise.all(
         {index.map((c) => (
           <li>
             <a href={`#${c.domId}`} style={`--accent: ${c.accent};`}>
-              {c.src ? <img src={c.src} alt="" loading="lazy" decoding="async" /> : <span class="gear-index-mark" aria-hidden="true">{c.mark}</span>}
+              {c.src ? (
+                <span class="gear-index-media">
+                  <img src={c.src} alt="" loading="lazy" decoding="async" />
+                </span>
+              ) : (
+                <span class="gear-index-mark" aria-hidden="true">{c.mark}</span>
+              )}
               <span class="gear-index-name">{c.title}</span>
               <span class="gear-index-count">{c.count}</span>
             </a>
@@ -141,34 +147,159 @@ const index = await Promise.all(
 <style>
   .gear-page { width: 100%; padding-bottom: clamp(2.5rem, 4vw, 4rem); }
 
-  /* The opener: the camera, as large as the screen allows, on the page itself. */
+  /* The opener: the camera staged in a dark physical studio environment. */
   .gear-hero {
     --edge: clamp(16px, 3vw, 72px);
     position: relative; isolation: isolate; overflow: hidden;
     display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center;
     min-height: min(74svh, 980px); padding: clamp(20px, 2vw, 40px) var(--edge);
-    background: #0d0d0d;
+    background:
+      radial-gradient(ellipse 64% 78% at 68% 36%, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.025) 48%, transparent 76%),
+      linear-gradient(180deg, #0b0b0b 0%, #0d0d0d 66%, #080808 100%);
   }
-  .gear-hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; background: radial-gradient(ellipse 56% 84% at 69% 48%, rgba(var(--accent), 0.34), rgba(var(--accent), 0.1) 55%, transparent 82%); }
-  .gear-hero-copy { position: relative; z-index: 1; align-self: end; padding-bottom: clamp(8px, 2vw, 36px); }
+  /* Grounded floor horizon plane beneath the camera base. */
+  .gear-hero::before {
+    content: '';
+    position: absolute;
+    inset: 73% 0 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, transparent 4%, rgba(255, 255, 255, 0.09) 48%, rgba(255, 255, 255, 0.14) 68%, transparent 98%) top / 100% 1px no-repeat,
+      linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(12, 12, 12, 0.6) 28%, rgba(8, 8, 8, 0.96) 100%);
+  }
+  /* Subtle camera accent glow layered gently with the neutral studio spotlight. */
+  .gear-hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background: radial-gradient(ellipse 52% 76% at 69% 46%, rgba(var(--accent), 0.24), rgba(var(--accent), 0.07) 52%, transparent 80%);
+  }
+  .gear-hero-copy { position: relative; z-index: 2; align-self: end; padding-bottom: clamp(8px, 2vw, 36px); }
   .gear-title { margin: 0; font: 700 clamp(112px, 19.5vw, 400px) / 0.78 var(--font-display); letter-spacing: -0.02em; text-transform: uppercase; color: #fff; }
   .gear-lede { margin: clamp(22px, 2.4vw, 44px) 0 0; font-size: clamp(18px, 1.55vw, 28px); line-height: 1.35; color: #fff; }
   .gear-disclosure { margin: 12px 0 0; font-size: clamp(13px, 0.9vw, 16px); line-height: 1.5; color: rgba(255, 255, 255, 0.74); }
-  .gear-hero-piece { position: relative; display: block; color: #fff; text-decoration: none; }
-  .gear-hero-piece img { display: block; width: 100%; height: auto; max-height: min(70svh, 920px); object-fit: contain; transition: scale 1s cubic-bezier(0.25, 1, 0.5, 1); }
-  .gear-hero-caption { position: absolute; right: 0; bottom: 0; font-size: clamp(13px, 0.95vw, 17px); color: rgba(255, 255, 255, 0.8); }
+  .gear-hero-piece { position: relative; z-index: 1; display: block; color: #fff; text-decoration: none; }
+  /* Soft elliptical contact shadow under the Sony a7IV body. */
+  .gear-hero-piece::after {
+    content: '';
+    position: absolute;
+    left: 14%;
+    right: 14%;
+    bottom: clamp(10px, 3%, 34px);
+    height: clamp(28px, 4.2vw, 68px);
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 48%, transparent 82%);
+    filter: blur(8px);
+  }
+  .gear-hero-piece img { position: relative; z-index: 1; display: block; width: 100%; height: auto; max-height: min(70svh, 920px); object-fit: contain; mix-blend-mode: lighten; transition: scale 1s cubic-bezier(0.25, 1, 0.5, 1); }
+  /* Floating smoked-glass camera label (material via data-ht-surface="float"). */
+  .gear-hero-caption {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 8px 14px;
+    border-radius: 0;
+    font-size: clamp(13px, 0.95vw, 17px);
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.84);
+  }
+  :global(#site[data-htia]) .gear-hero-caption {
+    border-color: rgba(255, 255, 255, 0.16);
+  }
   .gear-hero-caption strong { margin-right: 6px; color: #fff; }
   .gear-hero-piece:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 
-  .gear-index { border-block: 1px solid rgba(255, 255, 255, 0.14); background: #0d0d0d; }
+  .gear-index {
+    border-block: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(180deg, #0c0c0c 0%, #090909 100%);
+  }
   .gear-index ul { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-  .gear-index li + li { border-left: 1px solid rgba(255, 255, 255, 0.14); }
-  .gear-index a { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; height: 100%; padding: clamp(12px, 1.1vw, 22px); color: #fff; text-decoration: none; }
-  .gear-index a::after { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; background: radial-gradient(ellipse 86% 70% at 50% 34%, rgba(var(--accent), 0.36), transparent 80%); opacity: 0.6; transition: opacity 0.4s ease; }
-  .gear-index img { grid-column: 1 / -1; width: 100%; height: clamp(84px, 8vw, 170px); object-fit: contain; transition: scale 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
-  .gear-index-mark { grid-column: 1 / -1; display: grid; place-items: center; width: 100%; height: clamp(84px, 8vw, 170px); box-sizing: border-box; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.86); font: 700 clamp(28px, 3vw, 52px) / 1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; }
-  .gear-index-name { text-wrap: balance; font: 700 clamp(17px, 1.3vw, 26px) / 1 var(--font-display); text-transform: uppercase; }
-  .gear-index-count { font: 600 clamp(13px, 0.9vw, 17px) / 1 var(--font-body); color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
+  .gear-index li + li { border-left: 1px solid rgba(255, 255, 255, 0.12); }
+  .gear-index a {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 10px;
+    height: 100%;
+    padding: clamp(12px, 1.1vw, 22px);
+    color: #fff;
+    text-decoration: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, transparent 48%, rgba(0, 0, 0, 0.28) 100%);
+  }
+  /* Subtle overhead directional neutral + accent studio spotlight. */
+  .gear-index a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background:
+      radial-gradient(ellipse 80% 56% at 50% 10%, rgba(255, 255, 255, 0.08), transparent 72%),
+      radial-gradient(ellipse 82% 66% at 50% 34%, rgba(var(--accent), 0.28), transparent 78%);
+    opacity: 0.65;
+    transition: opacity 0.4s ease;
+  }
+  .gear-index-media {
+    grid-column: 1 / -1;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: clamp(84px, 8vw, 170px);
+  }
+  /* Soft elliptical floor contact shadow beneath each category object. */
+  .gear-index-media::after {
+    content: '';
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    bottom: 2px;
+    height: 14px;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.35) 52%, transparent 86%);
+    filter: blur(4px);
+  }
+  .gear-index img {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: lighten;
+    transition: scale 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .gear-index-mark {
+    grid-column: 1 / -1;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: clamp(84px, 8vw, 170px);
+    box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 55%, rgba(0, 0, 0, 0.24) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -10px rgba(0, 0, 0, 0.8);
+    color: rgba(255, 255, 255, 0.88);
+    font: 700 clamp(28px, 3vw, 52px) / 1 var(--font-display);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .gear-index-name { position: relative; z-index: 1; text-wrap: balance; font: 700 clamp(17px, 1.3vw, 26px) / 1 var(--font-display); text-transform: uppercase; }
+  .gear-index-count { position: relative; z-index: 1; font: 600 clamp(13px, 0.9vw, 17px) / 1 var(--font-body); color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
   .gear-index a:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
   @media (hover: hover) {
     .gear-hero-piece:hover img { scale: 1.025; }
@@ -178,18 +309,20 @@ const index = await Promise.all(
   @media (max-width: 1023px) {
     .gear-index ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .gear-index li:nth-child(3n + 1) { border-left: 0; }
-    .gear-index li:nth-child(n + 4) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+    .gear-index li:nth-child(n + 4) { border-top: 1px solid rgba(255, 255, 255, 0.12); }
   }
   @media (max-width: 700px) {
     .gear-hero { grid-template-columns: 1fr; min-height: 0; padding-top: 12px; }
-    .gear-hero::after { background: radial-gradient(ellipse 96% 48% at 50% 32%, rgba(var(--accent), 0.34), rgba(var(--accent), 0.1) 58%, transparent 84%); }
+    .gear-hero::before { inset: 52% 0 0; }
+    .gear-hero::after { background: radial-gradient(ellipse 96% 48% at 50% 30%, rgba(var(--accent), 0.26), rgba(var(--accent), 0.08) 56%, transparent 84%); }
     .gear-hero-piece { order: -1; }
-    .gear-hero-caption { position: static; display: block; margin-top: 4px; text-align: right; }
+    .gear-hero-piece::after { left: 16%; right: 16%; bottom: 44px; height: 26px; }
+    .gear-hero-caption { position: relative; display: block; width: fit-content; max-width: 100%; margin: 8px 0 0 auto; padding: 6px 12px; text-align: right; }
     .gear-title { font-size: 46vw; }
     .gear-index ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .gear-index li:nth-child(3n + 1) { border-left: 1px solid rgba(255, 255, 255, 0.14); }
+    .gear-index li:nth-child(3n + 1) { border-left: 1px solid rgba(255, 255, 255, 0.12); }
     .gear-index li:nth-child(odd) { border-left: 0; }
-    .gear-index li:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+    .gear-index li:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.12); }
     .gear-index li:last-child:nth-child(odd) { grid-column: 1 / -1; border-left: 0; }
   }
   @media (prefers-reduced-motion: reduce) {

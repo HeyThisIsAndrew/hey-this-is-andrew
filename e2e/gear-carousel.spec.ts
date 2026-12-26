@@ -3,37 +3,53 @@ import { test, expect } from '@playwright/test';
 // The homepage gear strip (HomeGear.astro), the /gear/ deep links it relies on
 // (GearGrid.astro), and the referrals rotator on /gear/ (StorefrontCTA.astro).
 
-test('gear strip: one slim row, and every picture opens its part of /gear/', async ({ page }) => {
+test('gear strip: all 9 categories in one slim row, and every tile opens its part of /gear/', async ({ page }) => {
   await page.goto('./');
+  await expect(page.locator('#gear a', { hasText: 'See all gear' })).toHaveAttribute('href', /\/gear\/$/);
   const strip = page.locator('#gear .hg-strip');
   await strip.scrollIntoViewIfNeeded();
   const links = strip.locator('.hg-list a');
-  const count = await links.count();
-  expect(count).toBeGreaterThanOrEqual(6);
+  await expect(links).toHaveCount(9);
   expect((await strip.boundingBox())!.height).toBeLessThan(260);
   const targets = await links.evaluateAll((els) => els.map((el) => (el as HTMLAnchorElement).hash));
+  expect(targets).toContain('#gear-edc');
   await links.first().click();
   await expect(page).toHaveURL(/\/gear\/#gear-/);
   for (const hash of targets) await expect(page.locator(hash)).toHaveCount(1);
 });
 
-test('gear strip: every picture is whole, on the photos\' own dark backdrop', async ({ page }) => {
+test('gear strip: every picture is whole on the dark backdrop, and EDC renders its visible mark', async ({ page }) => {
   await page.goto('./');
   await page.locator('#gear .hg-strip').scrollIntoViewIfNeeded();
   const tiles = await page.locator('#gear .hg-pic').evaluateAll((els) =>
     els.map((el) => {
       const box = el.getBoundingClientRect();
-      const img = el.querySelector('img')!;
-      const pic = img.getBoundingClientRect();
+      const img = el.querySelector('img');
+      if (img) {
+        const pic = img.getBoundingClientRect();
+        return {
+          kind: 'img',
+          fits: pic.top >= box.top - 0.5 && pic.bottom <= box.bottom + 0.5 && pic.left >= box.left - 0.5 && pic.right <= box.right + 0.5,
+          contained: getComputedStyle(img).objectFit === 'contain',
+          background: getComputedStyle(el).backgroundColor,
+        };
+      }
+      const mark = el.querySelector<HTMLElement>('.hg-mark');
       return {
-        fits: pic.top >= box.top - 0.5 && pic.bottom <= box.bottom + 0.5 && pic.left >= box.left - 0.5 && pic.right <= box.right + 0.5,
-        contained: getComputedStyle(img).objectFit === 'contain',
+        kind: 'mark',
+        text: mark?.textContent?.trim() ?? '',
         background: getComputedStyle(el).backgroundColor,
       };
     }),
   );
-  expect(tiles.length).toBeGreaterThanOrEqual(6);
-  for (const tile of tiles) expect(tile).toEqual({ fits: true, contained: true, background: 'rgb(13, 13, 13)' });
+  expect(tiles).toHaveLength(9);
+  const imgTiles = tiles.filter((t) => t.kind === 'img');
+  const markTiles = tiles.filter((t) => t.kind === 'mark');
+  expect(imgTiles).toHaveLength(8);
+  expect(markTiles).toHaveLength(1);
+  for (const tile of imgTiles) expect(tile).toEqual({ kind: 'img', fits: true, contained: true, background: 'rgb(13, 13, 13)' });
+  expect(markTiles[0]).toEqual({ kind: 'mark', text: 'EDC', background: 'rgb(13, 13, 13)' });
+  await expect(page.locator('#gear .hg-pic .hg-mark')).toBeVisible();
 });
 
 test('/gear/ section and item links land on their section', async ({ page }) => {

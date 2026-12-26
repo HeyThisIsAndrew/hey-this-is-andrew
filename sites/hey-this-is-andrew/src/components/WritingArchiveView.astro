@@ -1,0 +1,405 @@
+---
+/**
+ * Shared paginated archive view for /writing/archive/ and /writing/archive/page/[page]/.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  SUBSTACK_PUBLICATION_URL,
+  articleHref,
+  base,
+  isExternalArticle,
+  resolveLocalRendition,
+  sanitizeVisibleCopy,
+  type ArticleRecord,
+} from '../lib/articles';
+import { archivePageHref, type PaginatedArticles } from '../lib/article-archive';
+import { formatFeedDate } from '../lib/dates';
+
+interface Props {
+  pagination: PaginatedArticles<ArticleRecord>;
+}
+
+const { pagination } = Astro.props;
+const { totalArticles, page, totalPages, hasPrev, hasNext, prevPage, nextPage } = pagination;
+const countLabel = `${totalArticles} ${totalArticles === 1 ? 'article' : 'articles'}`;
+const pageTitle =
+  page > 1
+    ? `All articles (Page ${page}) · Build Journal · HEY_THISISANDREW`
+    : 'All articles · Build Journal · HEY_THISISANDREW';
+
+const groups = pagination.groupsByYear.map((group) => ({
+  year: group.year,
+  items: group.items.map((article) => {
+    const local = resolveLocalRendition(article.image);
+    const image = local?.src || article.image || '';
+    return {
+      title: sanitizeVisibleCopy(article.title) || article.title,
+      excerpt: sanitizeVisibleCopy(article.excerpt),
+      href: articleHref(article),
+      external: isExternalArticle(article),
+      isoDate: article.isoDate,
+      date: formatFeedDate(article.isoDate, { month: 'short', day: 'numeric', year: 'numeric' }),
+      art: image ? { src: image, srcset: local?.srcset || undefined, width: 1456, height: 816 } : null,
+    };
+  }),
+}));
+---
+<BaseLayout
+  title={pageTitle}
+  description="Every Build Journal article, ordered newest first by year."
+  pane="All articles"
+>
+  <div class="archive">
+    <header class="archive-head">
+      <nav class="archive-back-nav" aria-label="Breadcrumb">
+        <a class="archive-back-link" href={`${base}/writing/`}>
+          <span aria-hidden="true">&larr;</span>
+          <span>Back to Build Journal</span>
+        </a>
+      </nav>
+      <div class="archive-title-row">
+        <h1 class="archive-title">All articles</h1>
+        <p class="archive-count">
+          <span>{countLabel}</span>
+          {totalPages > 1 && <span class="archive-count-page">Page {page} of {totalPages}</span>}
+        </p>
+      </div>
+    </header>
+
+    {totalArticles === 0 ? (
+      <section class="archive-empty" data-ht-surface="panel" aria-label="No articles">
+        <p>No articles published yet.</p>
+        <a href={SUBSTACK_PUBLICATION_URL} target="_blank" rel="noopener noreferrer">
+          Read on Substack <span aria-hidden="true">&rarr;</span>
+        </a>
+      </section>
+    ) : (
+      <div class="archive-groups">
+        {groups.map((group, groupIdx) => (
+          <section class="archive-year-group" aria-labelledby={`year-${group.year}`}>
+            <h2 id={`year-${group.year}`} class="archive-year">{group.year}</h2>
+            <ol class="archive-list">
+              {group.items.map((a, itemIdx) => (
+                <li class="archive-row">
+                  <article class:list={['archive-card', !a.art && 'archive-card--no-media']}>
+                    <a
+                      class="archive-card-link"
+                      href={a.href}
+                      target={a.external ? '_blank' : undefined}
+                      rel={a.external ? 'noopener noreferrer' : undefined}
+                    >
+                      {a.art && (
+                        <div class="archive-media" data-ht-surface="feature">
+                          <img
+                            src={a.art.src}
+                            srcset={a.art.srcset}
+                            sizes="(max-width: 767px) 100vw, 320px"
+                            width={a.art.width}
+                            height={a.art.height}
+                            alt=""
+                            loading={groupIdx === 0 && itemIdx < 2 ? 'eager' : 'lazy'}
+                            decoding="async"
+                          />
+                        </div>
+                      )}
+                      <div class="archive-body">
+                        <time class="archive-date" datetime={a.isoDate} data-vct-meta>{a.date}</time>
+                        <h3 class="archive-item-title">{a.title}</h3>
+                        {a.excerpt && <p class="archive-excerpt">{a.excerpt}</p>}
+                        <span class="archive-cta">
+                          {a.external ? 'Read on Substack' : 'Read article'}
+                          <span aria-hidden="true">&rarr;</span>
+                        </span>
+                      </div>
+                    </a>
+                  </article>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+    )}
+
+    {totalPages > 1 && (
+      <nav class="archive-pagination" aria-label="Archive pagination">
+        {hasPrev && prevPage !== null ? (
+          <a class="archive-page-link" href={archivePageHref(base, prevPage)} rel="prev">
+            <span aria-hidden="true">&larr;</span>
+            <span>Newer articles</span>
+          </a>
+        ) : (
+          <span class="archive-page-link archive-page-link--disabled" aria-disabled="true">
+            <span aria-hidden="true">&larr;</span>
+            <span>Newer articles</span>
+          </span>
+        )}
+
+        <p class="archive-page-status">Page {page} of {totalPages}</p>
+
+        {hasNext && nextPage !== null ? (
+          <a class="archive-page-link" href={archivePageHref(base, nextPage)} rel="next">
+            <span>Older articles</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+        ) : (
+          <span class="archive-page-link archive-page-link--disabled" aria-disabled="true">
+            <span>Older articles</span>
+            <span aria-hidden="true">&rarr;</span>
+          </span>
+        )}
+      </nav>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .archive {
+    width: min(100% - 2 * clamp(16px, 4vw, 72px), 1640px);
+    margin-inline: auto;
+    padding-block: clamp(20px, 3vw, 56px) clamp(32px, 5vw, 80px);
+  }
+  .archive :is(h1, h2, h3, p, ol) { margin: 0; }
+  .archive ol { padding: 0; list-style: none; }
+  .archive a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+  .archive-back-nav { margin-bottom: clamp(14px, 1.8vw, 24px); }
+  .archive-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font: 600 13px / 1.2 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.72);
+    text-decoration: none;
+  }
+  .archive-back-link:hover { color: #fff; }
+
+  .archive-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px 24px;
+    padding-bottom: clamp(18px, 2vw, 28px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .archive-title {
+    font: 700 clamp(44px, 7.6vw, 136px) / 0.88 var(--font-display);
+    letter-spacing: -0.015em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .archive-count {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 8px 14px;
+    background: #0d0d0d;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 0;
+    font: 600 13px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.84);
+  }
+  .archive-count-page {
+    padding-left: 14px;
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.62);
+  }
+
+  .archive-empty {
+    margin-top: clamp(28px, 3.6vw, 48px);
+    padding: clamp(24px, 3vw, 40px);
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .archive-empty p {
+    font: 400 clamp(17px, 1.3vw, 21px) / 1.45 var(--font-body);
+    color: rgba(255, 255, 255, 0.82);
+  }
+  .archive-empty a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font: 600 14px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.45);
+    text-underline-offset: 6px;
+  }
+  .archive-empty a:hover { text-decoration-color: #fff; }
+
+  .archive-groups {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(36px, 4.4vw, 68px);
+    margin-top: clamp(24px, 3vw, 44px);
+  }
+  .archive-year {
+    padding-bottom: clamp(10px, 1vw, 14px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+    font: 700 clamp(28px, 3vw, 48px) / 1 var(--font-display);
+    letter-spacing: 0.04em;
+    color: #fff;
+  }
+  .archive-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .archive-row {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .archive-card-link {
+    display: grid;
+    grid-template-columns: clamp(220px, 24vw, 340px) minmax(0, 1fr);
+    align-items: stretch;
+    gap: clamp(16px, 2.4vw, 36px);
+    padding-block: clamp(18px, 2vw, 28px);
+    text-decoration: none;
+    color: inherit;
+    transition: background-color 0.2s ease;
+  }
+  .archive-card--no-media .archive-card-link {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .archive-card-link:hover {
+    background-color: rgba(255, 255, 255, 0.025);
+  }
+  .archive-media {
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 0 !important;
+    background: #101010;
+  }
+  .archive-media img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 0;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .archive-card-link:hover .archive-media img {
+    transform: scale(1.025);
+  }
+  .archive-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: clamp(8px, 0.8vw, 12px);
+    min-width: 0;
+    padding: clamp(6px, 0.8vw, 12px) clamp(4px, 0.8vw, 10px);
+  }
+  .archive-date {
+    font: 600 12px / 1.2 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.62);
+  }
+  .archive-item-title {
+    font: 700 clamp(22px, 2.1vw, 34px) / 1.08 var(--font-display);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    color: #fff;
+  }
+  .archive-excerpt {
+    max-width: 68ch;
+    font: 400 clamp(15px, 1.05vw, 18px) / 1.5 var(--font-body);
+    color: rgba(255, 255, 255, 0.76);
+  }
+  .archive-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    font: 600 13px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.35);
+    text-underline-offset: 6px;
+  }
+  .archive-card-link:hover .archive-cta {
+    text-decoration-color: #fff;
+  }
+
+  .archive-pagination {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px 20px;
+    margin-top: clamp(32px, 4vw, 56px);
+    padding-top: clamp(20px, 2.4vw, 32px);
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .archive-page-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 0 18px;
+    background: #0d0d0d;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 0;
+    font: 600 13px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    text-decoration: none;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .archive-page-link:first-child { justify-self: start; }
+  .archive-page-link:last-child { justify-self: end; }
+  .archive-page-link:hover:not(.archive-page-link--disabled) {
+    background: #fff;
+    border-color: #fff;
+    color: #080808;
+  }
+  .archive-page-link--disabled {
+    color: rgba(255, 255, 255, 0.32);
+    border-color: rgba(255, 255, 255, 0.1);
+    cursor: default;
+  }
+  .archive-page-status {
+    font: 600 13px / 1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.7);
+    text-align: center;
+  }
+
+  @media (max-width: 767px) {
+    .archive-card-link {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .archive-body { padding: 0; }
+    .archive-pagination {
+      grid-template-columns: 1fr 1fr;
+    }
+    .archive-page-status {
+      grid-column: 1 / -1;
+      order: -1;
+    }
+  }
+  @media (min-width: 2400px) { .archive { zoom: 1.35; } }
+  @media (min-width: 3400px) { .archive { zoom: 1.75; } }
+  @media (prefers-reduced-motion: reduce) {
+    .archive-card-link, .archive-media img, .archive-page-link { transition: none; }
+    .archive-card-link:hover .archive-media img { transform: none; }
+  }
+</style>

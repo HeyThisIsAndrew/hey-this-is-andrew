@@ -7,9 +7,9 @@ import { image } from './images';
 // /local-cms). Images are paths under src/assets (or Sanity asset ids),
 // resolved by ./images so Astro still optimizes them at build time.
 //
-// Sip the Magic is an active social-only brand (no standalone page URL yet):
-// `url` and `cta` stay empty in the raw record while `links` lists its live
-// Instagram, TikTok, and YouTube channels.
+// Sip the Magic links to `/brands/sip-the-magic/` as its internal page URL
+// while keeping all three live social channels (Instagram, TikTok, YouTube)
+// in `links`.
 
 /** A brand panel: the shared accordion's panel shape (@andrew/ui/types).
  *  `accent: 'be-red'` is mapped to BE's red in src/styles/theme.css; the

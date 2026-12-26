@@ -101,12 +101,24 @@ test.describe('Homepage', () => {
     await expect(viewport).not.toHaveClass(/is-zoomed/);
   });
 
-  test('Sip the Magic shows the drawn cup, active channels, and About deep link without linking to the unfinished route', async ({ page }) => {
+  test('Sip the Magic is linked across primary navigation, opens its accordion zoom and live route, and keeps backward-compatible hash deep linking', async ({ page }) => {
     for (const path of ['./', './brands/', './about/', './sitemap/']) {
       await page.goto(path);
-      await expect(page.locator('a[href*="brands/sip-the-magic"]')).toHaveCount(0);
+      const stmLinks = page.locator('a[href*="/brands/sip-the-magic/"]');
+      expect(await stmLinks.count(), `${path}: links to /brands/sip-the-magic/`).toBeGreaterThan(0);
+      await expect(menuPanel(page).locator('a[href*="/brands/sip-the-magic/"]')).toHaveCount(1);
+      if (path !== './brands/') {
+        // /brands/ uses the compact footer (no secondary brand links group).
+        await expect(page.locator('.site-footer a[href*="/brands/sip-the-magic/"]')).toHaveCount(1);
+      }
     }
+
     await page.goto('./');
+    await openMenu(page);
+    await openFold(page, 'The brands');
+    await expect(menuPanel(page).getByRole('link', { name: 'Sip the Magic', exact: true })).toHaveAttribute('href', /\/brands\/sip-the-magic\/$/);
+    await page.keyboard.press('Escape');
+
     const panel = page.locator('#directory [data-bacc-panel]').nth(2);
     await expect(panel.locator('svg').first()).toBeAttached();
     await expect(panel.locator('.bacc-media img')).toHaveCount(0);
@@ -117,16 +129,32 @@ test.describe('Homepage', () => {
     const viewport = page.locator('#directory [data-bacc-viewport]');
     await expect(viewport).toHaveClass(/is-zoomed/);
     const sipActions = viewport.locator('.bacc-caption .bacc-actions .bacc-cta:visible');
-    await expect(sipActions).toHaveCount(3);
-    await expect(sipActions).toHaveText([/Instagram/i, /TikTok/i, /YouTube/i]);
+    await expect(sipActions).toHaveCount(4);
+    await expect(sipActions.nth(0)).toHaveText(/Explore Sip the Magic/i);
+    await expect(sipActions.nth(0)).toHaveAttribute('href', /\/brands\/sip-the-magic\/$/);
+    await expect(sipActions.nth(1)).toHaveText(/Instagram/i);
+    await expect(sipActions.nth(2)).toHaveText(/TikTok/i);
+    await expect(sipActions.nth(3)).toHaveText(/YouTube/i);
     await page.keyboard.press('Escape');
     await expect(viewport).not.toHaveClass(/is-zoomed/);
 
-    await page.goto('./about/');
-    const sipLink = page.locator('main a[href*="#brand-sip-the-magic"]').first();
-    await expect(sipLink).toBeVisible();
-    await sipLink.click();
-    await expect(page).toHaveURL(/#brand-sip-the-magic$/);
+    // Verify /brands/sip-the-magic/ page content
+    const res = await page.goto('./brands/sip-the-magic/');
+    expect(res?.status()).toBe(200);
+    await expect(page.locator('#photo-diary')).toHaveCount(0);
+    await expect(page.locator('.photo-wall')).toHaveCount(0);
+    const mainText = await page.locator('main').innerText();
+    expect(mainText).not.toMatch(/Placeholder|on the way/i);
+    await expect(page.getByRole('link', { name: /Explore the guide/i })).toHaveAttribute('href', '#drink-diaries');
+    for (const area of ['Disneyland', 'Disney California Adventure', 'Downtown Disney']) {
+      await expect(page.locator('#drink-diaries')).toContainText(area);
+    }
+    const socialLinks = page.locator('#connect .stm-social-actions a');
+    await expect(socialLinks).toHaveCount(3);
+    await expect(socialLinks).toHaveText([/Instagram/i, /TikTok/i, /YouTube/i]);
+
+    // Backward-compatible hash deep link still opens #brand-sip-the-magic on the homepage
+    await page.goto('./#brand-sip-the-magic');
     await expect(page.locator('#brand-sip-the-magic')).toHaveClass(/is-open/);
   });
 });

@@ -162,6 +162,8 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
       await expect(page.getByRole('heading', { level: 1, name: 'Brands' })).toBeVisible();
 
       const isDesktop = vp.width >= 1024;
+      await expect(page.locator('.brand-tile a a')).toHaveCount(0);
+      const expectedTags = ['Entertainment', 'Hospitality', 'Disneyland'];
       for (let i = 0; i < 3; i++) {
         if (!isDesktop) {
           const ind = page.locator(`.brand-deck-indicator[data-brand-index="${i}"]`);
@@ -169,6 +171,9 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
           await expect(ind).toHaveAttribute('aria-current', 'true');
           await expect(page.locator('.brand-tile').nth(i)).toHaveAttribute('data-depth', '0');
         }
+        const tileTags = page.locator('.brand-tile').nth(i).locator('.brand-tag');
+        await expect(tileTags).toHaveCount(1);
+        await expect(tileTags).toHaveText(expectedTags[i]);
         const geom = await page.evaluate((idx) => {
           const tile = document.querySelectorAll<HTMLElement>('.brand-tile')[idx];
           const tags = tile.querySelector<HTMLElement>('.brand-tile-tags')!.getBoundingClientRect();
@@ -183,6 +188,10 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
         expect(geom.overflow, `${vp.width}x${vp.height} card ${i}: no horizontal overflow`).toBeLessThanOrEqual(0);
       }
 
+      const stmCta = page.locator('[data-brand-id="sip-the-magic"] .brand-tile-cta');
+      await expect(stmCta).toHaveCount(1);
+      await expect(stmCta).toContainText('Explore Sip the Magic');
+      await expect(stmCta).toHaveAttribute('href', /\/brands\/sip-the-magic\/$/);
       const socials = page.locator('[data-brand-id="sip-the-magic"] .brand-tile-social');
       await expect(socials).toHaveCount(3);
       await expect(socials.nth(0)).toHaveAttribute('href', 'https://www.instagram.com/sipthemagic');

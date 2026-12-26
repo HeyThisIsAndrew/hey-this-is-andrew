@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
+import articles from '../sites/hey-this-is-andrew/src/data/articles.json' with { type: 'json' };
 
 test.describe('Build Journal & the article reader', () => {
-  test('/writing/ says what it is, then building, notes and goals, with every article in one list, newest first', async ({ page }) => {
+  test('/writing/ shows notes first with latest 3 articles, dynamic archive link, building now, and goals', async ({ page }) => {
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
     await page.goto('./writing/');
@@ -11,21 +12,49 @@ test.describe('Build Journal & the article reader', () => {
     const line = page.locator('.bip-line');
     await expect(line).toHaveText('I build my own apps and tools, and I write down what works and what breaks.');
     await expect(line).toBeInViewport();
-    await expect(page.locator('main h2')).toHaveText(["What I'm building now", 'Notes from the build', 'Goals']);
+    await expect(page.locator('main h2')).toHaveText(['Notes from the build', "What I'm building now", 'Goals']);
+
+    // Latest 3 articles ONLY on /writing/, sorted newest first.
+    const cards = page.locator('#writing .bip-list > li');
+    await expect(cards).toHaveCount(3);
+    const dates = (await page.locator('#writing [data-vct-meta]').allTextContents()).map((d) => Date.parse(d));
+    expect(dates).toHaveLength(3);
+    expect(dates).toEqual([...dates].sort((a, b) => b - a));
 
     // What I'm building: a status and one link each.
     const items = page.locator('#building li');
-    await expect(items.locator('h3')).toHaveText(['Reelay', 'Captions tool', 'This site']);
+    await expect(items.locator('h3')).toHaveText(['Video repurposing tool', 'Captions tool', 'This site']);
     for (const item of await items.all()) {
       await expect(item.locator('.bip-status')).not.toBeEmpty();
       await expect(item.locator('a')).toHaveCount(1);
     }
 
-    const dates = (await page.locator('#writing [data-vct-meta]').allTextContents()).map((d) => Date.parse(d));
-    expect(dates.length).toBeGreaterThan(4);
-    expect(dates).toEqual([...dates].sort((a, b) => b - a));
-
     await expect(page.locator('main')).not.toContainText(/\d+ \/ \d+|Local Penetration|Mint Mobile|Coffee Talk/);
+
+    // Dynamic archive link navigates to /writing/archive/
+    const archiveLink = page.locator('.bip-archive-link');
+    await expect(archiveLink).toHaveText(new RegExp(`All articles \\(${articles.length}\\)`));
+    await archiveLink.click();
+    await expect(page).toHaveURL(/\/writing\/archive\/$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'All articles' })).toBeVisible();
+    await expect(page.locator('.archive-back-link')).toHaveAttribute('href', /\/writing\/$/);
+
+    const yearHeadings = (await page.locator('.archive-year-group > h2').allTextContents()).map((y) => Number(y.trim()));
+    expect(yearHeadings.length).toBeGreaterThanOrEqual(1);
+    expect(yearHeadings).toEqual([...yearHeadings].sort((a, b) => b - a));
+
+    const archiveRows = page.locator('.archive-row');
+    await expect(archiveRows).toHaveCount(articles.length);
+    const archiveDates = (await page.locator('.archive-row [data-vct-meta]').allTextContents()).map((d) => Date.parse(d));
+    expect(archiveDates).toEqual([...archiveDates].sort((a, b) => b - a));
+
+    const hrefs = await page.locator('.archive-card-link').evaluateAll((els) => els.map((el) => (el as HTMLAnchorElement).pathname));
+    expect(new Set(hrefs).size).toBe(articles.length);
+
+    // Zero overlay text inside article thumbnail containers
+    await expect(page.locator('.archive-media :is(h3, p, span, time)')).toHaveCount(0);
+    await expect(page.locator('.archive-item-title')).toHaveCount(articles.length);
+
     expect(pageErrors).toEqual([]);
   });
 

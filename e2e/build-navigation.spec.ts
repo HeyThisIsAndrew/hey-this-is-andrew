@@ -43,8 +43,13 @@ test('Build redirect stub and /writing/ remain readable without JavaScript', asy
   const page = await context.newPage();
   await page.goto('./writing/');
   await expect(page.locator('#writing h2')).toHaveText('Notes from the build');
-  await expect(page.locator('#writing li a')).toHaveCount(articles.length);
+  await expect(page.locator('#writing .bip-list li a')).toHaveCount(Math.min(3, articles.length));
   await expect(page.locator('#goals h2')).toHaveText('Goals');
   await expect(page.locator('#goals li').first()).toBeVisible();
+  const archiveLink = page.locator('.bip-archive-link');
+  await expect(archiveLink).toContainText(`All articles (${articles.length})`);
+  await archiveLink.click();
+  await expect(page).toHaveURL(/\/writing\/archive\/$/);
+  await expect(page.locator('main article a')).toHaveCount(articles.length);
   await context.close();
 });

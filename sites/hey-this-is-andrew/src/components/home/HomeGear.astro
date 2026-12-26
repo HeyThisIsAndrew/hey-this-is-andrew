@@ -1,5 +1,5 @@
 ---
-/** The gear, as one slim strip. Every picture goes to its place on /gear/. */
+/** The gear showcase: all 9 categories on a quiet studio shelf, linking to /gear/. */
 import path from 'node:path';
 import sharp from 'sharp';
 import { getCollection } from 'astro:content';
@@ -20,50 +20,226 @@ const IMAGES: Record<string, string> = {
 const parts = await Promise.all(
   (await getCollection('gear'))
     .sort((a, b) => a.data.order - b.data.order)
-    .filter((c) => IMAGES[c.id])
     .map(async (c) => {
-      const { width = 800, height = 800 } = await sharp(path.join(process.cwd(), 'public', IMAGES[c.id])).metadata();
-      return { id: gearSectionId(c.id), title: c.data.category, src: sitePath(IMAGES[c.id]), width, height };
+      const imgPath = IMAGES[c.id];
+      if (!imgPath) {
+        return {
+          id: gearSectionId(c.id),
+          title: c.data.category,
+          src: '',
+          width: 0,
+          height: 0,
+          mark: c.data.kicker || 'EDC',
+        };
+      }
+      const { width = 800, height = 800 } = await sharp(path.join(process.cwd(), 'public', imgPath)).metadata();
+      return {
+        id: gearSectionId(c.id),
+        title: c.data.category,
+        src: sitePath(imgPath),
+        width,
+        height,
+        mark: '',
+      };
     }),
 );
 ---
 <section id="gear" class="hg h-beat" aria-labelledby="gear-title" data-pn-entry data-pn-label="Gear">
+  <div class="hg-head h-wrap">
+    <h2 id="gear-title" class="h-title">My gear</h2>
+    <a class="h-link" href={sitePath('/gear/')}>See all gear</a>
+  </div>
   <div class="hg-strip">
-    <h2 id="gear-title" class="hg-title"><a href={sitePath('/gear/')}>My gear</a></h2>
-    <ul class="hg-list">
-      {parts.map((p) => (
-        <li>
-          <a href={`${sitePath('/gear/')}#${p.id}`}>
-            <span class="hg-pic"><img src={p.src} alt="" width={p.width} height={p.height} loading="lazy" decoding="async" /></span>
-            <span class="hg-name">{p.title}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <div class="hg-wrap">
+      <ul class="hg-list">
+        {parts.map((p) => (
+          <li>
+            <a href={`${sitePath('/gear/')}#${p.id}`}>
+              <span class="hg-pic">
+                {p.src ? (
+                  <img src={p.src} alt="" width={p.width} height={p.height} loading="lazy" decoding="async" />
+                ) : (
+                  <span class="hg-mark" aria-hidden="true">{p.mark}</span>
+                )}
+              </span>
+              <span class="hg-name">{p.title}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   </div>
 </section>
 
 <style>
-  .hg-strip { display: flex; align-items: stretch; background: #0d0d0d; border-block: 1px solid rgba(255, 255, 255, 0.16); }
-  .hg-title { display: flex; flex: none; align-items: center; margin: 0; padding-inline: var(--gutter) clamp(16px, 2.4vw, 44px); font: 700 clamp(26px, 2.4vw, 44px) / 1 var(--font-display); text-transform: uppercase; }
-  .hg-title a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; text-decoration: none; }
-  .hg-title a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-  .hg-list { display: grid; flex: 1; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-  .hg-list a { display: flex; flex-direction: column; height: 100%; color: rgba(255, 255, 255, 0.78); text-align: center; text-decoration: none; }
-  /* #0d0d0d is the backdrop in the photos themselves (and behind them on
-     /gear/), so a tile has no visible edge. The picture is taken out of flow:
-     in flow, a square photo grew the row past this height and was cut off. */
-  .hg-pic { position: relative; display: block; height: clamp(84px, 7vw, 140px); overflow: hidden; background: #0d0d0d; }
-  .hg-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1); }
-  .hg-name { padding: 9px 6px 10px; font: 500 13px / 1.2 var(--font-body); }
-  .hg-list a:hover { color: #fff; }
-  .hg-list a:hover img { transform: scale(1.08); }
-  .hg-list a:focus-visible { outline-offset: -3px; outline-color: #fff; }
-  @media (max-width: 1023px) {
-    .hg-title { padding-right: 14px; }
-    .hg-list { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 104px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-    .hg-list::-webkit-scrollbar { display: none; }
+  .hg-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 28px;
+    margin-bottom: clamp(16px, 2vw, 28px);
   }
-  @media (max-width: 767px) { .hg-title { max-width: 88px; } }
-  @media (prefers-reduced-motion: reduce) { .hg-pic img { transition: none; } }
+  .hg-strip {
+    position: relative;
+    background: #0d0d0d;
+    border-block: 1px solid rgba(255, 255, 255, 0.12);
+    padding-block: clamp(20px, 2.2vw, 28px);
+  }
+  .hg-wrap {
+    width: min(100% - 2 * var(--gutter), 1640px);
+    margin-inline: auto;
+  }
+  .hg-list {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: clamp(8px, 1vw, 18px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* Continuous subtle specular shelf horizon line aligned under the .hg-pic row */
+  .hg-list::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: clamp(104px, 9.2vw, 152px);
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.12) 20%,
+      rgba(255, 255, 255, 0.22) 50%,
+      rgba(255, 255, 255, 0.12) 80%,
+      transparent 100%
+    );
+  }
+  .hg-list a {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: rgba(255, 255, 255, 0.78);
+    text-align: center;
+    text-decoration: none;
+    transition: color 0.25s ease;
+  }
+  /* rgb(13, 13, 13) (#0d0d0d) matches the photo backdrops so each product sits
+     directly on the studio shelf without a boxed edge. */
+  .hg-pic {
+    position: relative;
+    display: block;
+    height: clamp(104px, 9.2vw, 152px);
+    overflow: hidden;
+    background-color: rgb(13, 13, 13);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    transition: border-color 0.3s ease;
+  }
+  .hg-pic::before,
+  .hg-pic::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+  /* Overhead directional studio light cone */
+  .hg-pic::before {
+    background: radial-gradient(ellipse 66% 52% at 50% 18%, rgba(255, 255, 255, 0.12), transparent 76%);
+    opacity: 0.75;
+    transition: opacity 0.35s ease;
+  }
+  /* Soft elliptical contact shadow at the shelf base */
+  .hg-pic::after {
+    background: radial-gradient(ellipse 56% 14% at 50% 94%, rgba(0, 0, 0, 0.85), transparent 72%);
+  }
+  .hg-pic img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: lighten;
+    z-index: 1;
+    transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .hg-mark {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    font: 700 clamp(28px, 2.8vw, 44px) / 1 var(--font-display);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.82);
+    transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1), color 0.3s ease;
+  }
+  .hg-name {
+    padding: 12px 4px 0;
+    font: 500 13px / 1.25 var(--font-body);
+  }
+  .hg-list a:focus-visible {
+    outline-offset: 2px;
+    outline-color: #fff;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .hg-list a:hover {
+      color: #fff;
+    }
+    .hg-list a:hover .hg-pic {
+      border-bottom-color: rgba(255, 255, 255, 0.24);
+    }
+    .hg-list a:hover .hg-pic::before {
+      opacity: 1;
+    }
+    .hg-list a:hover img,
+    .hg-list a:hover .hg-mark {
+      transform: scale(1.07);
+    }
+    .hg-list a:hover .hg-mark {
+      color: #fff;
+    }
+  }
+  @media (max-width: 1023px) {
+    .hg-wrap {
+      width: 100%;
+      margin-inline: 0;
+    }
+    .hg-list {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: clamp(136px, 40vw, 172px);
+      gap: 12px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      padding-inline: var(--gutter);
+      scroll-padding-inline: var(--gutter);
+      scrollbar-width: none;
+    }
+    .hg-list::after {
+      display: none;
+    }
+    .hg-list::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  @media (min-width: 2400px) { .hg-wrap { zoom: 1.35; } }
+  @media (min-width: 3400px) { .hg-wrap { zoom: 1.75; } }
+  @media (prefers-reduced-motion: reduce) {
+    .hg-pic,
+    .hg-pic::before,
+    .hg-pic img,
+    .hg-mark,
+    .hg-list a {
+      transition: none;
+    }
+    .hg-list a:hover img,
+    .hg-list a:hover .hg-mark {
+      transform: none;
+    }
+  }
 </style>

@@ -41,7 +41,7 @@ for (const width of [390, 1440]) {
     await expect(page.locator('.lh-channel')).toHaveText(/Subscribe on YouTube/);
     await expect(page.locator('.lh-socials .lh-social-name')).toHaveText(['Instagram', 'TikTok', 'Threads', 'Substack', 'Bluesky', 'LinkedIn']);
     await expect(page.locator(':is(.lh-channel, .lh-socials) svg')).toHaveCount(7);
-    await expect(page.locator('.lh-brands a')).toHaveCount(2);
+    await expect(page.locator('.lh-brands a')).toHaveCount(3);
     await expect(page.locator('a[href^="mailto:"]:not(dialog a)')).toHaveCount(0);
     await expect(page.locator('.lh-tile')).toHaveCount(5);
     await expect(page.locator('a[href$="rss.xml"]')).toHaveCount(0);
@@ -74,7 +74,8 @@ for (const width of [390, 1440]) {
       await expect(page).toHaveURL(`${base}brands/`);
       await expect(page.getByRole('heading',{level:1,name:'Brands',exact:true})).toBeAttached();
       await expect(page.locator('.brand-tile')).toHaveCount(3);
-      await expect(page.locator('.brand-tile[href]')).toHaveCount(2);
+      await expect(page.locator('.brand-tile-cta')).toHaveCount(3);
+      await expect(page.locator('.brand-tile a a')).toHaveCount(0);
       await expect(page.locator('[data-bacc]')).toHaveCount(0);
       await page.getByRole('link',{name:'Explore BE Unconventional HQ',exact:true}).click();
       await expect(page).toHaveURL(`${base}brands/be-unconventional-hq/`);

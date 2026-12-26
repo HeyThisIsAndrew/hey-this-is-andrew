@@ -6,7 +6,8 @@
  *   and `src/data/stm-instagram-feed.json`.
  * - NEVER imports or falls back to Capture Create Caffeinate (CCC) assets or
  *   `src/data/instagram-feed.json`.
- * - Social channel URLs remain empty until confirmed by the brand owner.
+ * - Never exposes placeholder wall imagery publicly; callers check
+ *   `hasAuthenticStmPhotos()` before rendering the photo wall.
  */
 import type { ImageMetadata } from 'astro';
 import stmFeedRaw from './stm-instagram-feed.json';
@@ -136,28 +137,6 @@ const CURATED_PHOTO_META: Array<{
 /** The hero plus one photo for each of the four moving columns. */
 const MIN_WALL_PHOTOS = 5;
 
-/**
- * Stand-ins, asked for by Andrew until the park photos exist: crops of the
- * brand's own light-trail art, tall and wide, so the wall can be seen moving.
- * Real photos replace them on their own: add files to CURATED_PHOTO_META, or
- * connect the Sip the Magic Instagram sync.
- */
-const PLACEHOLDER_ORDER = ['v1', 'h1', 'v2', 'h2', 'h3', 'v3', 'h4', 'v4', 'v5', 'h5', 'v6', 'h6'];
-const PLACEHOLDER_PHOTOS: StmDisplayPhoto[] = PLACEHOLDER_ORDER.flatMap((name) => {
-  const image = CURATED_STM_ASSETS[`../assets/sip-the-magic/placeholder-${name}.jpg`];
-  if (!image) return [];
-  return [
-    {
-      id: `placeholder-${name}`,
-      image,
-      caption: 'Placeholder. Park photography is on the way.',
-      category: 'disneyland',
-      location: 'Placeholder',
-      video: false,
-    },
-  ];
-});
-
 function resolveSyncedImage(localImage: string): ImageMetadata | undefined {
   const normalized = localImage.replace(/^\/+/, '');
   return SYNCED_STM_ASSETS[`../assets/${normalized}`];
@@ -181,7 +160,8 @@ function formatIsoMonthYear(iso: string): string {
 /**
  * Returns synced STM Instagram posts when valid self-hosted assets exist,
  * otherwise falls back strictly to curated owned assets in
- * `src/assets/sip-the-magic/`. Never reads CCC assets.
+ * `src/assets/sip-the-magic/` once at least `MIN_WALL_PHOTOS` exist.
+ * Never reads CCC assets and never exposes placeholder imagery publicly.
  */
 export function getStmPhotos(): StmDisplayPhoto[] {
   const records = Array.isArray(stmFeedRaw) ? (stmFeedRaw as StmInstagramPost[]) : [];
@@ -223,12 +203,17 @@ export function getStmPhotos(): StmDisplayPhoto[] {
     ];
   });
 
-  return curated.length >= MIN_WALL_PHOTOS ? curated : PLACEHOLDER_PHOTOS;
+  return curated.length >= MIN_WALL_PHOTOS ? curated : [];
 }
 
-/** True while the wall runs on placeholders, so the page can say so. */
+/** True only when synced STM Instagram posts or curated park photos meet `MIN_WALL_PHOTOS`. */
+export function hasAuthenticStmPhotos(): boolean {
+  return getStmPhotos().length > 0;
+}
+
+/** True while authentic wall photos are not yet available. */
 export function isStmWallPlaceholder(): boolean {
-  return getStmPhotos() === PLACEHOLDER_PHOTOS;
+  return !hasAuthenticStmPhotos();
 }
 
 export function getStmHeroPhoto(): ImageMetadata | undefined {
