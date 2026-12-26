@@ -15,7 +15,9 @@ test.describe('Home opening', () => {
 
     const copy = page.locator('#overview .hh-copy');
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(copy.locator('h1 > span')).toHaveText(['I create.', 'I build.', 'I keep moving.']);
+    await expect(copy.locator('h1 > span')).toHaveText(['Build in', 'Public.']);
+    const fullHeading = await copy.locator('h1').evaluate((el) => (el.textContent || '').replace(/\s+/g, ' ').trim());
+    expect(fullHeading).toBe('Build in Public.');
     await expect(copy.locator('.hh-who')).toHaveText('Andrew Baxter, Southern California');
     await expect(copy.locator('.hh-text')).toHaveText(
       "I'm a creator, photographer, and former PlayStation software engineer. I make videos, build brands, and ship my own software and websites. There's always something in the works."
@@ -120,7 +122,7 @@ test.describe('Home opening', () => {
     }
   });
 
-  test('the photo column takes the size of its frame, never of the photograph, and the headline keeps three intentional lines', async ({ page }) => {
+  test('the photo column takes the size of its frame, never of the photograph, and the headline keeps two intentional lines', async ({ page }) => {
     for (const [width, height] of [[1024, 600], [1290, 640], [1290, 1000], [1440, 640], [1440, 900], [1920, 700]]) {
       await page.setViewportSize({ width, height });
       await page.goto('./');
@@ -147,12 +149,11 @@ test.describe('Home opening', () => {
       });
       expect(m.frame, `${width}x${height}`).toBeCloseTo(0.8, 1);
       expect(m.columns[1], `${width}x${height}`).toBeCloseTo(m.frameWidth, 0);
-      expect(m.spanMetrics, `${width}x${height}: 3 spans`).toHaveLength(3);
+      expect(m.spanMetrics, `${width}x${height}: 2 spans`).toHaveLength(2);
       for (const sm of m.spanMetrics) {
         expect(sm.lines, `${width}x${height}: 1 line per span`).toBe(1);
       }
       expect(m.spanMetrics[1].top, `${width}x${height}: span 2 below span 1`).toBeGreaterThan(m.spanMetrics[0].top);
-      expect(m.spanMetrics[2].top, `${width}x${height}: span 3 below span 2`).toBeGreaterThan(m.spanMetrics[1].top);
     }
   });
 });

@@ -1,0 +1,418 @@
+---
+/**
+ * PersonalFooter: single personal-site footer with two densities
+ * (`compact={false}` full directory mode, `compact={true}` on /brands/).
+ * Preserves .site-footer, .site-footer--directory, .df-*, .socials,
+ * .footer-bottom, and .footer-legal-links hooks without modifying @andrew/ui.
+ */
+import type { FooterLink, LogoAsset, SocialLink } from '@andrew/ui/types';
+import CookieSettingsLink from '@andrew/ui/consent/CookieSettingsLink.astro';
+import hqCrown from '../assets/brand-logos/be-hq-crown-color.svg?url';
+
+interface Props {
+  logo: LogoAsset;
+  homeHref: string;
+  tagline: string;
+  email: string;
+  explore: FooterLink[];
+  groups: { label: string; links: (FooterLink & { external?: boolean })[] }[];
+  socials: SocialLink[];
+  copyright: string;
+  privacyHref: string;
+  utility: FooterLink[];
+  notes?: string[];
+  compact?: boolean;
+}
+
+const {
+  logo,
+  homeHref,
+  tagline,
+  email,
+  explore,
+  groups,
+  socials,
+  copyright,
+  privacyHref,
+  utility,
+  notes = [],
+  compact = false,
+} = Astro.props;
+
+const secondaryGroups = groups.filter((g) => g.label.toLowerCase() !== 'explore');
+const legalLinks: FooterLink[] = compact
+  ? [{ label: 'Privacy', href: privacyHref }, ...utility, { label: 'Email me', href: `mailto:${email}` }]
+  : [{ label: 'Privacy', href: privacyHref }, ...utility];
+---
+<footer class:list={['site-footer', 'pf', { 'site-footer--directory': !compact, 'pf--compact': compact }]}>
+  <div class="pf-panel" data-ht-surface="panel">
+    <div class="pf-identity df-brand">
+      <a class="pf-home df-home" href={homeHref} aria-label={`${logo.alt}, home`}>
+        <img src={logo.src} width={logo.width} height={logo.height} alt={logo.alt} class="footer-logo" loading="lazy" decoding="async" />
+      </a>
+      <div class="pf-id-meta">
+        <p class="pf-tagline df-tagline">{tagline}</p>
+        {!compact && <a class="footer-email" href={`mailto:${email}`}>{email}</a>}
+      </div>
+    </div>
+
+    <div class="pf-main">
+      <nav class="pf-explore" aria-label="Explore">
+        <p class="pf-heading df-label">Explore</p>
+        <ul data-footer-explore>
+          {explore.map((item) => (
+            <li>
+              <a class="df-link" href={item.href}>{item.label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div class="pf-follow">
+        <p class="pf-heading df-label">Follow</p>
+        <ul class="socials" data-footer-follow aria-label="Follow">
+          {socials.map((s) => (
+            <li>
+              <a href={s.href} target="_blank" rel="me noopener noreferrer" aria-label={s.label} title={s.label}>
+                {s.icon.trim().startsWith('<svg') ? (
+                  <Fragment set:html={s.icon} />
+                ) : (
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <Fragment set:html={s.icon} />
+                  </svg>
+                )}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href="https://beunconventionalhq.com/" aria-label="BE Unconventional HQ" title="BE Unconventional HQ" target="_blank" rel="noopener noreferrer">
+              <img src={hqCrown} alt="" width="24" height="24" loading="lazy" decoding="async" class="pf-hq-crown" />
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    {!compact && secondaryGroups.length > 0 && (
+      <div class="pf-secondary df-groups">
+        {secondaryGroups.map((group) => (
+          <nav aria-label={group.label}>
+            <p class="pf-heading pf-heading--sub df-label">{group.label}</p>
+            <ul>
+              {group.links.map((link) => (
+                <li>
+                  <a
+                    class="df-link"
+                    href={link.href}
+                    target={link.external ? '_blank' : undefined}
+                    rel={link.external ? 'noopener noreferrer' : undefined}
+                  >
+                    {link.label}{link.external && <span aria-hidden="true"> &#8599;</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+      </div>
+    )}
+
+    <div class="pf-bottom footer-bottom df-bottom">
+      <p class="pf-copy">{copyright}</p>
+      <p class="footer-legal-links df-legal">
+        {legalLinks.map((item) => (
+          <a href={item.href} class="footer-privacy">{item.label}</a>
+        ))}
+        <CookieSettingsLink />
+      </p>
+      {notes.length > 0 && <p class="pf-notes">{notes.join(' ')}</p>}
+    </div>
+  </div>
+</footer>
+
+<style>
+  .pf {
+    padding: clamp(28px, 3.5vw, 56px) var(--ht-gutter, clamp(16px, 3vw, 56px)) max(92px, calc(env(safe-area-inset-bottom, 0px) + 92px));
+    margin-top: clamp(32px, 4vw, 64px);
+    background: transparent;
+    border-top: 0;
+  }
+
+  .pf--compact {
+    padding-top: clamp(16px, 2vw, 28px);
+    margin-top: clamp(16px, 2vw, 32px);
+  }
+
+  .pf-panel {
+    max-width: min(100%, 1520px);
+    margin-inline: auto;
+    padding: clamp(20px, 2.6vw, 40px);
+    display: grid;
+    gap: clamp(22px, 2.4vw, 34px);
+  }
+
+  .pf--compact .pf-panel {
+    padding: clamp(16px, 2vw, 28px);
+    gap: clamp(16px, 1.8vw, 24px);
+  }
+
+  .pf-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding-bottom: clamp(16px, 1.8vw, 24px);
+    border-bottom: 1px solid var(--ht-line);
+  }
+
+  .pf-home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    transition: opacity 0.2s ease;
+  }
+
+  .pf-home:hover {
+    opacity: 0.84;
+  }
+
+  .pf-home img {
+    display: block;
+    width: clamp(160px, 15vw, 230px);
+    height: auto;
+    image-rendering: -webkit-optimize-contrast;
+  }
+
+  .pf-id-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 24px;
+  }
+
+  .pf-tagline {
+    margin: 0;
+    font: 700 13px / 1.4 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ht-muted);
+  }
+
+  .pf-identity .footer-email {
+    margin-top: 0;
+    color: var(--ht-ink);
+  }
+
+  .pf-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 216px;
+    gap: 24px 32px;
+    align-items: start;
+  }
+
+  .pf-heading {
+    margin: 0 0 12px;
+    font: 600 12px / 1.2 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ht-muted);
+    text-align: left;
+  }
+
+  .pf-explore,
+  .pf-follow {
+    min-width: 0;
+  }
+
+  :global(#site[data-htia]) :is([data-footer-explore], [data-footer-follow]) {
+    display: grid;
+    grid-auto-flow: row;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  :global(#site[data-htia]) [data-footer-explore] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 16px;
+  }
+
+  :global(#site[data-htia]) [data-footer-explore] a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    font: 500 15px / 1.3 var(--font-body);
+    color: var(--ht-copy);
+    text-decoration: none;
+    overflow-wrap: break-word;
+    transition: color 140ms ease;
+  }
+
+  :global(#site[data-htia]) [data-footer-explore] a:is(:hover, :focus-visible) {
+    color: var(--ht-ink);
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  :global(#site[data-htia]) [data-footer-follow] {
+    grid-template-columns: repeat(4, 48px);
+    gap: 8px;
+  }
+
+  :global(#site[data-htia]) [data-footer-follow] a {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    box-sizing: border-box;
+    border-radius: var(--ht-control-r);
+    border: 1px solid var(--ht-rim);
+    background: rgb(255 255 255 / 0.03);
+    color: var(--ht-copy);
+    text-decoration: none;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, translate 180ms var(--ht-ease);
+  }
+
+  :global(#site[data-htia]) [data-footer-follow] a:is(:hover, :focus-visible) {
+    color: var(--ht-ink);
+    border-color: var(--ht-rim-active);
+    background: rgb(255 255 255 / 0.08);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :global(#site[data-htia]) [data-footer-follow] a:hover {
+      translate: 0 -2px;
+    }
+  }
+
+  :global(#site[data-htia]) [data-footer-follow] :global(svg) {
+    width: 22px;
+    height: 22px;
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .pf-hq-crown {
+    display: block;
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+  }
+
+  .pf-secondary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 32px;
+    padding-top: clamp(16px, 1.8vw, 24px);
+    border-top: 1px solid var(--ht-line);
+  }
+
+  .pf-secondary ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pf-secondary .df-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    font: 500 14px / 1.3 var(--font-body);
+    color: var(--ht-muted);
+    text-decoration: none;
+    transition: color 140ms ease;
+  }
+
+  .pf-secondary .df-link:is(:hover, :focus-visible) {
+    color: var(--ht-ink);
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  .pf-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 24px;
+    padding-top: clamp(14px, 1.5vw, 20px);
+    border-top: 1px solid var(--ht-line);
+    font-size: 13px;
+    color: var(--ht-muted);
+  }
+
+  .pf-bottom p {
+    margin: 0;
+  }
+
+  .footer-legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 18px;
+  }
+
+  .footer-legal-links a,
+  .footer-legal-links :global(.cookie-settings) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ht-copy);
+    text-underline-offset: 4px;
+  }
+
+  .footer-legal-links a:is(:hover, :focus-visible),
+  .footer-legal-links :global(.cookie-settings:is(:hover, :focus-visible)) {
+    color: var(--ht-ink);
+  }
+
+  @media (max-width: 959px) {
+    .pf-main {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+  }
+
+  @media (max-width: 699px) {
+    :global(#site[data-htia]) [data-footer-explore] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pf-secondary {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pf-bottom {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+
+  @media (max-width: 360px) {
+    .pf {
+      padding-inline: 12px;
+    }
+    .pf-panel {
+      padding: 16px 14px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pf-home,
+    :global(#site[data-htia]) [data-footer-explore] a,
+    :global(#site[data-htia]) [data-footer-follow] a,
+    .pf-secondary .df-link {
+      transition: none;
+      translate: none;
+    }
+  }
+
+  @media print {
+    .pf {
+      display: none !important;
+    }
+  }
+</style>

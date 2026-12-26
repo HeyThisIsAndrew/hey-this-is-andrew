@@ -9,9 +9,9 @@ import type { RemoteImage } from '@andrew/ui/types';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PressSection from '../components/PressSection.astro';
 import portrait from '../assets/hero-media/portrait.jpg';
-import { childBrands } from '../data/brands';
+import { childBrands, isSocialOnlyBrand } from '../data/brands';
 import { CONTACT } from '../data/contact';
-import { RESUME_HREF, WORK_WITH_ME_HREF } from '../data/nav';
+import { RESUME_HREF, SIP_HOME_HREF, WORK_WITH_ME_HREF } from '../data/nav';
 
 const sources = (image: ImageMetadata | RemoteImage) =>
   'remote' in image ? { src: image.src, width: image.width, height: image.height } : { src: image };
@@ -22,7 +22,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
 >
   <div class="about-page">
     <section id="story" class="ab-story" aria-labelledby="about-title">
-      <div class="ab-photo">
+      <div class="ab-photo" data-ht-surface="feature">
         <Image src={portrait} alt="Andrew Baxter" widths={[600, 1000, 1600]} sizes="(max-width: 767px) 170vw, 1100px" loading="eager" fetchpriority="high" />
       </div>
       <div class="ab-copy">
@@ -41,23 +41,22 @@ const sources = (image: ImageMetadata | RemoteImage) =>
 
     <section class="ab-brands" aria-label="The brands">
       {childBrands.map((brand) => {
-        const Tag = brand.comingSoon ? 'div' : 'a';
+        const href = isSocialOnlyBrand(brand) ? SIP_HOME_HREF : brand.url;
         const visual = brand.mediaSrc ?? brand.logoSrc;
         return (
-          <Tag class="ab-brand" href={brand.comingSoon ? undefined : brand.url} data-brand-id={brand.id}>
+          <a class="ab-brand" href={href} data-brand-id={brand.id} data-ht-surface="panel" data-ht-lift>
             {visual ? (
               <Image {...sources(visual)} alt="" widths={[480, 720, 960]} sizes="(max-width: 767px) 100vw, 34vw" loading="lazy" class={brand.mediaFit === 'contain' ? 'is-whole' : undefined} />
             ) : (
               <span class="ab-cup" aria-hidden="true" set:html={brand.teaserSvg ?? ''} />
             )}
             <span class="ab-brand-name">{brand.name}</span>
-            {brand.comingSoon && <span class="ab-brand-soon">Coming soon</span>}
-          </Tag>
+          </a>
         );
       })}
     </section>
 
-    <figure class="ab-quote">
+    <figure class="ab-quote" data-ht-surface="panel">
       <blockquote>Nothing is ever as good or as bad as it seems, and when you look back on your life, you won't be upset about the thing that happened to you; you'll be upset about how you responded to it.</blockquote>
       <figcaption>A quote I live by, from <a href="https://www.instagram.com/profgalloway/" target="_blank" rel="noopener">Scott Galloway</a></figcaption>
     </figure>
@@ -74,36 +73,33 @@ const sources = (image: ImageMetadata | RemoteImage) =>
   .ab-photo { aspect-ratio: 4 / 5; overflow: hidden; background: #060606; }
   .ab-photo :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 45.5% 0; }
   .ab-title { margin: 0; font: 700 clamp(56px, 8vw, 150px) / 0.86 var(--font-display); letter-spacing: -0.012em; text-transform: uppercase; color: #fff; }
-  .ab-copy p { margin: clamp(14px, 1.3vw, 24px) 0 0; max-width: 60ch; font: 400 clamp(16px, 1.2vw, 21px) / 1.62 var(--font-body); color: rgba(255, 255, 255, 0.76); }
+  .ab-copy p { margin: clamp(14px, 1.3vw, 24px) 0 0; max-width: 60ch; font: 400 clamp(16px, 1.2vw, 21px) / 1.62 var(--font-body); color: var(--ht-copy, rgba(255, 255, 255, 0.78)); }
   .ab-copy .ab-lead { margin-top: clamp(20px, 2.2vw, 40px); max-width: 36ch; font-size: clamp(20px, 1.9vw, 34px); line-height: 1.38; color: #fff; }
-  .ab-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; margin-top: clamp(20px, 2vw, 36px); padding: 0 34px; border: 1px solid #fff; background: #fff; color: #080808; font: 700 16px / 1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; transition: background-color 0.2s ease; }
-  .ab-btn:hover { background: #d8d8d8; }
+  .ab-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; margin-top: clamp(20px, 2vw, 36px); padding: 0 34px; border: 1px solid #f5f5f5; border-radius: 0; background: #f5f5f5; color: #080808; font: 700 16px / 1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; transition: background-color 0.2s ease; }
+  .ab-btn:hover { background: #d8d8d8; border-color: #d8d8d8; }
   .ab-btn:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
   .ab-links { display: flex; flex-wrap: wrap; gap: 4px 28px; }
   .ab-links a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 
-  .ab-brands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; padding: 0; border-block: 1px solid var(--line); background: var(--line); }
-  .ab-brand { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-height: clamp(200px, 20vw, 400px); padding: clamp(16px, 1.6vw, 30px); overflow: hidden; background: #0b0b0b; color: #fff; text-decoration: none; }
+  .ab-brands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ht-gap, clamp(16px, 1.6vw, 28px)); width: var(--maxw); margin-inline: auto; padding: 0; }
+  .ab-brand { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; min-height: clamp(200px, 20vw, 380px); padding: clamp(16px, 1.6vw, 28px); overflow: hidden; color: #fff; text-decoration: none; }
   .ab-brand[data-brand-id='be'] { background: radial-gradient(ellipse 70% 80% at 50% 38%, #3a0709, #0d0d0d 78%); }
   .ab-brand :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.7s cubic-bezier(0.25, 1, 0.5, 1); }
   .ab-brand :global(img.is-whole) { inset: 14% 15% 30%; width: 70%; height: 56%; object-fit: contain; }
   .ab-brand::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.88), transparent); }
   .ab-brand[data-brand-id='be']::after { content: none; }
-  .ab-cup { position: absolute; inset: 0 0 18%; display: grid; place-items: center; color: rgba(255, 255, 255, 0.6); }
+  .ab-cup { position: absolute; inset: 0 0 18%; display: grid; place-items: center; color: rgba(255, 255, 255, 0.72); }
   .ab-cup :global(svg) { height: 52%; }
-  .ab-brand-name, .ab-brand-soon { position: relative; z-index: 1; }
-  .ab-brand-name { font: 700 clamp(20px, 1.8vw, 34px) / 1.05 var(--font-display); text-transform: uppercase; }
-  .ab-brand-soon { font: 400 14px / 1.3 var(--font-body); color: rgba(255, 255, 255, 0.76); white-space: nowrap; }
-  a.ab-brand:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
+  .ab-brand-name { position: relative; z-index: 1; font: 700 clamp(20px, 1.8vw, 34px) / 1.05 var(--font-display); text-transform: uppercase; }
+  a.ab-brand:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
   @media (hover: hover) { a.ab-brand:hover :global(img) { transform: scale(1.04); } }
 
-  .ab-quote { width: var(--maxw); margin: 0 auto; padding-block: clamp(36px, 4.4vw, 84px); }
-  .ab-quote blockquote { margin: 0; max-width: 58ch; font: 400 clamp(18px, 1.6vw, 28px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.86); }
-  .ab-quote figcaption { margin-top: 12px; font: 400 15px / 1.4 var(--font-body); color: rgba(255, 255, 255, 0.62); }
+  .ab-quote { width: var(--maxw); margin: clamp(32px, 4vw, 64px) auto; padding: clamp(22px, 2.8vw, 40px); box-sizing: border-box; }
+  .ab-quote blockquote { margin: 0; max-width: 58ch; font: 400 clamp(18px, 1.6vw, 28px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.88); }
+  .ab-quote figcaption { margin-top: 12px; font: 400 15px / 1.4 var(--font-body); color: var(--ht-muted); }
   .ab-quote a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; text-underline-offset: 4px; }
 
-  /* The press kit, at this page's scale. */
-  .about-page :global(.press-section) { border-top: 1px solid var(--line); }
+  .about-page :global(.press-section) { border-top: 1px solid var(--ht-line); }
   .about-page :global(.press-section .stats-list) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(20px, 3vw, 56px); }
   .about-page :global(.stat-row) { display: block; padding: clamp(18px, 1.8vw, 32px) 0; }
   .about-page :global(.stat-value) { font-size: clamp(48px, 6vw, 120px); line-height: 0.9; }
@@ -120,7 +116,6 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     .about-page :global(.stat-row) { padding: 14px 0; }
   }
   @media (prefers-reduced-motion: reduce) { .ab-brand :global(img) { transition: none; } a.ab-brand:hover :global(img) { transform: none; } }
-  /* Very large screens: the whole page grows, so it never sits small in the middle. */
   @media (min-width: 2400px) { .about-page { zoom: 1.35; } }
   @media (min-width: 3400px) { .about-page { zoom: 1.75; } }
 </style>

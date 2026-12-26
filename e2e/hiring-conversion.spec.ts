@@ -7,7 +7,7 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
     await page.goto('./');
     const overview = page.locator('#overview');
     await expect(overview).not.toHaveAttribute('style', /--accent/);
-    await expect(overview.locator('.hh-copy h1 > span')).toHaveText(['I create.', 'I build.', 'I keep moving.']);
+    await expect(overview.locator('.hh-copy h1 > span')).toHaveText(['Build in', 'Public.']);
     await expect(overview.locator('#qa-evidence')).toHaveCount(0);
 
     const currentWork = overview.locator('> #current-work');
@@ -51,19 +51,21 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
     expect(sectionsAfter).toEqual(expectedOrder);
   });
 
-  test('2. Proof strip shows exact 4 creator-first items and disputed test count is absent across public routes', async ({ page }) => {
+  test('2. Proof strip shows exact 4 work-focused items and disputed test count & em dashes are absent across public routes', async ({ page }) => {
     await page.goto('./');
     const items = page.locator('#overview .hh-facts li');
-    await expect(items.locator('strong')).toHaveText(['YouTube', '153.8K', 'Building', '13 years']);
+    await expect(items).toHaveCount(4);
+    await expect(items.locator('strong')).toHaveText(['Video', 'Photography', 'Software', 'PlayStation']);
     await expect(items.locator('span')).toHaveText([
-      'Videos, reviews and creative projects',
-      'Views on one TikTok',
-      'Software, websites and creative tools',
-      'In the game industry',
+      'YouTube reviews, Shorts and UGC for brands',
+      'Bars, cocktails, gear and events',
+      'Apps, tools and websites built in public',
+      '9 years in QA and test automation',
     ]);
-    await expect(items.nth(1)).toContainText('Best Camera of 2024 on TikTok, December 22, 2026');
+    await expect(page.locator('#overview .hh-facts')).not.toContainText(/153\.8K|TikTok/i);
+    await expect(page.locator('#overview .hh-fact-note')).toHaveCount(0);
 
-    for (const route of ['./', './about/', './resume/', './ugc/', './work-with-me/', './brands/']) {
+    for (const route of ['./', './about/', './resume/', './ugc/', './work-with-me/', './brands/', './writing/', './gear/']) {
       await page.goto(route);
       const audit = await page.evaluate(() => {
         const text = (document.body.innerText || '').replace(/\s+/g, ' ');
@@ -74,6 +76,7 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
       expect(audit.text, `${route} body text`).not.toMatch(DISPUTED_RE);
       expect(audit.meta, `${route} meta`).not.toMatch(DISPUTED_RE);
       expect(audit.ld, `${route} JSON-LD`).not.toMatch(DISPUTED_RE);
+      expect(audit.text, `${route} no em dash`).not.toContain('\u2014');
     }
   });
 
@@ -182,14 +185,47 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
 
       const socials = page.locator('[data-brand-id="sip-the-magic"] .brand-tile-social');
       await expect(socials).toHaveCount(3);
+      await expect(socials.nth(0)).toHaveAttribute('href', 'https://www.instagram.com/sipthemagic');
+      await expect(socials.nth(1)).toHaveAttribute('href', 'https://www.tiktok.com/@sipthemagic');
+      await expect(socials.nth(2)).toHaveAttribute('href', 'https://youtube.com/@sipthemagic');
       for (let s = 0; s < 3; s++) {
-        const box = await socials.nth(s).boundingBox();
-        expect(box!.height, `${vp.width}x${vp.height} social ${s}`).toBeGreaterThanOrEqual(43.5);
+        await expect(socials.nth(s)).toHaveAttribute('target', '_blank');
+        await expect(socials.nth(s)).toHaveAttribute('rel', /noopener noreferrer/);
+        await expect.poll(async () => (await socials.nth(s).boundingBox())?.height ?? 0, { message: `${vp.width}x${vp.height} social ${s}` }).toBeGreaterThanOrEqual(43.5);
       }
 
       const footer = page.locator('.site-footer');
       await footer.scrollIntoViewIfNeeded();
       await expect(footer).toBeInViewport();
+    }
+
+    // Desktop equal three-column Brands grid contract
+    for (const [width, height] of [[1024, 768], [1280, 800], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('./brands/');
+      const boxes = await page.locator('.brand-tile').evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height };
+        })
+      );
+      expect(boxes).toHaveLength(3);
+      expect(Math.abs(boxes[0].width - boxes[1].width), `${width}x${height} w0-w1`).toBeLessThanOrEqual(2);
+      expect(Math.abs(boxes[1].width - boxes[2].width), `${width}x${height} w1-w2`).toBeLessThanOrEqual(2);
+      expect(Math.abs(boxes[0].height - boxes[1].height), `${width}x${height} h0-h1`).toBeLessThanOrEqual(2);
+      expect(Math.abs(boxes[1].height - boxes[2].height), `${width}x${height} h1-h2`).toBeLessThanOrEqual(2);
+      expect(Math.abs(boxes[0].top - boxes[1].top), `${width}x${height} row0-1`).toBeLessThanOrEqual(2);
+      expect(Math.abs(boxes[1].top - boxes[2].top), `${width}x${height} row1-2`).toBeLessThanOrEqual(2);
+      expect(boxes[1].left, `${width}x${height} col1 after col0`).toBeGreaterThan(boxes[0].right);
+      expect(boxes[2].left, `${width}x${height} col2 after col1`).toBeGreaterThan(boxes[1].right);
+    }
+
+    // Resize desktop -> mobile -> desktop resets inert/hidden states
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.brand-deck-indicator[data-brand-index="1"]')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (let i = 0; i < 3; i++) {
+      await expect(page.locator('.brand-tile').nth(i)).not.toHaveAttribute('aria-hidden', 'true');
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -208,7 +244,7 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
 
   test('6. Six page metadata sets, OG/Twitter parity, JSON-LD Person, and sitemap exclusions are accurate', async ({ page }) => {
     const pages: [string, string, string][] = [
-      ['./', 'Andrew Baxter | Creator & Software Builder | HEY_THISISANDREW', 'Andrew Baxter is a creator, photographer, and former PlayStation software engineer. Explore his YouTube videos, software, websites, photography, and brands.'],
+      ['./', 'Andrew Baxter | Creator & Software Builder | HEY_THISISANDREW', 'Andrew Baxter reviews gear, shoots product photos and short-form videos, makes UGC for brands, and builds his own apps and websites.'],
       ['./about/', 'About Andrew Baxter | HEY_THISISANDREW', 'Meet Andrew Baxter, a creator, photographer, and former PlayStation software engineer building software, websites, videos, and independent media brands.'],
       ['./resume/', 'Andrew Baxter Resume | QA & Test Automation | HEY_THISISANDREW', "Andrew Baxter's professional experience in PlayStation QA, Python test automation, device validation, software development, and independent projects."],
       ['./ugc/', 'UGC & Product Photography | Andrew Baxter | HEY_THISISANDREW', 'Explore product videos and photography by Andrew Baxter, including camera gear, creator technology, coffee, hospitality, and lifestyle content.'],

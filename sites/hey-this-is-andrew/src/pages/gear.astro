@@ -50,13 +50,14 @@ const INDEX_IMAGE: Record<string, string> = {
 };
 const index = await Promise.all(
   gear.map(async (c) => {
-    const image = INDEX_IMAGE[c.id] ?? HERO.image;
+    const image = INDEX_IMAGE[c.id] ?? null;
     return {
       domId: gearSectionId(c.id),
       title: c.data.category,
+      mark: c.data.kicker || c.data.category,
       count: c.data.items.filter((it) => it.stores.length > 0).length,
-      src: `${siteBase}${image}`,
-      accent: await accentOf(image),
+      src: image ? `${siteBase}${image}` : '',
+      accent: image ? await accentOf(image) : NEUTRAL_ACCENT,
     };
   })
 );
@@ -64,7 +65,7 @@ const index = await Promise.all(
 
 <BaseLayout
   title="Gear · HEY_THISISANDREW"
-  description="The kit behind the work: cameras, lenses, lighting, support, audio, command station desk, the cafe bar, and gaming. Updated as it evolves."
+  description="The kit behind the work: cameras, lenses, lighting, support, audio, command station desk, the cafe bar, gaming, and everyday carry. Updated as it evolves."
   pane="Gear & Kit"
   topLabel="The Kit"
 >
@@ -86,7 +87,7 @@ const index = await Promise.all(
         {index.map((c) => (
           <li>
             <a href={`#${c.domId}`} style={`--accent: ${c.accent};`}>
-              <img src={c.src} alt="" loading="lazy" decoding="async" />
+              {c.src ? <img src={c.src} alt="" loading="lazy" decoding="async" /> : <span class="gear-index-mark" aria-hidden="true">{c.mark}</span>}
               <span class="gear-index-name">{c.title}</span>
               <span class="gear-index-count">{c.count}</span>
             </a>
@@ -127,9 +128,9 @@ const index = await Promise.all(
 
       <!-- DISTINCT BOTTOM AFFILIATE DISCLOSURE BANNER -->
       <aside class="gear-bottom-disclosure" aria-label="Affiliate Disclosure" data-bottom-disclosure>
-        <div class="disclosure-card font-mono">
+        <div class="disclosure-card font-mono" data-ht-surface="panel">
           <p class="disclosure-text">
-            As an Amazon Associate, I earn from qualifying purchases. When you purchase through links on this page, I may earn an affiliate commission at no extra cost to you. The Viltrox store link is an affiliate link as well. Unmarked items are the gear actually owned, tested, and utilized in commercial beverage production and content creation.
+            As an Amazon Associate, I earn from qualifying purchases. When you purchase through links on this page, I may earn an affiliate commission at no extra cost to you. The Viltrox store link is an affiliate link as well, along with Double Oak Essentials links. Unmarked items are the gear actually owned, tested, and utilized in commercial beverage production and content creation.
           </p>
         </div>
       </aside>
@@ -160,11 +161,12 @@ const index = await Promise.all(
   .gear-hero-piece:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 
   .gear-index { border-block: 1px solid rgba(255, 255, 255, 0.14); background: #0d0d0d; }
-  .gear-index ul { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+  .gear-index ul { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
   .gear-index li + li { border-left: 1px solid rgba(255, 255, 255, 0.14); }
   .gear-index a { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; height: 100%; padding: clamp(12px, 1.1vw, 22px); color: #fff; text-decoration: none; }
   .gear-index a::after { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; background: radial-gradient(ellipse 86% 70% at 50% 34%, rgba(var(--accent), 0.36), transparent 80%); opacity: 0.6; transition: opacity 0.4s ease; }
   .gear-index img { grid-column: 1 / -1; width: 100%; height: clamp(84px, 8vw, 170px); object-fit: contain; transition: scale 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
+  .gear-index-mark { grid-column: 1 / -1; display: grid; place-items: center; width: 100%; height: clamp(84px, 8vw, 170px); box-sizing: border-box; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.86); font: 700 clamp(28px, 3vw, 52px) / 1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; }
   .gear-index-name { text-wrap: balance; font: 700 clamp(17px, 1.3vw, 26px) / 1 var(--font-display); text-transform: uppercase; }
   .gear-index-count { font: 600 clamp(13px, 0.9vw, 17px) / 1 var(--font-body); color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
   .gear-index a:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
@@ -174,9 +176,9 @@ const index = await Promise.all(
     .gear-index a:hover img { scale: 1.08; }
   }
   @media (max-width: 1023px) {
-    .gear-index ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .gear-index li:nth-child(4n + 1) { border-left: 0; }
-    .gear-index li:nth-child(n + 5) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+    .gear-index ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .gear-index li:nth-child(3n + 1) { border-left: 0; }
+    .gear-index li:nth-child(n + 4) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
   }
   @media (max-width: 700px) {
     .gear-hero { grid-template-columns: 1fr; min-height: 0; padding-top: 12px; }
@@ -185,8 +187,10 @@ const index = await Promise.all(
     .gear-hero-caption { position: static; display: block; margin-top: 4px; text-align: right; }
     .gear-title { font-size: 46vw; }
     .gear-index ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gear-index li:nth-child(3n + 1) { border-left: 1px solid rgba(255, 255, 255, 0.14); }
     .gear-index li:nth-child(odd) { border-left: 0; }
     .gear-index li:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+    .gear-index li:last-child:nth-child(odd) { grid-column: 1 / -1; border-left: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .gear-hero-piece img, .gear-index img { transition: none; }
@@ -216,7 +220,7 @@ const index = await Promise.all(
     padding: clamp(1.1rem, 2vw, 1.75rem);
     box-sizing: border-box;
     background: #0d0d0d;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.14));
     border-radius: 0;
     color: #fff;
     text-decoration: none;
@@ -276,6 +280,7 @@ const index = await Promise.all(
     width: 44px;
     height: 44px;
     border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 0;
     background: rgba(10, 10, 10, 0.55);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);

@@ -1,4 +1,221 @@
-/* Personal-site layout refinements. Shared controls live in packages/ui. */
+/* Personal-site spatial bindings and layout refinements.
+ * Loaded after @andrew/ui/styles/button-system.css.
+ */
+
+/* ─── Interactive lift & keyboard focus ─────────────────────────────────── */
+#site[data-htia] [data-ht-lift] {
+  transition: translate 180ms var(--ht-ease), box-shadow 180ms var(--ht-ease), border-color 140ms ease;
+}
+
+#site[data-htia] :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+#site[data-htia] [data-ht-lift]:focus-within {
+  border-color: var(--ht-rim-active);
+  box-shadow: var(--ht-light), var(--ht-r2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #site[data-htia] [data-ht-lift]:hover {
+    translate: 0 -3px;
+    border-color: var(--ht-rim-active);
+    box-shadow: var(--ht-light), var(--ht-r2);
+  }
+}
+
+#site[data-htia] [data-ht-lift]:active {
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #site[data-htia] [data-ht-lift] {
+    transition: none;
+    translate: none;
+  }
+}
+
+/* ─── Floating smoked Masthead skin (no packages/ui edits) ──────────────── */
+#site[data-htia] .site-nav.masthead {
+  background: transparent;
+  border-bottom: 0;
+  --masthead-line: var(--ht-line);
+  --masthead-ink: var(--ht-ink);
+  --masthead-ink-2: var(--ht-copy);
+  --masthead-ink-3: var(--ht-muted);
+  --masthead-accent: #f7f7f7;
+  --masthead-hover: #ffffff;
+  --masthead-shade: rgba(0, 0, 0, 0.65);
+}
+
+/* Non-interactive positioned skin behind masthead controls so the header
+   itself never carries backdrop-filter / transform / containment. */
+#site[data-htia] .site-nav.masthead::before {
+  content: '';
+  position: absolute;
+  inset: calc(env(safe-area-inset-top, 0px) + 4px) 16px 4px;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--ht-solid);
+  background-image:
+    linear-gradient(105deg, transparent, rgb(255 255 255 / .24) 26%, rgb(255 255 255 / .06) 70%, transparent),
+    linear-gradient(160deg, rgb(255 255 255 / .045), transparent 48%);
+  background-size: 100% 1px, 100% 100%;
+  background-position: top left;
+  background-repeat: no-repeat;
+  border: 1px solid var(--ht-rim);
+  border-radius: var(--ht-float-r);
+  box-shadow: var(--ht-light), var(--ht-r2);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #site[data-htia] .site-nav.masthead::before {
+    background-color: var(--ht-float);
+    -webkit-backdrop-filter: blur(var(--ht-blur));
+    backdrop-filter: blur(var(--ht-blur));
+  }
+}
+
+#site[data-htia] .site-nav.masthead .mh-sub {
+  position: relative;
+  z-index: 2;
+  border-top: 0;
+}
+
+#site[data-htia] .site-nav.masthead .mh-sub::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 32px;
+  right: 32px;
+  height: 1px;
+  background: var(--ht-line);
+  pointer-events: none;
+}
+
+#site[data-htia] .site-nav.masthead.scrolled .mh-sub::before,
+#site[data-htia] .site-nav.masthead.menu-open .mh-sub::before {
+  opacity: 0;
+}
+
+#site[data-htia] .site-nav.masthead .mh-menu {
+  left: 16px;
+  right: 16px;
+  top: calc(100% + 4px);
+  border-top: 1px solid var(--ht-rim);
+}
+
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
+  #site[data-htia] .site-nav.masthead {
+    background: transparent;
+    border-bottom: 0;
+  }
+  #site[data-htia] .site-nav.masthead::before {
+    inset: calc(env(safe-area-inset-top, 0px) + 4px) 8px 4px;
+    border-radius: var(--ht-float-r);
+  }
+  #site[data-htia] .site-nav.masthead .mh-menu {
+    left: 8px;
+    right: 8px;
+    max-height: calc(100dvh - var(--nav-bar-h) - 12px);
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #site[data-htia] .site-nav.masthead::before {
+    background-color: var(--ht-solid);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: #888;
+  }
+}
+
+/* Keep command palette interactive inside .site-nav when html.modal-open disables nav pointer events */
+#site[data-htia] #command-palette[open],
+#site[data-htia] #command-palette[open] .cmd-palette-content {
+  pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  #site[data-htia] #command-palette .close-btn {
+    width: auto;
+    min-width: 56px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  #site[data-htia] #command-palette .close-btn .close-btn-glyph {
+    display: none;
+  }
+  #site[data-htia] #command-palette .close-btn::after {
+    content: 'Close';
+    font: 600 13px / 1 var(--font-body);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+}
+
+/* ─── Shared control radii & neutral buttons ────────────────────────────── */
+#site[data-htia] .btn,
+#site[data-htia] .back-to-top {
+  border-radius: var(--ht-control-r);
+}
+
+#site[data-htia] .back-to-top {
+  background-color: var(--ht-float);
+  border: 1px solid var(--ht-rim);
+  box-shadow: var(--ht-light), var(--ht-r2);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #site[data-htia] .back-to-top {
+    -webkit-backdrop-filter: blur(var(--ht-blur));
+    backdrop-filter: blur(var(--ht-blur));
+  }
+}
+
+/* Shared VideoCard & ShortsOverlay spatial framing */
+#site[data-htia] .vct {
+  border-radius: var(--ht-card-r);
+  border-color: var(--ht-rim);
+  box-shadow: var(--ht-r1);
+}
+
+#site[data-htia] .shorts-player-card {
+  border-radius: var(--ht-card-r);
+  border-color: var(--ht-rim);
+  box-shadow: var(--ht-r1);
+}
+
+#site[data-htia] .shorts-player-play {
+  border-radius: 0;
+}
+
+#site[data-htia] .bacc-toggle {
+  border-radius: 0 !important;
+}
+
+/* ─── Forced colors mode ────────────────────────────────────────────────── */
+@media (forced-colors: active) {
+  #site[data-htia] [data-ht-surface],
+  #site[data-htia] .site-nav.masthead::before,
+  #site[data-htia] .masthead .mh-menu {
+    background: Canvas;
+    background-image: none;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  #site[data-htia] :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 4px;
+  }
+}
+
+/* ─── Personal-site layout refinements ──────────────────────────────────── */
 #site .client-work-intake-note { max-width: none; margin: 18px 0 0; padding: 18px 24px; text-align: center; border-block: 1px solid var(--line); }
 #site .client-work-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 #site .client-work-steps li { padding: 20px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
@@ -16,18 +233,13 @@
 #site .hq-platform-sub { font: 400 13px / 1.4 var(--font-body); text-transform: none; letter-spacing: 0; color: inherit; }
 #site #newsletter { padding-bottom: 24px; }
 #site:has(#newsletter) .client-work-footer-contact { padding-top: 0; }
-#site .newsletter-input { min-height: 46px; }
-/* Follow: a 3x3 grid, evenly spaced (the HQ footer's). Seven icons fill
-   two rows and the last one sits in the middle column, so the grid stays
-   symmetric. */
-#site .socials { display: grid; grid-template-columns: repeat(3, 46px); grid-auto-rows: 46px; gap: 1rem; justify-content: center; width: auto; max-width: 100%; }
-#site .socials li:last-child:nth-child(3n + 1) { grid-column: 2; }
+#site .newsletter-input { min-height: 46px; border-radius: var(--ht-control-r); background: var(--ht-field); border-color: var(--ht-rim); }
 #site .links-gear { flex-direction: row; gap: 12px; }
 #site .links-gear > span { color: inherit; font: 400 13px / 1.15 var(--font-body); letter-spacing: 0; text-transform: none; }
 #site .links-gear strong { font: inherit; letter-spacing: inherit; }
 #site .links-gear strong span { font: inherit; }
 #site .gc-tabs { flex-wrap: wrap; justify-content: center; gap: 10px; }
-#site .gc-tab { flex: 0 1 auto; }
+#site .gc-tab { flex: 0 1 auto; border-radius: var(--ht-control-r); }
 #site .gc-controls { gap: 10px; }
 #site .ccc-closer-price { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0.4em; }
 #site .ccc-closer-price-sep { margin-inline: 0.1em; }
@@ -35,8 +247,6 @@
   #site .client-work-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #site .client-work-steps li { border-left: 1px solid var(--line); }
   #site .client-work-steps li:last-child { grid-column: 1 / -1; }
-  #site .footer-inner { grid-template-columns: 1fr; justify-items: center; gap: 28px; }
-  #site .footer-brand { text-align: center; }
 }
 @media (max-width: 600px) {
   #site .client-work-steps { grid-template-columns: 1fr; }

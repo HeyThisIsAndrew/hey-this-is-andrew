@@ -2,24 +2,37 @@
 /**
  * The brands section (#directory, alias #brands): this site's heading around
  * the shared BrandAccordion (@andrew/ui), fed from src/data/brands.ts.
- * The accordion's mechanics, markup and styles live in the package; this
- * file only places it.
+ * For social-only brands (Sip the Magic), locally adapt the panel so the
+ * shared accordion renders all three social links without mutating raw data.
  */
 import BrandAccordion from '@andrew/ui/BrandAccordion.astro';
-import { childBrands } from '../data/brands';
+import { childBrands, isSocialOnlyBrand, type ChildBrand } from '../data/brands';
 
 const isHomepage = Astro.url.pathname.replace(/\/$/, '') === import.meta.env.BASE_URL.replace(/\/$/, '');
 const homeActions: Record<string, string> = {
   be: 'Explore',
   ccc: 'Explore',
 };
-const panels = isHomepage
-  ? childBrands.map((brand) => ({
+
+function adaptForAccordion(brand: ChildBrand): ChildBrand {
+  if (isSocialOnlyBrand(brand) && brand.links && brand.links.length > 0) {
+    const [primary, ...rest] = brand.links;
+    return {
       ...brand,
-      cta: homeActions[brand.id] ?? brand.cta,
-      teaserTag: brand.comingSoon ? 'Coming Soon' : brand.teaserTag,
-    })).sort((a, b) => a.name.localeCompare(b.name, 'en'))
-  : childBrands;
+      url: primary.href,
+      cta: primary.label,
+      links: rest,
+    };
+  }
+  return {
+    ...brand,
+    cta: isHomepage ? (homeActions[brand.id] ?? brand.cta) : brand.cta,
+  };
+}
+
+const panels = isHomepage
+  ? childBrands.map(adaptForAccordion).sort((a, b) => a.name.localeCompare(b.name, 'en'))
+  : childBrands.map(adaptForAccordion);
 ---
 <section id="directory" aria-labelledby="directory-heading" data-pn-entry data-pn-label="Brands" class="brand-accordion-section">
   <span id="brands" class="bacc-anchor" aria-hidden="true"></span>
@@ -44,7 +57,6 @@ const panels = isHomepage
   .bs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 0 clamp(16px, 4vw, 72px) clamp(14px, 1.6vw, 26px); }
   .bs-title { margin: 0; font: 700 clamp(24px, 2.2vw, 40px) / 1 var(--font-display); text-transform: uppercase; color: #fff; }
   .bs-line { margin: 0; font: 400 clamp(16px, 1.25vw, 21px) / 1.5 var(--font-body); color: rgba(255, 255, 255, 0.72); }
-  /* #brands is an alias for #directory (both land on this section). */
   .bacc-anchor {
     position: absolute;
     top: 0;

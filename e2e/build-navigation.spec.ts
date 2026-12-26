@@ -9,7 +9,7 @@ async function navigate(page: Page, name: string, path: string) {
 
 for (const start of ['./', './gear/']) {
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-    test(`Build in Public opens from the header twice, from ${start} with ${reducedMotion} motion`, async ({ page }) => {
+    test(`Build Journal opens from the header twice, from ${start} with ${reducedMotion} motion`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       await page.goto(start);
       await page.evaluate(() => {
@@ -17,7 +17,7 @@ for (const start of ['./', './gear/']) {
       });
 
       for (let visit = 0; visit < 2; visit++) {
-        await navigate(page, 'Build in Public', 'writing');
+        await navigate(page, 'Build Journal', 'writing');
         await expect(page.locator('.bip-line')).toBeVisible();
         await expect(page.locator('#building li')).toHaveCount(3);
         expect(await page.evaluate(() => (window as any).__buildNavigation)).toBe('same-document');

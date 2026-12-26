@@ -7,10 +7,10 @@ import { test, expect } from '@playwright/test';
  */
 
 const GEAR = '/hey-this-is-andrew/gear/';
-const IDS = ['gear-bodies', 'gear-lenses', 'gear-lighting', 'gear-tools', 'gear-audio', 'gear-desk', 'brew', 'gear-gaming'];
-const CHIPS = ['cameras', 'lenses', 'lighting', 'support', 'audio', 'desk', 'cafe', 'gaming'];
-const TITLES = ['Cameras', 'Lenses', 'Lighting', 'Tools and Support', 'Audio', 'Command Station Desk', 'Cafe Bar', 'Gaming'];
-const COUNTS: Record<string, number> = { cameras: 5, lenses: 9, lighting: 2, support: 10, audio: 9, desk: 8, cafe: 13, gaming: 3 };
+const IDS = ['gear-bodies', 'gear-lenses', 'gear-lighting', 'gear-tools', 'gear-audio', 'gear-desk', 'brew', 'gear-gaming', 'gear-edc'];
+const CHIPS = ['cameras', 'lenses', 'lighting', 'support', 'audio', 'desk', 'cafe', 'gaming', 'edc'];
+const TITLES = ['Cameras', 'Lenses', 'Lighting', 'Tools and Support', 'Audio', 'Command Station Desk', 'Cafe Bar', 'Gaming', 'Everyday Carry'];
+const COUNTS: Record<string, number> = { cameras: 5, lenses: 9, lighting: 2, support: 10, audio: 9, desk: 8, cafe: 13, gaming: 3, edc: 2 };
 
 /** Every product's short name by its full name, wherever it sits in the file. */
 const SHORT = new Map<string, string>();
@@ -27,7 +27,7 @@ test.describe('Gear page', () => {
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator('.gear-lede')).toHaveText('Behind the work. Updated as it evolves.');
     await expect(page.locator('[data-affiliate-disclosure]')).toContainText('As an Amazon Associate');
-    await expect(page.locator('[data-grid-count]')).toHaveText('59 products');
+    await expect(page.locator('[data-grid-count]')).toHaveText('61 products');
 
     const shelves = page.locator('.gear-shelf');
     await expect(shelves).toHaveCount(IDS.length);
@@ -48,6 +48,21 @@ test.describe('Gear page', () => {
     const viltrox = page.locator('[data-gear-item]', { hasText: 'Viltrox AF 85mm f/2.0 EVO' });
     await expect(viltrox.locator('.store-cta', { hasText: 'View on Amazon' })).toHaveAttribute('href', 'https://link.amazon/B03iIx6Ml');
     await expect(viltrox.locator('.store-cta', { hasText: 'View on Viltrox' })).toHaveAttribute('href', 'https://viltrox.com/products/af-85mm-f2-0-fe?ref=thisisviltrox');
+
+    const slingBag = page.locator('[data-gear-item]', { hasText: 'Double Oak Essentials Signal Sling Bag' });
+    await expect(slingBag.locator('.store-cta', { hasText: 'View on Double Oak Essentials' })).toHaveAttribute(
+      'href',
+      'https://www.doubleoakessentials.com/products/signal-sling-bag?variant=49467504099550&sca_ref=12889227.k7Z7QXXnpN'
+    );
+    const bifoldWallet = page.locator('[data-gear-item]', { hasText: 'Double Oak Essentials Bifold Wallet' });
+    await expect(bifoldWallet.locator('.store-cta', { hasText: 'View on Double Oak Essentials' })).toHaveAttribute(
+      'href',
+      'https://www.doubleoakessentials.com/products/bifold-wallet?sca_ref=12889227.k7Z7QXXnpN&sca_source=https://www.doubleoakessentials.com/products/bifold-wallet?variant=46358359474398&sca_ref=12889227.k7Z7QXXnpN'
+    );
+    await expect(bifoldWallet.locator('.store-cta', { hasText: 'Watch my video' })).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/shorts/KSdt3nf3wak'
+    );
 
     const expectedLinks: [string, string][] = [
       ['Sony a7IV', 'https://link.amazon/B0ikMLJoW'],
@@ -93,7 +108,7 @@ test.describe('Gear page', () => {
     const input = page.locator('#gear-search-input');
     const select = page.locator('#gear-category-select');
     const count = page.locator('[data-grid-count]');
-    await expect(select.locator('option')).toHaveCount(9);
+    await expect(select.locator('option')).toHaveCount(10);
 
     await input.fill('90mm');
     await expect(page.locator('.gear-shelf:visible')).toHaveCount(1);
@@ -105,7 +120,7 @@ test.describe('Gear page', () => {
     await expect(page.locator('#gear-empty-state')).toBeVisible();
     await expect(page.locator('.gear-shelf:visible')).toHaveCount(0);
     await page.locator('#gear-reset-btn').click();
-    await expect(count).toHaveText('59 products');
+    await expect(count).toHaveText('61 products');
     await expect(page.locator('.gear-shelf:visible')).toHaveCount(CHIPS.length);
 
     await select.selectOption('cafe');
@@ -130,6 +145,7 @@ test.describe('Gear page', () => {
     await expect(tiles.nth(1)).toHaveAttribute('href', 'https://a.co/d/0fSswpx1');
     await expect(tiles.nth(2)).toHaveAttribute('href', 'https://a.co/d/070Rc6h9');
     await expect(page.locator('[data-bottom-disclosure]')).toContainText('The Viltrox store link is an affiliate link');
+    await expect(page.locator('[data-bottom-disclosure]')).toContainText('Double Oak Essentials');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
@@ -143,6 +159,6 @@ test.describe('Gear page', () => {
     await expect(item).toBeHidden();
     await page.evaluate(() => { location.hash = '#brew'; });
     await expect(page.locator('#brew .shelf-title')).toBeInViewport();
-    await expect(page.locator('[data-grid-count]')).toHaveText('59 products');
+    await expect(page.locator('[data-grid-count]')).toHaveText('61 products');
   });
 });

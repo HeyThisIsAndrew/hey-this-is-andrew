@@ -7,12 +7,12 @@ async function navigateWithHeader(page: Page, name: string) {
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1440, height: 900 }, { width: 3840, height: 2160 }]) {
-  test(`all 59 gear products keep their text contained at ${viewport.width}`, async ({ page }) => {
+  test(`all 61 gear products keep their text contained at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto(`${base}gear/`);
     // Every product is on the shelves from the start: no "show all" to press.
-    await expect(page.locator('[data-grid-count]')).toHaveText('59 products');
-    await expect(page.locator('[data-gear-item]:visible')).toHaveCount(59);
+    await expect(page.locator('[data-grid-count]')).toHaveText('61 products');
+    await expect(page.locator('[data-gear-item]:visible')).toHaveCount(61);
     const issues = await page.locator('[data-gear-item]').evaluateAll(cards => cards.flatMap(card => {
       const outer = card.getBoundingClientRect();
       return Array.from(card.querySelectorAll('h3, p, .store-cta')).filter(el => { const r = el.getBoundingClientRect(); return r.left < outer.left - 1 || r.right > outer.right + 1 || r.bottom > outer.bottom + 1 || el.scrollWidth > el.clientWidth + 1; }).map(el => el.textContent);
@@ -82,9 +82,9 @@ for (const width of [390, 1440]) {
       await expect(page).toHaveURL(`${base}gear/`);
       await page.locator('#gear-search-input').fill('90mm');
       await expect(page.locator('[data-gear-item]:visible').first()).toContainText('90mm');
-      await expect(page.locator('[data-grid-count]')).not.toHaveText('59 products');
+      await expect(page.locator('[data-grid-count]')).not.toHaveText('61 products');
       await page.locator('#gear-search-clear').click();
-      await expect(page.locator('[data-gear-item]:visible')).toHaveCount(59);
+      await expect(page.locator('[data-gear-item]:visible')).toHaveCount(61);
       expect(await page.evaluate(()=>(window as any).__navigationIdentity)).toBe('same-document');
     }
     await navigateWithHeader(page,'Home');
