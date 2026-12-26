@@ -58,8 +58,16 @@ export default defineConfig({
     // in a build (docs/local-cms-plan.md).
     localCms(localCmsConfig),
     sitemap({
-      // Hero concept previews, unlisted dev pages, and the 404 are not pages to index.
-      filter: (page) => !page.includes('/preview/') && !page.includes('/404') && !page.includes('/kit/') && !page.includes('/work/') && !page.includes('/goals/') && !page.includes('/services/') && !page.includes('/press/') && !page.includes('/brands/sip-the-magic'),
+      // Hero concept previews, unlisted dev pages, redirects, and the 404 are not pages to index.
+      filter: (page) => {
+        const pathname = new URL(page).pathname.replace(/\/+$/, '') || '/';
+        const basePrefix = base.replace(/\/+$/, '');
+        const rel = basePrefix && basePrefix !== '/' && pathname.startsWith(basePrefix)
+          ? (pathname.slice(basePrefix.length) || '/')
+          : pathname;
+        const excludedExact = new Set(['/404', '/404.html', '/kit', '/work', '/goals', '/services', '/press', '/build', '/brands/sip-the-magic']);
+        return !rel.startsWith('/preview/') && rel !== '/preview' && !excludedExact.has(rel);
+      },
     }),
     {
       name: 'cloudflare-prep',
@@ -87,7 +95,7 @@ export default defineConfig({
             for (const d of targetDirs) {
               const robots = new URL('robots.txt', d);
               if (fs.existsSync(robots)) {
-                fs.writeFileSync(robots, `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\nSitemap: ${origin}/sitemap-index.xml\n`);
+                fs.writeFileSync(robots, `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap-index.xml\n`);
               }
             }
           }

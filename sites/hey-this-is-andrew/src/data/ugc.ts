@@ -63,6 +63,14 @@ export const UGC_ORDERS = [
   { name: 'Hands-on demo', text: 'How it works, filmed up close, with the features on screen.' },
   { name: 'Talking to camera', text: 'I use it, then say what I think.' },
   { name: 'ASMR', text: 'No talking. Just the product and its sound.' },
+  { name: 'Product photography', text: 'Natural-color stills shot on Sony Alpha cameras with studio lighting.' },
   { name: 'Editing', text: 'Editing, color, and sound for footage you already have.' },
 ];
+
+export const UGC_PROCESS = [
+  'Send the brief, product details, and where the clips or stills will run.',
+  'We agree on deliverables, timeline, and usage before filming starts.',
+  'I shoot, edit, and deliver finished files ready for your channels.',
+];
+
 export const UGC_TERMS = 'Usage, revisions, and turnaround are agreed per project.';

@@ -9,7 +9,7 @@ test.describe('Home opening', () => {
     await page.goto('./');
     const hero = page.locator('#overview');
     await expect(hero.getByText('Andrew Baxter, Southern California')).toBeVisible();
-    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(/I test the gear\.\s+I build the tools\./);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(/QA engineer\.\s+Test automation\./);
     await expect(hero.getByRole('link', { name: 'Work with me' })).toHaveAttribute('href', /\/work-with-me\/$/);
     await expect(hero.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\//);
     await hero.getByRole('link', { name: 'See my resume' }).click();
