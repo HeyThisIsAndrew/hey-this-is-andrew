@@ -1,71 +1,260 @@
 ---
 /**
- * BrandScene: Reusable Plane 1 photographic environment wrapper.
+ * BrandScene: Reusable Plane 1 multi-scene scroll-synced environment wrapper.
  *
- * Uses a sticky full-viewport background layer (iOS Safari safe: no
- * background-attachment: fixed) inside an overflow-x: clip container so
- * downstream sticky docks and TOCs keep working cleanly.
+ * Used strictly on dedicated brand pages (/ccc/, /brands/be-unconventional-hq/,
+ * /brands/sip-the-magic/). Uses a sticky full-viewport backdrop layer (iOS
+ * Safari safe: no background-attachment: fixed) inside an overflow-x: clip
+ * container so downstream sticky docks keep working cleanly.
+ *
+ * Pass `scenes` for multi-stop scroll crossfading across distinct authentic
+ * photography and/or dark 3D studio void chapters.
  */
 import { Image } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
 
-interface Props {
-  src: ImageMetadata;
+export interface BrandSceneStop {
+  /** Primary section element ID that activates this scene */
+  id: string;
+  /** Optional extra section IDs that also map to this scene */
+  triggerIds?: string[];
+  /** Local Astro image asset */
+  src?: ImageMetadata;
+  /** Verified remote image URL (e.g. live HQ feature still) */
+  remoteSrc?: string;
+  /** Crossfade into pure dark 3D studio void instead of a photo */
+  void?: boolean;
   position?: string;
   overlayOpacity?: number;
   softness?: string;
   tint?: string;
+  desaturate?: boolean;
+}
+
+interface Props {
+  /** Multi-scene scroll chapters */
+  scenes?: BrandSceneStop[];
+  /** Single-scene fallback (backwards compatible) */
+  src?: ImageMetadata;
+  position?: string;
+  overlayOpacity?: number;
+  softness?: string;
+  tint?: string;
+  desaturate?: boolean;
   brand?: string;
   class?: string;
 }
 
 const {
+  scenes,
   src,
   position = '50% 45%',
   overlayOpacity = 0.44,
   softness = '3px',
   tint = '',
+  desaturate = false,
   brand = 'default',
   class: className = '',
 } = Astro.props;
 
-const scrimStyle = [
-  `--scene-overlay: ${overlayOpacity}`,
-  `--scene-softness: ${softness}`,
-  `--scene-pos: ${position}`,
-  tint ? `--scene-tint: ${tint}` : '',
-]
-  .filter(Boolean)
-  .join('; ');
+const stops: BrandSceneStop[] =
+  scenes && scenes.length > 0
+    ? scenes
+    : src
+      ? [{ id: 'hero', src, position, overlayOpacity, softness, tint, desaturate }]
+      : [];
+
+const initialSceneId = stops[0]?.id ?? 'hero';
+const sceneMap = stops.map((stop) => ({
+  id: stop.id,
+  triggers: [stop.id, ...(stop.triggerIds ?? [])],
+}));
 ---
 <div
   class:list={['brand-scene', className]}
   data-brand-scene={brand}
-  style={scrimStyle}
+  data-active-scene={initialSceneId}
+  data-scene-map={stops.length > 1 ? JSON.stringify(sceneMap) : undefined}
 >
   <div class="brand-scene-backdrop" aria-hidden="true">
-    <Image
-      src={src}
-      alt=""
-      widths={[720, 1200, 1800]}
-      sizes="100vw"
-      class="brand-scene-img"
-      loading="eager"
-      decoding="async"
-    />
-    <div class="brand-scene-scrim"></div>
+    {stops.map((stop, idx) => {
+      const layerStyle = [
+        `--scene-overlay: ${stop.overlayOpacity ?? overlayOpacity}`,
+        `--scene-softness: ${stop.softness ?? softness}`,
+        `--scene-pos: ${stop.position ?? position}`,
+        stop.tint ? `--scene-tint: ${stop.tint}` : '',
+      ]
+        .filter(Boolean)
+        .join('; ');
+      const isVoid = stop.void || (!stop.src && !stop.remoteSrc);
+      const isDesat = stop.desaturate ?? desaturate;
+      return (
+        <div
+          class:list={['brand-scene-layer', { 'is-void': isVoid, 'is-desat': isDesat }]}
+          data-scene-id={stop.id}
+          data-active={idx === 0 ? 'true' : 'false'}
+          style={layerStyle}
+        >
+          {!isVoid && stop.src && (
+            <Image
+              src={stop.src}
+              alt=""
+              widths={[720, 1200, 1800]}
+              sizes="100vw"
+              class="brand-scene-img"
+              loading="eager"
+              decoding="async"
+            />
+          )}
+          {!isVoid && !stop.src && stop.remoteSrc && (
+            <img
+              src={stop.remoteSrc}
+              alt=""
+              class="brand-scene-img"
+              loading="eager"
+              decoding="async"
+              referrerpolicy="no-referrer"
+            />
+          )}
+          <div class="brand-scene-scrim"></div>
+        </div>
+      );
+    })}
   </div>
   <div class="brand-scene-content">
     <slot />
   </div>
 </div>
 
+<script>
+  let cleanupBrandScenes: (() => void) | null = null;
+
+  function initBrandScenes() {
+    if (cleanupBrandScenes) {
+      cleanupBrandScenes();
+      cleanupBrandScenes = null;
+    }
+
+    const roots = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-brand-scene][data-scene-map]'),
+    );
+    if (roots.length === 0) return;
+
+    const cleanups: Array<() => void> = [];
+
+    for (const root of roots) {
+      let map: Array<{ id: string; triggers: string[] }> = [];
+      try {
+        map = JSON.parse(root.dataset.sceneMap || '[]');
+      } catch {
+        continue;
+      }
+      if (map.length < 2) continue;
+
+      const layers = Array.from(
+        root.querySelectorAll<HTMLElement>('.brand-scene-layer[data-scene-id]'),
+      );
+      if (layers.length < 2) continue;
+
+      const setActive = (id: string) => {
+        if (root.dataset.activeScene === id) return;
+        root.dataset.activeScene = id;
+        for (const layer of layers) {
+          layer.dataset.active = layer.dataset.sceneId === id ? 'true' : 'false';
+        }
+      };
+
+      // Map each DOM section element to its target scene ID in document order.
+      const targets: Array<{ el: HTMLElement; sceneId: string }> = [];
+      for (const entry of map) {
+        for (const triggerId of entry.triggers) {
+          const el = document.getElementById(triggerId);
+          if (el && root.contains(el)) {
+            targets.push({ el, sceneId: entry.id });
+          }
+        }
+      }
+      if (targets.length === 0) continue;
+      targets.sort((a, b) => {
+        const pos = a.el.compareDocumentPosition(b.el);
+        return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : pos & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
+      });
+
+      const pickByScroll = () => {
+        const scrollY = window.scrollY;
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        if (scrollY <= 40) {
+          setActive(targets[0].sceneId);
+          return;
+        }
+        if (maxScroll > 0 && scrollY >= maxScroll - 40) {
+          setActive(targets[targets.length - 1].sceneId);
+          return;
+        }
+        const probeY = window.innerHeight * 0.42;
+        let current = targets[0].sceneId;
+        for (const t of targets) {
+          const rect = t.el.getBoundingClientRect();
+          if (rect.top <= probeY) {
+            current = t.sceneId;
+          }
+        }
+        setActive(current);
+      };
+
+      let observer: IntersectionObserver | null = null;
+      if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(
+          () => {
+            pickByScroll();
+          },
+          { rootMargin: '-35% 0px -45% 0px', threshold: [0, 0.25, 0.5] },
+        );
+        for (const t of targets) observer.observe(t.el);
+      }
+
+      let rafId = 0;
+      const onScroll = () => {
+        if (rafId) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          pickByScroll();
+        });
+      };
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll, { passive: true });
+      pickByScroll();
+
+      cleanups.push(() => {
+        observer?.disconnect();
+        if (rafId) window.cancelAnimationFrame(rafId);
+        window.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onScroll);
+      });
+    }
+
+    cleanupBrandScenes = () => {
+      for (const fn of cleanups) fn();
+    };
+  }
+
+  initBrandScenes();
+  document.addEventListener('astro:page-load', initBrandScenes);
+  document.addEventListener('astro:before-swap', () => {
+    if (cleanupBrandScenes) {
+      cleanupBrandScenes();
+      cleanupBrandScenes = null;
+    }
+  });
+</script>
+
 <style>
   .brand-scene {
     position: relative;
     isolation: isolate;
     overflow-x: clip;
-    background-color: var(--htia-canvas, #080808);
+    background-color: var(--htia-canvas, #040405);
   }
 
   .brand-scene-backdrop {
@@ -78,7 +267,28 @@ const scrimStyle = [
     z-index: 0;
     overflow: hidden;
     pointer-events: none;
-    background-color: var(--htia-canvas, #080808);
+    background-color: var(--htia-canvas, #040405);
+  }
+
+  .brand-scene-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 720ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity;
+  }
+
+  .brand-scene-layer[data-active="true"] {
+    opacity: 1;
+  }
+
+  .brand-scene-layer.is-void {
+    background:
+      var(--scene-tint, none),
+      radial-gradient(ellipse 74% 52% at 50% 0%, rgba(210, 220, 238, 0.11) 0%, transparent 72%),
+      radial-gradient(ellipse 84% 78% at 50% 44%, transparent 48%, rgba(0, 0, 0, 0.72) 100%),
+      var(--htia-canvas, #040405);
   }
 
   .brand-scene-img {
@@ -92,16 +302,7 @@ const scrimStyle = [
     transform-origin: center center;
   }
 
-  /* Keep monochrome/neutral workspace environments free of stray RGB desk lamp tint */
-  .brand-scene:is(
-    [data-brand-scene="home"],
-    [data-brand-scene="brands-hub"],
-    [data-brand-scene="be"],
-    [data-brand-scene="writing"],
-    [data-brand-scene="article"],
-    [data-brand-scene="gear"],
-    [data-brand-scene="about"]
-  ) .brand-scene-img {
+  .brand-scene-layer.is-desat .brand-scene-img {
     filter: blur(var(--scene-softness, 3px)) grayscale(0.85) contrast(1.06);
   }
 
@@ -111,13 +312,17 @@ const scrimStyle = [
     pointer-events: none;
     background:
       var(--scene-tint, none),
-      radial-gradient(ellipse 88% 76% at 50% 42%, transparent 0%, rgba(8, 8, 10, 0.36) 100%),
+      radial-gradient(ellipse 88% 76% at 50% 42%, transparent 0%, rgba(4, 4, 6, 0.42) 100%),
       linear-gradient(
         180deg,
-        rgba(8, 8, 10, calc(var(--scene-overlay, 0.44) + 0.06)) 0%,
-        rgba(8, 8, 10, var(--scene-overlay, 0.44)) 42%,
-        rgba(8, 8, 10, calc(var(--scene-overlay, 0.44) + 0.14)) 100%
+        rgba(4, 4, 6, calc(var(--scene-overlay, 0.44) + 0.08)) 0%,
+        rgba(4, 4, 6, var(--scene-overlay, 0.44)) 42%,
+        rgba(4, 4, 6, calc(var(--scene-overlay, 0.44) + 0.16)) 100%
       );
+  }
+
+  .brand-scene-layer.is-void .brand-scene-scrim {
+    display: none;
   }
 
   .brand-scene-content {
@@ -128,6 +333,15 @@ const scrimStyle = [
   @media (max-width: 767px) {
     .brand-scene-img {
       filter: blur(min(var(--scene-softness, 3px), 2.5px)) saturate(1.06);
+    }
+    .brand-scene-layer.is-desat .brand-scene-img {
+      filter: blur(min(var(--scene-softness, 3px), 2.5px)) grayscale(0.85) contrast(1.06);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .brand-scene-layer {
+      transition: none;
     }
   }
 

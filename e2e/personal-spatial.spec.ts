@@ -342,28 +342,54 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     await expect(page).toHaveURL(/\/brands\/sip-the-magic\/$/);
   });
 
-  test('photographic BrandScene environments render across homepage, brand directory, and brand landing pages', async ({ page }) => {
-    const sceneRoutes = [
+  test('regular pages use dark 3D studio void while brand pages run multi-scene scroll crossfades', async ({ page }) => {
+    const voidRoutes = [
       './',
       './brands/',
-      './brands/be-unconventional-hq/',
+      './writing/',
+      './gear/',
+      './about/',
+      './work-with-me/',
+    ];
+    for (const route of voidRoutes) {
+      await page.goto(route);
+      await expect(page.locator('[data-brand-scene]'), `${route}: no background BrandScene photo`).toHaveCount(0);
+    }
+
+    const brandRoutes = [
       './ccc/',
+      './brands/be-unconventional-hq/',
       './brands/sip-the-magic/',
     ];
-    for (const route of sceneRoutes) {
+    for (const route of brandRoutes) {
       await page.goto(route);
       const scene = page.locator('[data-brand-scene]');
       await expect(scene, `${route}: has BrandScene`).toHaveCount(1);
       const backdrop = scene.locator('.brand-scene-backdrop');
       await expect(backdrop, `${route}: backdrop aria-hidden`).toHaveAttribute('aria-hidden', 'true');
-      const img = backdrop.locator('img');
-      await expect.poll(
-        () => img.evaluate((el) => {
-          const im = el as HTMLImageElement;
-          return im.complete && im.naturalWidth > 0;
-        }),
-        { message: `${route}: BrandScene background image loads` },
-      ).toBe(true);
+      const layers = backdrop.locator('.brand-scene-layer');
+      expect(await layers.count(), `${route}: has multiple crossfade layers`).toBeGreaterThanOrEqual(2);
+      const imgs = backdrop.locator('img');
+      const imgCount = await imgs.count();
+      expect(imgCount, `${route}: has at least one scene image`).toBeGreaterThanOrEqual(1);
+      for (let i = 0; i < imgCount; i++) {
+        await expect.poll(
+          () => imgs.nth(i).evaluate((el) => {
+            const im = el as HTMLImageElement;
+            return im.complete && im.naturalWidth > 0;
+          }),
+          { message: `${route}: scene image ${i} loads` },
+        ).toBe(true);
+      }
     }
+
+    // Verify /ccc/ crossfades scene layers on scroll from #hero to #video
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./ccc/');
+    const cccScene = page.locator('[data-brand-scene="ccc"]');
+    await expect(cccScene).toHaveAttribute('data-active-scene', 'hero');
+    await page.locator('#video').scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 120));
+    await expect.poll(() => cccScene.getAttribute('data-active-scene')).toBe('video');
   });
 });
