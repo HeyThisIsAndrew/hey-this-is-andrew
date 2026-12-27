@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import InlineVideo from '../../components/InlineVideo.astro';
 import ArticleReader from '@andrew/ui/ArticleReader.astro';
 import {
   RESERVED_SLUGS,
@@ -81,6 +82,10 @@ const related = getRelatedArticles(article.slug, article.category, 3).map((item)
   };
 });
 const hasToc = entries.length >= 2;
+const minutes = Math.max(1, Math.ceil(html.replace(/<[^>]*>/g, ' ').trim().split(/\s+/).length / 220));
+// The importer preserves YouTube IDs as inert elements. Render only its
+// strict marker, keeping the surrounding sanitized Substack markup intact.
+const parts = html.split(/<youtube-embed video-id="([A-Za-z0-9_-]{11})"><\/youtube-embed>/g);
 ---
 
 <BaseLayout
@@ -122,6 +127,8 @@ const hasToc = entries.length >= 2;
             <span class="article-author">By Andrew Baxter</span>
             <span class="dot" aria-hidden="true">&middot;</span>
             <time datetime={article.isoDate}>{article.date}</time>
+            <span aria-hidden="true">·</span>
+            <span>{minutes} min read</span>
           </div>
         </div>
 
@@ -144,8 +151,21 @@ const hasToc = entries.length >= 2;
 
       {/* Distraction-free reading column with sticky left ToC (no competing right rail) */}
       <div class:list={['article-reading-shell', { 'has-toc': hasToc }]}>
+        {hasToc && (
+          <details class="article-contents">
+            <summary>In this article</summary>
+            <nav aria-label="Article sections">
+              {entries.map(entry => <a href={`#${entry.id}`}>{entry.text}</a>)}
+            </nav>
+          </details>
+        )}
         <ArticleReader toc={entries} enableGallery={true}>
-          <Fragment set:html={html} />
+          {parts.map((part, i) => i % 2 === 0 ? <Fragment set:html={part} /> : (
+            <figure class="article-film">
+              <InlineVideo videoId={part} title={`video ${(i + 1) / 2} in ${title}`} />
+              <figcaption><a href={`https://www.youtube.com/watch?v=${part}`} target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></figcaption>
+            </figure>
+          ))}
         </ArticleReader>
       </div>
 
@@ -244,7 +264,7 @@ const hasToc = entries.length >= 2;
 
 <style>
   .writing-reader-page {
-    width: min(100% - clamp(24px, 6vw, 96px), 1440px);
+    width: min(100% - clamp(40px, 9vw, 144px), 1490px);
     margin-inline: auto;
     padding-top: clamp(1.75rem, 3.6vw, 3.25rem);
     padding-bottom: clamp(3.5rem, 7vw, 6rem);
@@ -258,22 +278,8 @@ const hasToc = entries.length >= 2;
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(1.5rem, 3vw, 2.75rem);
     align-items: center;
-    padding: clamp(1.5rem, 3vw, 3rem);
-    background-color: #121214;
-    border: 1px solid var(--htia-glass-rim, rgba(255, 255, 255, 0.14));
-    border-radius: 0;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      0 8px 24px rgba(0, 0, 0, 0.24),
-      0 32px 80px rgba(0, 0, 0, 0.40);
-  }
-
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .article-editorial-open {
-      background-color: var(--htia-glass-background, rgba(15, 15, 17, 0.56));
-      -webkit-backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-      backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-    }
+    padding-bottom: clamp(34px, 5vw, 84px);
+    border-bottom: 1px solid var(--ht-line);
   }
 
   @media (min-width: 1024px) {
@@ -343,10 +349,10 @@ const hasToc = entries.length >= 2;
   .article-title {
     margin: 0 0 1.15rem;
     font-family: var(--font-display);
-    font-size: clamp(2.25rem, 4.6vw, 4.75rem);
+    font-size: clamp(42px, 5.1vw, 88px);
     font-weight: 700;
     line-height: 0.96;
-    letter-spacing: 0.005em;
+    letter-spacing: -.018em;
     text-transform: uppercase;
     hyphens: none;
     text-wrap: balance;
@@ -370,7 +376,7 @@ const hasToc = entries.length >= 2;
     padding-top: 1rem;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
     width: 100%;
-    font-size: 0.74rem;
+    font-size: 12px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: #bdbdbd;
@@ -383,8 +389,7 @@ const hasToc = entries.length >= 2;
 
   .article-open-media {
     width: 100%;
-    background: #0c0c0e;
-    border: 1px solid var(--htia-glass-rim, rgba(255, 255, 255, 0.14));
+    background: transparent;
     border-radius: 0;
     overflow: hidden;
     box-shadow: 0 18px 48px -12px rgba(0, 0, 0, 0.65);
@@ -401,24 +406,56 @@ const hasToc = entries.length >= 2;
   }
 
   /* ── Clean, Distraction-Free Reading Area (Scoped Overrides over @andrew/ui ArticleReader) ── */
-  .article-reading-shell {
-    padding: clamp(1.75rem, 3.2vw, 3.25rem) clamp(1.25rem, 3vw, 2.75rem);
-    background-color: #0b0b0d;
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 0;
-    box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.6);
+  .article-contents { display: none; }
+  .article-film { margin: 2.25em 0; }
+  .article-film figcaption { text-align: right; }
+  .article-reading-shell :global(.article-toc a) {
+    font-size: 14px;
+    line-height: 1.45;
+    padding-block: 6px;
+  }
+  .article-reading-shell :global(.article-reader-toc) {
+    top: calc(var(--nav-bar-h) + 36px);
+    max-height: calc(100svh - var(--nav-bar-h) - 64px);
+    overflow-y: auto;
+  }
+  .article-reading-shell :global(.article-prose > p + p) { margin-top: 1.3em; }
+  .article-reading-shell :global(.article-prose .article-image-zoom) {
+    margin-block: 1.5em;
+    box-shadow: 0 18px 40px #0005;
+  }
+  @media (max-width: 1024px) {
+    .article-contents {
+      display: block;
+      margin: 0 auto 32px;
+      max-width: 680px;
+      border-bottom: 1px solid var(--ht-line);
+    }
+    .article-contents :is(summary, a) {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      min-height: 48px;
+      padding-block: 6px;
+    }
+    .article-contents summary { font-weight: 600; justify-content: space-between; }
+    .article-contents summary::after { content: '+'; }
+    .article-contents[open] summary::after { content: '−'; }
+    .article-editorial-open { gap: 22px; }
+    .article-byline { font-size: 11px; letter-spacing: .065em; }
+    .article-title { font-size: clamp(41px, 10.7vw, 70px); }
   }
 
   .article-reading-shell :global(.article-reader-layout) {
     display: grid;
-    grid-template-columns: minmax(0, 68ch);
+    grid-template-columns: minmax(0, 680px);
     grid-template-areas: 'column';
     justify-content: center;
     gap: clamp(2rem, 3.5vw, 3.5rem);
   }
 
   .article-reading-shell :global(.article-reader-layout.has-toc) {
-    grid-template-columns: minmax(0, 14rem) minmax(0, 68ch);
+    grid-template-columns: minmax(0, 14rem) minmax(0, 680px);
     grid-template-areas: 'toc column';
     justify-content: center;
   }
@@ -432,12 +469,12 @@ const hasToc = entries.length >= 2;
   }
 
   .article-reading-shell :global(.article-reader-column) {
-    max-width: 68ch;
+    max-width: 680px;
   }
 
   .article-reading-shell :global(.article-prose) {
-    font-size: clamp(1.0625rem, 1.15vw, 1.22rem);
-    line-height: 1.65;
+    font-size: clamp(17px, 1.36vw, 20px);
+    line-height: 1.74;
     color: #e4e4e4;
   }
 
@@ -455,45 +492,26 @@ const hasToc = entries.length >= 2;
   }
 
   .article-reading-shell :global(.article-prose blockquote) {
-    border-left: 3px solid #ffffff;
-    padding: 0.5rem 0 0.5rem 1.75rem;
+    border: 0;
+    padding: 0;
+    text-wrap: pretty;
+    background: transparent;
     margin: 2.5rem 0;
-    font-size: clamp(1.2rem, 1.5vw, 1.45rem);
-    line-height: 1.42;
-    color: #ffffff;
+    font: italic 400 clamp(26px, 2.4vw, 38px)/1.24 Georgia, serif;
+    color: #f4efe9;
   }
 
   .article-reading-shell :global(.article-prose img) {
     border-radius: 0;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: none;
   }
 
   /* ── Editorial End Section ── */
   .article-end-shell {
     display: grid;
     gap: clamp(1.75rem, 3vw, 2.75rem);
-    padding: clamp(1.5rem, 3vw, 2.75rem);
-    background-color: #121214;
-    border: 1px solid var(--htia-glass-rim, rgba(255, 255, 255, 0.14));
-    border-radius: 0;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 24px 64px -16px rgba(0, 0, 0, 0.5);
-  }
-
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .article-end-shell {
-      background-color: var(--htia-glass-background, rgba(15, 15, 17, 0.56));
-      -webkit-backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-      backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .article-editorial-open,
-    .article-end-shell {
-      background-color: #141414;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+    padding-top: 22px;
+    border-top: 1px solid var(--ht-line);
   }
 
   .article-attribution {
@@ -586,17 +604,7 @@ const hasToc = entries.length >= 2;
     }
   }
 
-  .article-more-card {
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(12, 12, 14, 0.72);
-    border-radius: 0;
-    overflow: hidden;
-    transition: border-color 0.2s ease;
-  }
-
-  .article-more-card:hover {
-    border-color: rgba(255, 255, 255, 0.36);
-  }
+  .article-more-link:hover .article-more-title { text-decoration: underline; text-underline-offset: .18em; }
 
   .article-more-link {
     display: flex;
@@ -625,7 +633,7 @@ const hasToc = entries.length >= 2;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding: 1rem 1.15rem 1.25rem;
+    padding: 1rem 0;
   }
 
   .article-more-date {

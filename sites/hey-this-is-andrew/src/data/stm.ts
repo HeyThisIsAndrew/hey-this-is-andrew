@@ -218,8 +218,10 @@ export function isStmWallPlaceholder(): boolean {
 
 export function getStmHeroPhoto(): ImageMetadata | undefined {
   return (
-    resolveCuratedImage('stm-brand-hero.jpg') ??
-    resolveCuratedImage('king-arthur-carrousel.jpg') ??
-    getStmPhotos()[0]?.image
+    getStmPhotos()[0]?.image ?? resolveCuratedImage('king-arthur-carrousel.jpg')
   );
 }
+
+// Decorative art belongs only on environmental layers, never in the photo feed.
+import pier from '../assets/environments/pier.webp';
+export const stmEnvironment = getStmHeroPhoto() ?? pier;

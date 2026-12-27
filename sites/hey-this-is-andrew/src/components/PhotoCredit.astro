@@ -1,0 +1,155 @@
+---
+interface Props {
+  photos: { location: string; venue?: string; event?: string; category: string; video: boolean }[];
+}
+const credits = Astro.props.photos.map(({location, venue, event, category, video}) => {
+  const detail = [...new Set([venue, event].filter(value => value && value !== location))];
+  return [location, detail.join(' · ') || (video ? 'Video' : category)];
+});
+---
+<photo-credit hidden data-credits={JSON.stringify(credits)}></photo-credit>
+
+<script>
+  // PhotoElevator emits a <script> tag directly after .photo-section, so walk
+  // backwards through siblings to locate the section reliably. Keep metadata
+  // outside the scaled stage and show it only while zoomed onto a photo.
+  class PhotoCredit extends HTMLElement {
+    private progressObserver = new MutationObserver(() => this.update());
+    private classObserver = new MutationObserver(() => this.update());
+    private section: Element | null = null;
+    private label = document.createElement('span');
+    private credits: string[][] = [];
+    private lastIndex = -1;
+
+    private findSection(): Element | null {
+      let node: Element | null = this.previousElementSibling;
+      while (node) {
+        if (node.classList.contains('photo-section')) return node;
+        node = node.previousElementSibling;
+      }
+      return this.parentElement?.querySelector('.photo-section') ?? null;
+    }
+
+    connectedCallback() {
+      this.section = this.findSection();
+      const progress = this.section?.querySelector('[data-photo-progress]');
+      if (!this.section || !progress) return;
+      this.credits = JSON.parse(this.dataset.credits || '[]');
+      this.label.className = 'photo-credit';
+      this.label.setAttribute('aria-live', 'polite');
+      this.label.hidden = true;
+      progress.after(this.label);
+      this.progressObserver.observe(progress, { childList: true, characterData: true, subtree: true });
+      this.classObserver.observe(this.section, { attributes: true, attributeFilter: ['class'] });
+      this.update();
+    }
+
+    private update() {
+      const section = this.section;
+      if (!section) return;
+      const zoomed = section.classList.contains('is-zoomed');
+      if (!zoomed) {
+        this.label.hidden = true;
+        this.label.classList.remove('is-visible');
+        this.lastIndex = -1;
+        return;
+      }
+      const tile = section.querySelector<HTMLElement>('.photo-item.is-active');
+      const idx = Number(tile?.dataset.photoIndex ?? -1);
+      const credit = this.credits[idx];
+      if (!credit) {
+        this.label.hidden = true;
+        this.label.classList.remove('is-visible');
+        return;
+      }
+      if (idx === this.lastIndex && !this.label.hidden) return;
+      this.lastIndex = idx;
+      this.label.hidden = false;
+      this.label.classList.remove('is-visible');
+      this.label.replaceChildren(...credit.map((text, i) => {
+        const line = document.createElement(i ? 'small' : 'strong');
+        line.textContent = text;
+        return line;
+      }));
+      // Force reflow so the 3D entrance replays on every photo change.
+      void this.label.offsetWidth;
+      this.label.classList.add('is-visible');
+    }
+
+    disconnectedCallback() {
+      this.progressObserver.disconnect();
+      this.classObserver.disconnect();
+      this.label.remove();
+    }
+  }
+  if (!customElements.get('photo-credit')) customElements.define('photo-credit', PhotoCredit);
+</script>
+
+<style is:global>
+  .photo-hud .photo-credit {
+    display: grid;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+    padding-inline: clamp(12px, 2vw, 28px);
+    text-transform: uppercase;
+    color: #fff;
+    text-shadow: 0 2px 5px #000, 0 0 18px #000;
+    perspective: 680px;
+    perspective-origin: left center;
+    pointer-events: none;
+  }
+  .photo-hud .photo-credit[hidden] {
+    display: none;
+  }
+  .photo-credit strong {
+    font: 700 clamp(20px, 2vw, 40px)/1 var(--font-display);
+    text-wrap: balance;
+    letter-spacing: 0.01em;
+  }
+  .photo-credit small {
+    font: 500 11px/1.35 var(--font-body);
+    letter-spacing: .12em;
+    color: rgba(255, 255, 255, 0.88);
+  }
+  .photo-hud .photo-close {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+  @media (max-width: 640px) {
+    .photo-hud {
+      flex-wrap: wrap;
+      row-gap: 8px;
+      align-items: flex-start;
+    }
+    .photo-hud .photo-credit {
+      order: 3;
+      flex: 1 0 100%;
+      padding-inline: 0;
+      gap: 2px;
+    }
+    .photo-credit strong {
+      font-size: clamp(18px, 5vw, 26px);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .photo-credit.is-visible > * {
+      transform-origin: left center;
+      animation: credit-in .78s var(--ht-ease) backwards;
+    }
+    .photo-credit.is-visible small {
+      animation-delay: .12s;
+    }
+    @keyframes credit-in {
+      from { opacity: 0; transform: translate3d(-12px, 8px, -80px) rotateY(56deg); }
+      to { opacity: 1; transform: none; }
+    }
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    .photo-credit {
+      background: #000;
+      padding: 6px 10px;
+      border: 1px solid #fff;
+    }
+  }
+</style>

@@ -281,6 +281,27 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     await expect.poll(() => toggle.getAttribute('aria-label')).not.toBe(beforeLabel);
     await toggle.click();
     await expect.poll(() => toggle.getAttribute('aria-label')).toBe(beforeLabel);
+    // In wall mode, .photo-credit stays hidden
+    await expect(page.locator('.photo-hud .photo-credit')).toBeHidden();
+    // Clicking a photo zooms in and shows dimensional location metadata in .photo-hud
+    const visibleTile = await page.evaluate(() => {
+      const items = [...document.querySelectorAll<HTMLElement>('#photography .photo-item')];
+      const hit = items.find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top > 120 && r.bottom < 780 && r.left > 100 && r.right < 1340;
+      });
+      if (!hit) return null;
+      const r = hit.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    expect(visibleTile).toBeTruthy();
+    await page.mouse.click(visibleTile!.x, visibleTile!.y);
+    await expect(page.locator('.photo-section')).toHaveClass(/is-zoomed/);
+    await expect(page.locator('.photo-hud .photo-credit')).toBeVisible();
+    await expect(page.locator('.photo-hud .photo-credit strong')).not.toBeEmpty();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.photo-section')).not.toHaveClass(/is-zoomed/);
+    await expect(page.locator('.photo-hud .photo-credit')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('.photo-section')).not.toHaveClass(/is-fullscreen/);
   });

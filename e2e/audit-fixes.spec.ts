@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { menuPanel, openFold, openMenu } from './helpers/header';
+import videos from '../sites/hey-this-is-andrew/src/data/videos.json' with { type: 'json' };
 
 /* The homepage elevator is compact: the first click opens the fullscreen
    elevator; inside it a tile click zooms the camera onto that tile. */
@@ -27,12 +28,14 @@ test.describe('Audit Fixes Verification', () => {
   test('Work with me has three doors, no pricing, and no prices anywhere on the page', async ({ page }) => {
     await page.goto('./');
     await expect(page.locator('#services .hw-name')).toHaveText(['Brand videos', 'Bars and restaurants', 'Websites']);
-    // Video titles are the videos' own names: a Short about a laptop may say what it cost.
-    const words = await page.locator('main').evaluate((main) => {
+    // Video titles are the videos' own names: a Short or video about hardware may say what it cost.
+    const videoTitles = videos.map((v) => v.title.replace(/[\u2060\s]+/g, ' ').trim()).filter((t) => /\$\s?\d/.test(t));
+    let words = await page.locator('main').evaluate((main) => {
       const copy = main.cloneNode(true) as HTMLElement;
       copy.querySelectorAll('.short-tile, script, style').forEach((tile) => tile.remove());
-      return copy.textContent;
+      return copy.textContent ?? '';
     });
+    for (const title of videoTitles) words = words.replaceAll(title, '');
     expect(words).not.toContain('$');
     await expect(page.locator('.photo-note')).toHaveCount(0);
   });
@@ -70,7 +73,7 @@ test.describe('Audit Fixes Verification', () => {
   test('Homepage Contents panel includes clickable Brands entry', async ({ page }) => {
     await page.goto('./');
     const labels = await page.locator('#page-nav .pn-label').allTextContents();
-    expect(labels.map(t => t.trim())).toEqual(['Overview', 'Brands', 'Latest', 'Shorts', "What I'm building", 'Experience', 'Photos', 'Gear', 'UGC', 'Work with me', 'Newsletter']);
+    expect(labels.map(t => t.trim())).toEqual(['Overview', "What I'm working on", 'Brands', 'Latest', 'Shorts', "What I'm building", 'Experience', 'Photos', 'Gear', 'UGC', 'Work with me', 'Newsletter']);
 
     await expect(page.locator('#page-nav [data-pn-link="directory"] .pn-label')).toHaveText('Brands');
 

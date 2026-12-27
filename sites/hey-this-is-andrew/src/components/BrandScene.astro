@@ -88,13 +88,8 @@ const sceneMap = stops.map((stop) => ({
         .join('; ');
       const isVoid = stop.void || (!stop.src && !stop.remoteSrc);
       const isDesat = stop.desaturate ?? desaturate;
-      return (
-        <div
-          class:list={['brand-scene-layer', { 'is-void': isVoid, 'is-desat': isDesat }]}
-          data-scene-id={stop.id}
-          data-active={idx === 0 ? 'true' : 'false'}
-          style={layerStyle}
-        >
+      const image = (
+        <>
           {!isVoid && stop.src && (
             <Image
               src={stop.src}
@@ -116,6 +111,16 @@ const sceneMap = stops.map((stop) => ({
               referrerpolicy="no-referrer"
             />
           )}
+        </>
+      );
+      return (
+        <div
+          class:list={['brand-scene-layer', { 'is-void': isVoid, 'is-desat': isDesat }]}
+          data-scene-id={stop.id}
+          data-active={idx === 0 ? 'true' : 'false'}
+          style={layerStyle}
+        >
+          {idx === 0 ? image : <template>{image}</template>}
           <div class="brand-scene-scrim"></div>
         </div>
       );
@@ -156,8 +161,32 @@ const sceneMap = stops.map((stop) => ({
       );
       if (layers.length < 2) continue;
 
-      const setActive = (id: string) => {
-        if (root.dataset.activeScene === id) return;
+      // Hidden sticky layers are all inside the browser's lazy-loading
+      // threshold. Instantiate the next chapter only as it approaches.
+      const prepare = (id: string) => {
+        const layer = layers.find(item => item.dataset.sceneId === id);
+        const template = layer?.querySelector('template');
+        if (template) template.replaceWith(template.content);
+        return layer?.querySelector('img');
+      };
+      let requested = root.dataset.activeScene;
+      const setActive = async (id: string) => {
+        if (requested === id) return;
+        requested = id;
+        const image = prepare(id);
+        if (image && !image.naturalWidth) {
+          try {
+            await image.decode();
+          } catch {
+            // Keep a valid local environment if a coverage CDN fails.
+            if (!image.naturalWidth) {
+              image.remove();
+              if (requested === id) setActive(map[0].id);
+              return;
+            }
+          }
+        }
+        if (requested !== id || !root.isConnected) return;
         root.dataset.activeScene = id;
         for (const layer of layers) {
           layer.dataset.active = layer.dataset.sceneId === id ? 'true' : 'false';
@@ -205,10 +234,14 @@ const sceneMap = stops.map((stop) => ({
       let observer: IntersectionObserver | null = null;
       if ('IntersectionObserver' in window) {
         observer = new IntersectionObserver(
-          () => {
-            pickByScroll();
+          entries => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const target = targets.find(t => t.el === entry.target);
+              if (target) prepare(target.sceneId);
+            }
           },
-          { rootMargin: '-35% 0px -45% 0px', threshold: [0, 0.25, 0.5] },
+          { rootMargin: '0px 0px 320px' },
         );
         for (const t of targets) observer.observe(t.el);
       }
@@ -276,7 +309,7 @@ const sceneMap = stops.map((stop) => ({
     opacity: 0;
     pointer-events: none;
     transition: opacity 720ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: opacity;
+
   }
 
   .brand-scene-layer[data-active="true"] {
@@ -298,7 +331,7 @@ const sceneMap = stops.map((stop) => ({
     object-fit: cover;
     object-position: var(--scene-pos, 50% 45%);
     filter: blur(var(--scene-softness, 3px)) saturate(1.06);
-    transform: scale(1.05);
+    transform: scale(1.025);
     transform-origin: center center;
   }
 
@@ -339,13 +372,19 @@ const sceneMap = stops.map((stop) => ({
     }
   }
 
+  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
+    .brand-scene-layer[data-active="true"] .brand-scene-img {
+      animation: scene-settle 1.6s cubic-bezier(.2,.7,.2,1);
+    }
+    @keyframes scene-settle { from { transform: scale(1.065) translateY(1%); } }
+  }
   @media (prefers-reduced-motion: reduce) {
     .brand-scene-layer {
       transition: none;
     }
   }
 
-  @media (prefers-reduced-transparency: reduce) {
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     .brand-scene-img {
       opacity: 0.32;
       filter: none;

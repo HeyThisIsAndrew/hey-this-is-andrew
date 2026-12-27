@@ -174,4 +174,12 @@ test.describe('Build Journal & the article reader', () => {
     await expect(page).toHaveURL(/\/writing\/$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Build Journal' })).toBeVisible();
   });
+
+  test('captions article restores click-to-play YouTube embeds', async ({ page }) => {
+    await page.goto('./writing/i-didnt-want-to-pay-for-a-captions/');
+    const films = page.locator('.article-film');
+    await expect(films).toHaveCount(2);
+    await expect(films.nth(0).locator('a[href*="gAHFcs5OWRI"]')).toBeVisible();
+    await expect(films.nth(1).locator('a[href*="0LxIkwrVjOI"]')).toBeVisible();
+  });
 });

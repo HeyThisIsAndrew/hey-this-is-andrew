@@ -9,6 +9,7 @@
  * The photo wall renders only once `hasAuthenticStmPhotos()` returns true.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import PhotoCredit from '../../components/PhotoCredit.astro';
 import PhotoElevator from '@andrew/ui/PhotoElevator.astro';
 import SectionHeader from '@andrew/ui/SectionHeader.astro';
 import BrandScene from '../../components/BrandScene.astro';
@@ -16,13 +17,12 @@ import {
   STM_GUIDE_AREAS,
   STM_META,
   STM_SOCIAL_LINKS,
-  getStmHeroPhoto,
+  stmEnvironment,
   getStmPhotos,
   hasAuthenticStmPhotos,
 } from '../../data/stm';
 import { homeUrl } from '../../data/nav';
 
-const heroPhoto = getStmHeroPhoto();
 const hasPhotos = hasAuthenticStmPhotos();
 const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
 ---
@@ -34,23 +34,25 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
   topLabel="Overview"
   noindex={true}
 >
-  {heroPhoto ? (
   <BrandScene
     brand="sip-the-magic"
     scenes={[
       {
         id: 'hero',
-        src: heroPhoto,
-        position: '50% 45%',
-        overlayOpacity: 0.52,
+        src: stmEnvironment,
+        position: '87% 50%',
+        overlayOpacity: 0.08,
         softness: '0px',
-        tint: 'radial-gradient(ellipse 70% 56% at 50% 24%, rgba(201, 169, 110, 0.16), transparent 72%)',
+        tint: 'linear-gradient(30deg, #010714ee 6%, #01071480 42%, transparent 70%)',
       },
       {
         id: 'drink-diaries',
         triggerIds: ['connect'],
-        void: true,
-        tint: 'radial-gradient(ellipse 68% 52% at 50% 18%, rgba(201, 169, 110, 0.13), transparent 70%)',
+        src: elevatorPhotos[1]?.image ?? stmEnvironment,
+        position: '50% 88%',
+        overlayOpacity: 0.44,
+        softness: '2px',
+        tint: 'linear-gradient(#03183640, #020919a8)',
       },
     ]}
   >
@@ -89,6 +91,7 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
           lede="Field photography from Disneyland, Disney California Adventure, and Downtown Disney."
           headerVariant="rule"
         />
+        <PhotoCredit photos={elevatorPhotos} />
       </div>
     )}
 
@@ -162,9 +165,6 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
     </section>
   </div>
   </BrandScene>
-  ) : (
-  <div class="stm-page" data-brand-id="sip-the-magic"></div>
-  )}
 </BaseLayout>
 
 <style>
@@ -194,10 +194,8 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
 
   .stm-hero {
     position: relative;
-    min-height: clamp(28rem, 64dvh, 42rem);
-    padding-top: calc(var(--nav-h, 6.9rem) + clamp(2rem, 4vw, 4rem));
-    padding-bottom: clamp(2.5rem, 5vw, 4rem);
-    padding-inline: clamp(12px, 4vw, 64px);
+    min-height: max(580px, calc(95svh - var(--nav-full-h)));
+    padding: 26svh clamp(20px, 6vw, 124px) clamp(44px, 8vh, 110px);
     display: flex;
     align-items: flex-end;
     border-bottom: 0;
@@ -213,22 +211,9 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
     flex-direction: column;
     align-items: flex-start;
     gap: 1rem;
-    padding: clamp(1.75rem, 3vw, 3rem);
-    box-sizing: border-box;
-    background-color: #121214;
-    border: 1px solid rgba(245, 239, 230, 0.22);
-    border-radius: 0;
-    box-shadow:
-      inset 0 1px 0 rgba(245, 239, 230, 0.14),
-      0 8px 24px rgba(0, 0, 0, 0.28),
-      0 32px 80px rgba(0, 0, 0, 0.44);
-  }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .stm-hero-inner {
-      background-color: rgba(14, 12, 10, 0.62);
-      -webkit-backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-      backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-    }
+    width: 100%;
+    padding: 0;
+    text-shadow: 0 3px 16px #000, 0 1px 4px #000;
   }
 
   .stm-wordmark {
@@ -258,10 +243,10 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
 
   .stm-hero-title {
     margin: 0;
-    max-width: 22ch;
+    max-width: 17ch;
     font-family: var(--stm-font-display);
     font-weight: 700;
-    font-size: var(--fs-hero, clamp(2.375rem, 1.2rem + 3.2vw, 4.75rem));
+    font-size: clamp(42px, 6vw, 112px);
     line-height: 0.98;
     text-transform: uppercase;
     letter-spacing: 0.01em;
@@ -347,13 +332,12 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .stm-section > .container::before {
-      background-color: rgba(14, 12, 10, 0.62);
+      background-color: rgba(6, 15, 29, 0.48);
       -webkit-backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
       backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
     }
   }
   @media (prefers-reduced-transparency: reduce) {
-    .stm-hero-inner,
     .stm-section > .container::before {
       background-color: #141414;
       -webkit-backdrop-filter: none;
@@ -371,13 +355,8 @@ const elevatorPhotos = hasPhotos ? getStmPhotos() : [];
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    padding: clamp(1.5rem, 2.5vw, 2.25rem);
-    border: 1px solid var(--stm-border);
-    background: rgba(14, 12, 10, 0.56);
-    box-shadow:
-      inset 0 1px 0 rgba(245, 239, 230, 0.14),
-      0 12px 30px -12px rgba(0, 0, 0, 0.68);
-    border-radius: 0;
+    padding: 1.5rem 0;
+    border-top: 1px solid var(--stm-border);
   }
 
   .stm-place-index {
