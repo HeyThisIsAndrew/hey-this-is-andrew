@@ -58,7 +58,7 @@ test.describe('Build Journal & the article reader', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('/writing/<slug>/ renders ArticleReader, ToC, BlogPosting JSON-LD, and SubstackGallery lightbox', async ({
+  test('/writing/<slug>/ renders wide editorial magazine opening, reading ToC, More Writing footer, BlogPosting JSON-LD, and SubstackGallery lightbox', async ({
     page,
     viewport,
   }) => {
@@ -69,7 +69,21 @@ test.describe('Build Journal & the article reader', () => {
     await page.goto('./writing/scaling-a-one-person-brand-with-open/');
     await page.waitForLoadState('networkidle');
 
+    await expect(page.locator('article h1')).toHaveCount(1);
     await expect(page.locator('article h1')).toBeVisible();
+    await expect(page.locator('.article-editorial-open .article-back-link')).toHaveAttribute('href', /\/writing\/$/);
+    await expect(page.locator('.article-editorial-open')).toContainText('By Andrew Baxter');
+    await expect(page.locator('.article-reader-rail')).toHaveCount(0);
+    await expect(page.locator('.article-related-section')).toBeVisible();
+    await expect(page.locator('.article-footer-nav a', { hasText: 'All articles' })).toHaveAttribute('href', /\/writing\/archive\/$/);
+
+    if ((viewport?.width ?? 1440) >= 1024) {
+      const widths = await page.evaluate(() => ({
+        open: document.querySelector('.article-editorial-open')!.getBoundingClientRect().width,
+        prose: document.querySelector('.article-prose')!.getBoundingClientRect().width,
+      }));
+      expect(widths.open, 'editorial opening wider than prose column').toBeGreaterThan(widths.prose + 200);
+    }
 
     const hasBlogPostingSchema = await page.evaluate(() => {
       const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));

@@ -341,4 +341,29 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     await card2.locator('.brand-tile-cta').click();
     await expect(page).toHaveURL(/\/brands\/sip-the-magic\/$/);
   });
+
+  test('photographic BrandScene environments render across homepage, brand directory, and brand landing pages', async ({ page }) => {
+    const sceneRoutes = [
+      './',
+      './brands/',
+      './brands/be-unconventional-hq/',
+      './ccc/',
+      './brands/sip-the-magic/',
+    ];
+    for (const route of sceneRoutes) {
+      await page.goto(route);
+      const scene = page.locator('[data-brand-scene]');
+      await expect(scene, `${route}: has BrandScene`).toHaveCount(1);
+      const backdrop = scene.locator('.brand-scene-backdrop');
+      await expect(backdrop, `${route}: backdrop aria-hidden`).toHaveAttribute('aria-hidden', 'true');
+      const img = backdrop.locator('img');
+      await expect.poll(
+        () => img.evaluate((el) => {
+          const im = el as HTMLImageElement;
+          return im.complete && im.naturalWidth > 0;
+        }),
+        { message: `${route}: BrandScene background image loads` },
+      ).toBe(true);
+    }
+  });
 });
