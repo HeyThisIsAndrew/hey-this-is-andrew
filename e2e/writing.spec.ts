@@ -14,11 +14,11 @@ test.describe('Build Journal & the article reader', () => {
     await expect(line).toBeInViewport();
     await expect(page.locator('main h2')).toHaveText(['Notes from the build', "What I'm building now", 'Goals']);
 
-    // Latest 3 articles ONLY on /writing/, sorted newest first.
+    // Lead article + 3-card row on /writing/, sorted newest first.
     const cards = page.locator('#writing .bip-list > li');
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(4);
     const dates = (await page.locator('#writing [data-vct-meta]').allTextContents()).map((d) => Date.parse(d));
-    expect(dates).toHaveLength(3);
+    expect(dates).toHaveLength(4);
     expect(dates).toEqual([...dates].sort((a, b) => b - a));
 
     // What I'm building: a status and one link each.

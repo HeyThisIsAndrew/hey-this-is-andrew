@@ -4,12 +4,14 @@ import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import beCrown from '../../assets/brand-logos/be-hq-crown-color.svg';
 import { childBrands } from '../../data/brands';
+import { hasAuthenticStmPhotos } from '../../data/stm';
 import { homeUrl } from '../../data/nav';
 import type { ImageMetadata } from 'astro';
 import type { RemoteImage } from '@andrew/ui/types';
 
 const sources = (image: ImageMetadata | RemoteImage) =>
   'remote' in image ? { src: image.src, width: image.width, height: image.height } : { src: image };
+const stmHasPhotos = hasAuthenticStmPhotos();
 ---
 
 <BaseLayout
@@ -27,7 +29,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
         {childBrands.map((brand, i) => {
           const href = brand.id === 'ccc' ? `${homeUrl}ccc/` : brand.url;
           const isStm = brand.id === 'sip-the-magic';
-          const visual = brand.mediaSrc ?? brand.logoSrc;
+          const visual = isStm && !stmHasPhotos ? null : (brand.mediaSrc ?? brand.logoSrc);
           const isContain = !isStm && brand.mediaFit === 'contain';
           const hasSocials = isStm && Boolean(brand.links && brand.links.length > 0);
           const ctaLabel = brand.cta && brand.cta !== 'Explore' ? brand.cta : `Explore ${brand.name}`;
@@ -145,9 +147,9 @@ const sources = (image: ImageMetadata | RemoteImage) =>
   .brands-cinematic-wrap {
     --peek-room: clamp(28px, 5vw, 52px);
     width: 100%;
-    max-width: 1520px;
+    max-width: none;
     margin-inline: auto;
-    padding: clamp(20px, 2.4vw, 36px) var(--ht-gutter, clamp(16px, 3vw, 56px)) clamp(28px, 3.2vw, 48px);
+    padding: clamp(20px, 2.2vw, 36px) clamp(16px, 2.8vw, 64px) clamp(28px, 3.2vw, 52px);
     box-sizing: border-box;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
@@ -332,7 +334,22 @@ const sources = (image: ImageMetadata | RemoteImage) =>
   }
 
   .is-stm .brand-tile-visual {
-    background: #0c0c0d;
+    background-color: #020816;
+    background-image:
+      radial-gradient(ellipse 76% 64% at 50% 28%, rgba(44, 108, 206, 0.34) 0%, rgba(16, 48, 106, 0.16) 46%, transparent 76%),
+      radial-gradient(circle at 22% 48%, rgba(255, 206, 128, 0.18) 0%, transparent 18%),
+      radial-gradient(circle at 76% 36%, rgba(255, 214, 148, 0.16) 0%, transparent 14%),
+      linear-gradient(180deg, transparent 58%, rgba(255, 224, 174, 0.14) 58%, rgba(255, 224, 174, 0.14) calc(58% + 1px), transparent calc(58% + 1px)),
+      radial-gradient(ellipse 90% 42% at 50% 82%, rgba(24, 82, 168, 0.28) 0%, transparent 72%),
+      linear-gradient(180deg, #040d22 0%, #020817 58%, #010510 100%);
+  }
+
+  .is-stm .brand-tile-teaser {
+    background: transparent;
+  }
+
+  .is-stm .brand-tile-teaser :global(svg) {
+    display: none;
   }
 
   .brand-tile-teaser {
@@ -560,7 +577,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
     gap: 0.24em;
     font-family: 'Oswald', 'Arial Narrow', sans-serif;
     font-weight: 600;
-    font-size: clamp(20px, 1.55vw, 24px);
+    font-size: clamp(20px, 1.45vw, 30px);
     letter-spacing: 0.045em;
     line-height: 1;
     white-space: nowrap;
@@ -752,7 +769,7 @@ const sources = (image: ImageMetadata | RemoteImage) =>
       max-height: none;
       opacity: 1;
       pointer-events: auto;
-      min-height: clamp(560px, 70svh, 900px);
+      min-height: clamp(620px, calc(100svh - var(--nav-full-h, 105px) - 210px), 1320px);
       transform: none;
       display: grid;
       grid-template-rows: auto minmax(120px, 1fr) auto;
