@@ -284,4 +284,61 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.photo-section')).not.toHaveClass(/is-fullscreen/);
   });
+
+  test('/brands/ mobile carousel swipes smoothly starting over stretched CTAs without accidental navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./brands/');
+    await page.evaluate(() => document.fonts.ready);
+
+    const card0 = page.locator('[data-brand-id="be"]');
+    const card1 = page.locator('[data-brand-id="ccc"]');
+    const card2 = page.locator('[data-brand-id="sip-the-magic"]');
+    const ind0 = page.locator('.brand-deck-indicator[data-brand-index="0"]');
+    const ind1 = page.locator('.brand-deck-indicator[data-brand-index="1"]');
+    const ind2 = page.locator('.brand-deck-indicator[data-brand-index="2"]');
+
+    await expect(card0).toHaveAttribute('data-depth', '0');
+    await expect(ind0).toHaveAttribute('aria-current', 'true');
+
+    const dragCard = async (locator: typeof card0, dx: number) => {
+      const box = await locator.boundingBox();
+      expect(box).toBeTruthy();
+      const startX = box!.x + box!.width * 0.5;
+      const startY = box!.y + box!.height * 0.5;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + dx * 0.35, startY + 2, { steps: 3 });
+      await page.mouse.move(startX + dx, startY + 3, { steps: 6 });
+      await page.mouse.up();
+    };
+
+    // Drag left starting right on card 0's full-card stretched CTA
+    await dragCard(card0, -140);
+    await expect(page).toHaveURL(/\/brands\/$/);
+    await expect(card1).toHaveAttribute('data-depth', '0');
+    await expect(ind1).toHaveAttribute('aria-current', 'true');
+
+    // Drag left again from center of card 1 to reach Sip the Magic
+    await dragCard(card1, -140);
+    await expect(page).toHaveURL(/\/brands\/$/);
+    await expect(card2).toHaveAttribute('data-depth', '0');
+    await expect(ind2).toHaveAttribute('aria-current', 'true');
+
+    // Drag right from center of card 2 to return to CCC
+    await dragCard(card2, 140);
+    await expect(page).toHaveURL(/\/brands\/$/);
+    await expect(card1).toHaveAttribute('data-depth', '0');
+    await expect(ind1).toHaveAttribute('aria-current', 'true');
+
+    // Tap right-hand peeking area to advance to Sip the Magic
+    const card1Box = await card1.boundingBox();
+    expect(card1Box).toBeTruthy();
+    await page.mouse.click(card1Box!.x + card1Box!.width + 12, card1Box!.y + card1Box!.height * 0.5);
+    await expect(card2).toHaveAttribute('data-depth', '0');
+    await expect(ind2).toHaveAttribute('aria-current', 'true');
+
+    // Verify clean tap (no drag) on Sip the Magic CTA still navigates
+    await card2.locator('.brand-tile-cta').click();
+    await expect(page).toHaveURL(/\/brands\/sip-the-magic\/$/);
+  });
 });
