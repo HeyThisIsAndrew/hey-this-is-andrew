@@ -390,17 +390,22 @@ test.describe('Personal spatial material & accessibility contracts', () => {
       await expect(backdrop, `${route}: backdrop aria-hidden`).toHaveAttribute('aria-hidden', 'true');
       const layers = backdrop.locator('.brand-scene-layer');
       expect(await layers.count(), `${route}: has multiple crossfade layers`).toBeGreaterThanOrEqual(2);
-      const imgs = backdrop.locator('img');
-      const imgCount = await imgs.count();
-      expect(imgCount, `${route}: has at least one scene image`).toBeGreaterThanOrEqual(1);
-      for (let i = 0; i < imgCount; i++) {
-        await expect.poll(
-          () => imgs.nth(i).evaluate((el) => {
-            const im = el as HTMLImageElement;
-            return im.complete && im.naturalWidth > 0;
-          }),
-          { message: `${route}: scene image ${i} loads` },
-        ).toBe(true);
+      if (route === './brands/be-unconventional-hq/') {
+        await expect(backdrop.locator('.brand-scene-layer[data-scene-id="hero"]')).toHaveClass(/is-void/);
+        await expect(backdrop.locator('.brand-scene-layer[data-scene-id="hero"] img')).toHaveCount(0);
+      } else {
+        const imgs = backdrop.locator('img');
+        const imgCount = await imgs.count();
+        expect(imgCount, `${route}: has at least one scene image`).toBeGreaterThanOrEqual(1);
+        for (let i = 0; i < imgCount; i++) {
+          await expect.poll(
+            () => imgs.nth(i).evaluate((el) => {
+              const im = el as HTMLImageElement;
+              return im.complete && im.naturalWidth > 0;
+            }),
+            { message: `${route}: scene image ${i} loads` },
+          ).toBe(true);
+        }
       }
     }
 

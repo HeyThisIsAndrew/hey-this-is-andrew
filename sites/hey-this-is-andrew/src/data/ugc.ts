@@ -17,9 +17,9 @@ const GROUPS: { id: string; name: string; line: string; picks: Pick[] }[] = [
     name: 'Gear',
     line: 'Microphones, tested and unboxed.',
     picks: [
+      { id: 'IIlvw2V3qCI', name: 'Shure MV6 Gen 2', made: 'First listen right out of the box with zero mixing, filmed at my desk.' },
       { id: '-338FyxzqmQ', name: 'Sony ECM-M1', made: 'A hands-only walkthrough on my Sony A7CR, with the features called out on screen.' },
       { id: '4KaJm3Zz6oo', name: 'Hollyland Lark A1', made: 'An ASMR unboxing, filmed up close.' },
-      { id: 'IyFyLJEKClc', name: 'Shure MV88', made: "An outdoor sound test against my iPhone's own mic, talking to camera." },
     ],
   },
   {
@@ -52,7 +52,7 @@ export const UGC_GROUPS = GROUPS.map((group) => ({
   line: group.line,
   videos: group.picks.flatMap(({ id, name, made, frame = 'oar2' }) => {
     const short = shorts.get(id);
-    return short ? [{ ...short, src: `https://i.ytimg.com/vi/${id}/${frame}.jpg`, date: '', note: { name, text: made } }] : [];
+    return short ? [{ ...short, src: `https://i.ytimg.com/vi/${id}/${frame}.jpg`, date: short.date || '', note: { name, text: made } }] : [];
   }),
 })).filter((group) => group.videos.length > 0);
 

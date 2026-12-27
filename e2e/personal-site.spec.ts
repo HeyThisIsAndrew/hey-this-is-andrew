@@ -75,14 +75,8 @@ test.describe('Homepage', () => {
       if (!(await panel.evaluate((el) => el.classList.contains('is-open')))) await panel.click();
       await expect(panel).toHaveClass(/is-open/);
 
-      // Full-bleed theater environment (never distressed be-logo.png or camera gear)
-      const bgImg = panel.locator('.bacc-media img');
-      await expect.poll(() =>
-        bgImg.evaluate((el) => {
-          const im = el as HTMLImageElement;
-          return im.complete && im.naturalWidth > 0 && !/be-logo|sony|camera|mic/i.test(im.currentSrc);
-        }),
-      ).toBe(true);
+      // Crown-banner crimson-obsidian atmosphere (zero AI theater image or camera gear)
+      await expect(panel.locator('.bacc-media img')).toHaveCount(0);
 
       // Reconstructed HQ Dispatch wordmark renders via ::before and fits inside viewport
       await expect.poll(() =>
