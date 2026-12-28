@@ -14,11 +14,11 @@ test.describe('Build Journal & the article reader', () => {
     await expect(line).toBeInViewport();
     await expect(page.locator('main h2')).toHaveText(['Notes from the build', "What I'm building now", 'Goals']);
 
-    // Latest 3 articles ONLY on /writing/, sorted newest first.
+    // Lead article + 3-card row on /writing/, sorted newest first.
     const cards = page.locator('#writing .bip-list > li');
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(4);
     const dates = (await page.locator('#writing [data-vct-meta]').allTextContents()).map((d) => Date.parse(d));
-    expect(dates).toHaveLength(3);
+    expect(dates).toHaveLength(4);
     expect(dates).toEqual([...dates].sort((a, b) => b - a));
 
     // What I'm building: a status and one link each.
@@ -73,7 +73,9 @@ test.describe('Build Journal & the article reader', () => {
     await expect(page.locator('article h1')).toBeVisible();
     await expect(page.locator('.article-editorial-open .article-back-link')).toHaveAttribute('href', /\/writing\/$/);
     await expect(page.locator('.article-editorial-open')).toContainText('By Andrew Baxter');
-    await expect(page.locator('.article-reader-rail')).toHaveCount(0);
+    await expect(page.locator('.article-rail-left')).toContainText('Stay Updated');
+    await expect(page.locator('.article-reader-rail')).toContainText('Referrals & Tools');
+    await expect(page.locator('.article-reader-rail .article-ref-item')).toHaveCount(7);
     await expect(page.locator('.article-related-section')).toBeVisible();
     await expect(page.locator('.article-footer-nav a', { hasText: 'All articles' })).toHaveAttribute('href', /\/writing\/archive\/$/);
 
@@ -173,5 +175,13 @@ test.describe('Build Journal & the article reader', () => {
     await firstResult.click();
     await expect(page).toHaveURL(/\/writing\/$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Build Journal' })).toBeVisible();
+  });
+
+  test('captions article restores click-to-play YouTube embeds', async ({ page }) => {
+    await page.goto('./writing/i-didnt-want-to-pay-for-a-captions/');
+    const films = page.locator('.article-film');
+    await expect(films).toHaveCount(2);
+    await expect(films.nth(0).locator('a[href*="gAHFcs5OWRI"]')).toBeVisible();
+    await expect(films.nth(1).locator('a[href*="0LxIkwrVjOI"]')).toBeVisible();
   });
 });

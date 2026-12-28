@@ -8,8 +8,7 @@ import type { LinksHubTile } from '@andrew/ui/types';
 import { SOCIAL_ICONS } from '@andrew/ui/icons';
 import NewsletterSignup from '../components/NewsletterSignup.astro';
 import cccPour from '../assets/hero-media/ccc-pour.jpg';
-import stmHero from '../assets/sip-the-magic/stm-brand-hero.jpg';
-import hqLogo from '../assets/brand-logos/be-hq-crown.png';
+import hqLogo from '../assets/brand-logos/be-hq-crown-color.svg';
 import cccLogo from '../assets/brand-logos/ccc-logo.png';
 import { PERSONAL_BRAND } from '../data/brand';
 import { RESUME_HREF, SOCIALS, WORK_WITH_ME_HREF, PRIVACY_HREF, ACCESSIBILITY_HREF, homeUrl } from '../data/nav';
@@ -25,13 +24,12 @@ const picture = async (src: ImageMetadata, widths: number[], format: 'webp' | 'p
   const img = await getImage({ src, widths, width: widths[widths.length - 1], format });
   return { src: img.src, srcset: img.srcSet.attribute, width: Number(img.attributes.width), height: Number(img.attributes.height) };
 };
-const [logo, cccArt, stmArt, hqMark, cccMark] = await Promise.all([
+const [logo, cccArt, cccMark] = await Promise.all([
   getImage({ src: PERSONAL_BRAND.logo, width: 600, format: 'png' }),
   picture(cccPour, [280, 560]),
-  picture(stmHero, [280, 560]),
-  picture(hqLogo, [320], 'png'),
   picture(cccLogo, [320], 'png'),
 ]);
+const hqMark = { src: hqLogo.src, width: hqLogo.width, height: hqLogo.height };
 
 const date = (iso: string) => formatFeedDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' });
 const videos = getVideos(3);
@@ -73,7 +71,7 @@ const youtube = accounts.find((s) => s.label === 'YouTube');
     brands={[
       { name: 'BE Unconventional HQ', href: `${base}/brands/be-unconventional-hq/`, logo: hqMark, accent: 'var(--be-red, #e60000)' },
       { name: 'Capture Create Caffeinate', href: `${base}/ccc/`, logo: cccMark, art: cccArt, accent: 'var(--ccc-gold, #c9a96e)' },
-      { name: 'Sip the Magic', href: `${base}/brands/sip-the-magic/`, art: stmArt, accent: 'rgba(255,255,255,0.4)' },
+      { name: 'Sip the Magic', href: `${base}/brands/sip-the-magic/`, accent: 'rgba(130, 184, 255, 0.72)' },
     ]}
     tilesHeading="From the build"
     tiles={tiles}
@@ -95,8 +93,91 @@ const youtube = accounts.find((s) => s.label === 'YouTube');
 </BaseLayout>
 
 <style>
+  /* visionOS optical-glass spatial redesign for /links/ */
+  :global(#site .lh) {
+    background:
+      radial-gradient(ellipse 66% 42% at 50% 10%, rgba(218, 170, 68, 0.14) 0%, rgba(168, 122, 36, 0.05) 48%, transparent 74%),
+      radial-gradient(ellipse 54% 40% at 14% 48%, rgba(176, 18, 24, 0.11) 0%, transparent 66%),
+      radial-gradient(ellipse 54% 40% at 86% 68%, rgba(30, 84, 172, 0.12) 0%, transparent 68%),
+      #050507;
+  }
+  :global(#site .lh-primary),
+  :global(#site .lh-socials a),
+  :global(#site .lh-utility a),
+  :global(#site .lh-more),
+  :global(#site .lh-tool),
+  :global(#site .lh-newsletter .newsletter) {
+    background:
+      linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 44%, rgba(10, 12, 16, 0.62) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 0;
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    backdrop-filter: blur(22px) saturate(145%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 1px 0 0 rgba(255, 255, 255, 0.12), 0 14px 32px -10px rgba(0, 0, 0, 0.78);
+    transition: translate 220ms var(--ht-ease, ease), border-color 200ms ease, background-color 200ms ease, box-shadow 220ms var(--ht-ease, ease);
+  }
+  /* Keep brand tiles free of backdrop-filter and translate so hovering one card
+     never triggers GPU compositing flicker on neighboring tiles. */
+  :global(#site .lh-brands a) {
+    isolation: isolate;
+    contain: paint;
+    background:
+      linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 44%, rgba(10, 12, 16, 0.78) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-top: 2px solid var(--lh-accent, var(--ink));
+    border-radius: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 1px 0 0 rgba(255, 255, 255, 0.10), 0 14px 32px -10px rgba(0, 0, 0, 0.78);
+    transition: border-color 200ms ease, box-shadow 220ms var(--ht-ease, ease);
+  }
+  :global(#site .lh-brands a[href*="be-unconventional-hq"]) {
+    background:
+      radial-gradient(ellipse 78% 72% at 38% 95%, rgba(168, 8, 12, 0.42) 0%, transparent 72%),
+      linear-gradient(160deg, #100405 0%, #050203 100%);
+    border-color: rgba(214, 62, 66, 0.38);
+    border-top-color: var(--be-red, #e60000);
+  }
+  :global(#site .lh-brands a[href*="/ccc/"]) {
+    background:
+      linear-gradient(160deg, #1b1106 0%, #090603 100%);
+    border-color: rgba(218, 176, 94, 0.34);
+    border-top-color: var(--ccc-gold, #c9a96e);
+  }
+  :global(#site .lh-brands a[href*="sip-the-magic"]) {
+    background:
+      radial-gradient(ellipse 76% 64% at 50% 24%, rgba(44, 108, 206, 0.36) 0%, transparent 72%),
+      radial-gradient(circle at 24% 58%, rgba(255, 212, 140, 0.18) 0%, transparent 24%),
+      linear-gradient(180deg, #040d22 0%, #010510 100%);
+    border-color: rgba(142, 186, 255, 0.34);
+    border-top-color: rgba(130, 184, 255, 0.82);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(#site :is(.lh-primary, .lh-socials a, .lh-utility a, .lh-more, .lh-tool):hover) {
+      translate: 0 -3px;
+      border-color: rgba(255, 255, 255, 0.56);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62), 0 22px 44px -10px rgba(0, 0, 0, 0.9);
+    }
+    :global(#site .lh-brands a:hover) {
+      translate: none;
+      border-color: var(--lh-accent, rgba(255, 255, 255, 0.56));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.54), 0 20px 40px -10px rgba(0, 0, 0, 0.9);
+    }
+  }
+  :global(#site .lh-tile-art) {
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.8);
+  }
   /* The homepage signup, stacked to fit the column. */
   :global(#site .lh-newsletter .newsletter) { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 22px 20px; }
   :global(.lh-newsletter .newsletter-title) { font-size: clamp(1.6rem, 6vw, 30px); margin-bottom: 8px; }
   :global(.lh-newsletter .newsletter-lede) { font-size: max(0.95rem, 14px); line-height: 1.5; }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :global(#site :is(.lh-primary, .lh-socials a, .lh-utility a, .lh-more, .lh-tool, .lh-brands a, .lh-newsletter .newsletter)) {
+      background: #141414;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border-color: #888;
+    }
+  }
 </style>

@@ -21,7 +21,9 @@ typographic.
 | switchpod-ball-head.jpg | SwitchPod Ball Head (aluminum, 360 degree) | https://www.bhphotovideo.com/c/product/1607477-REG/switchpod_sp_ballhead_0_ball_head_for_dslr.html | used; exact model confirmed in the photo |
 | shure-mv6.jpg | Shure MV6 USB microphone (first generation) | https://www.sweetwater.com/store/detail/MV6--shure-mv6-usb-gaming-microphone | used; exact model confirmed in the photo |
 | rode-videomic-pro-plus.jpg | RODE VideoMic Pro+ | https://www.sweetwater.com/store/detail/VMicProRP--rode-videomic-pro-camera-mount-shotgun-microphone | used; exact model confirmed in the photo |
-| rode-videomicro.jpg | RODE VideoMicro (original) | https://www.sweetwater.com/store/detail/VideoMicro--rode-videomicro-camera-mount-compact-microphone | used; exact model confirmed in the photo |
+| rode-videomicro.jpg | RODE VideoMicro (original Gen 1) | https://edge.rode.com/images/page/122/modules/4116/R%C3%98DE_VideoMicro_3-QUARTER_1080x1080.png | used (2026-12); replaced mislabeled VideoMic GO II photo with official Gen 1 studio cutout (3.5mm coiled SC2 cable, no USB-C) |
+| double-oak-bifold-wallet.jpg | Double Oak Essentials Bifold Wallet | https://www.doubleoakessentials.com/products/bifold-wallet?variant=46358359474398 | used (2026-12); official studio shot composited onto #0D0D0D |
+| double-oak-signal-sling-bag.jpg | Double Oak Essentials Signal Sling Bag | https://www.doubleoakessentials.com/products/signal-sling-bag?variant=49467504099550 | used (2026-12); official studio shot composited onto #0D0D0D |
 | sony-ecm-m1.jpg | Sony ECM-M1 digital shotgun microphone, black | https://www.bhphotovideo.com/c/product/1776285-REG/sony_ecm_m1_on_camera_microphone.html | used; exact model confirmed in the photo |
 | sony-ecm-b1m.jpg | Sony ECM-B1M digital shotgun microphone, black | https://electronics.sony.com/imaging/imaging-accessories/camcorder-accessories/p/ecmb1m | used; exact model confirmed in the photo |
 | sony-wh-1000xm4.jpg | Sony WH-1000XM4 headphones, black | https://www.bhphotovideo.com/c/product/1629872-REG/sony_wh_1000xm4_wireless_noise_canceling_over_ear.html | used; exact model confirmed in the photo |

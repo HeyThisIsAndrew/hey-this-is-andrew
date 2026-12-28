@@ -1,4 +1,5 @@
 import type { AccordionPanel } from '@andrew/ui/types';
+import { stmEnvironment } from './stm';
 import rows from './brands.json';
 import { image } from './images';
 
@@ -70,7 +71,7 @@ export const childBrands: ChildBrand[] = (rows as BrandRow[]).map((b) => ({
   url: sitePath(b.url) ?? '',
   logoSrc: image(b.logo, `brands.json ${b.id}.logo`),
   wordmark: b.wordmark,
-  mediaSrc: image(b.media, `brands.json ${b.id}.media`) ?? null,
+  mediaSrc: b.id === 'sip-the-magic' ? stmEnvironment : image(b.media, `brands.json ${b.id}.media`) ?? null,
   mediaFit: b.mediaFit,
   teaserSvg: b.teaserArt ? TEASER_ART[b.teaserArt] : undefined,
   accent: b.accent || undefined,

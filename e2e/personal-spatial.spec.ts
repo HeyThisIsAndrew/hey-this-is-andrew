@@ -281,6 +281,27 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     await expect.poll(() => toggle.getAttribute('aria-label')).not.toBe(beforeLabel);
     await toggle.click();
     await expect.poll(() => toggle.getAttribute('aria-label')).toBe(beforeLabel);
+    // In wall mode, .photo-credit stays hidden
+    await expect(page.locator('.photo-hud .photo-credit')).toBeHidden();
+    // Clicking a photo zooms in and shows dimensional location metadata in .photo-hud
+    const visibleTile = await page.evaluate(() => {
+      const items = [...document.querySelectorAll<HTMLElement>('#photography .photo-item')];
+      const hit = items.find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top > 120 && r.bottom < 780 && r.left > 100 && r.right < 1340;
+      });
+      if (!hit) return null;
+      const r = hit.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    expect(visibleTile).toBeTruthy();
+    await page.mouse.click(visibleTile!.x, visibleTile!.y);
+    await expect(page.locator('.photo-section')).toHaveClass(/is-zoomed/);
+    await expect(page.locator('.photo-hud .photo-credit')).toBeVisible();
+    await expect(page.locator('.photo-hud .photo-credit strong')).not.toBeEmpty();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.photo-section')).not.toHaveClass(/is-zoomed/);
+    await expect(page.locator('.photo-hud .photo-credit')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('.photo-section')).not.toHaveClass(/is-fullscreen/);
   });
@@ -369,17 +390,22 @@ test.describe('Personal spatial material & accessibility contracts', () => {
       await expect(backdrop, `${route}: backdrop aria-hidden`).toHaveAttribute('aria-hidden', 'true');
       const layers = backdrop.locator('.brand-scene-layer');
       expect(await layers.count(), `${route}: has multiple crossfade layers`).toBeGreaterThanOrEqual(2);
-      const imgs = backdrop.locator('img');
-      const imgCount = await imgs.count();
-      expect(imgCount, `${route}: has at least one scene image`).toBeGreaterThanOrEqual(1);
-      for (let i = 0; i < imgCount; i++) {
-        await expect.poll(
-          () => imgs.nth(i).evaluate((el) => {
-            const im = el as HTMLImageElement;
-            return im.complete && im.naturalWidth > 0;
-          }),
-          { message: `${route}: scene image ${i} loads` },
-        ).toBe(true);
+      if (route === './brands/be-unconventional-hq/') {
+        await expect(backdrop.locator('.brand-scene-layer[data-scene-id="hero"]')).toHaveClass(/is-void/);
+        await expect(backdrop.locator('.brand-scene-layer[data-scene-id="hero"] img')).toHaveCount(0);
+      } else {
+        const imgs = backdrop.locator('img');
+        const imgCount = await imgs.count();
+        expect(imgCount, `${route}: has at least one scene image`).toBeGreaterThanOrEqual(1);
+        for (let i = 0; i < imgCount; i++) {
+          await expect.poll(
+            () => imgs.nth(i).evaluate((el) => {
+              const im = el as HTMLImageElement;
+              return im.complete && im.naturalWidth > 0;
+            }),
+            { message: `${route}: scene image ${i} loads` },
+          ).toBe(true);
+        }
       }
     }
 

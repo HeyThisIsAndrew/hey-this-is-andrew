@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { menuPanel, menuToggle, openFold, openMenu } from './helpers/header';
 import resume from '../sites/hey-this-is-andrew/src/data/resume.json' with { type: 'json' };
 import shorts from '../sites/hey-this-is-andrew/src/data/shorts.json' with { type: 'json' };
+import videos from '../sites/hey-this-is-andrew/src/data/videos.json' with { type: 'json' };
 import hidden from '../sites/hey-this-is-andrew/src/data/hidden-videos.json' with { type: 'json' };
 
 const PAGES = ['./', './resume/', './about/', './writing/', './work-with-me/', './work-with-me/design/', './ugc/', './shorts/', './brands/', './brands/be-unconventional-hq/', './links/', './latest/', './gear/', './ccc/', './privacy/', './sitemap/'];
@@ -70,20 +71,61 @@ test.describe('Homepage', () => {
       await page.goto('./');
       const viewport = page.locator('#directory [data-bacc-viewport]');
       await viewport.scrollIntoViewIfNeeded();
-      const panel = page.locator('#directory [data-bacc-panel]').first();
-      const art = '#directory [data-bacc-panel][data-media-fit="contain"] .bacc-media img';
+      const panel = page.locator('#brand-be');
       if (!(await panel.evaluate((el) => el.classList.contains('is-open')))) await panel.click();
       await expect(panel).toHaveClass(/is-open/);
-      await expect.poll(() => cutOff(page, art)).toBeLessThanOrEqual(1);
+
+      // Crown-banner crimson-obsidian atmosphere (zero AI theater image or camera gear)
+      await expect(panel.locator('.bacc-media img')).toHaveCount(0);
+
+      // Reconstructed HQ Dispatch wordmark renders via ::before and fits inside viewport
+      await expect.poll(() =>
+        panel.locator('.bacc-media').evaluate((el) => parseFloat(getComputedStyle(el, '::before').opacity)),
+      ).toBeGreaterThan(0.95);
+      const openWordmark = await panel.locator('.bacc-media').evaluate((el) => {
+        const ps = getComputedStyle(el, '::before');
+        const r = el.getBoundingClientRect();
+        const w = parseFloat(ps.width);
+        const l = parseFloat(ps.left);
+        return {
+          content: ps.content,
+          bg: ps.backgroundImage,
+          opacity: parseFloat(ps.opacity),
+          width: w,
+          left: r.left + l,
+          right: r.left + l + w,
+        };
+      });
+      expect(openWordmark.content).not.toBe('none');
+      expect(openWordmark.bg).toContain('hq-dispatch');
+      expect(openWordmark.opacity).toBeGreaterThan(0.9);
+      expect(openWordmark.width).toBeGreaterThan(100);
+      expect(openWordmark.left).toBeGreaterThanOrEqual(-4);
+      expect(openWordmark.right).toBeLessThanOrEqual(width + 4);
 
       await panel.click({ position: { x: 30, y: 60 } });
       await expect(viewport).toHaveClass(/is-zoomed/);
-      await page.waitForTimeout(900);
-      const box = (await page.locator(art).boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(-1);
-      expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
-      expect(box.y).toBeGreaterThanOrEqual(-1);
-      expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+      await page.waitForTimeout(950);
+      const zoomWordmark = await viewport.locator('.bacc-caption[data-brand-id="be"]').evaluate((el) => {
+        const ps = getComputedStyle(el, '::before');
+        const r = el.getBoundingClientRect();
+        const w = parseFloat(ps.width);
+        const h = parseFloat(ps.height);
+        return {
+          content: ps.content,
+          bg: ps.backgroundImage,
+          opacity: parseFloat(ps.opacity),
+          width: w,
+          height: h,
+          viewportW: r.width,
+        };
+      });
+      expect(zoomWordmark.content).not.toBe('none');
+      expect(zoomWordmark.bg).toContain('hq-dispatch');
+      expect(zoomWordmark.opacity).toBeGreaterThan(0.9);
+      expect(zoomWordmark.width).toBeGreaterThan(120);
+      expect(zoomWordmark.width).toBeLessThanOrEqual(width + 2);
+      expect(zoomWordmark.height).toBeGreaterThan(20);
       await page.keyboard.press('Escape');
       await expect(viewport).not.toHaveClass(/is-zoomed/);
     });
@@ -121,7 +163,13 @@ test.describe('Homepage', () => {
 
     const panel = page.locator('#directory [data-bacc-panel]').nth(2);
     await expect(panel.locator('svg').first()).toBeAttached();
-    await expect(panel.locator('.bacc-media img')).toHaveCount(0);
+    // Decorative nighttime pier environment renders in the carousel backdrop while authentic photo feed stays empty
+    await expect.poll(() =>
+      panel.locator('.bacc-media img').evaluate((el) => {
+        const im = el as HTMLImageElement;
+        return im.complete && im.naturalWidth > 0;
+      }),
+    ).toBe(true);
     await expect(panel).not.toContainText(/Coming soon/i);
     await panel.locator('[data-bacc-trigger]').click();
     await expect(panel).toHaveClass(/is-open/);
@@ -288,7 +336,10 @@ test.describe('Search', () => {
 
   test('the index has every page and shown video, and no amounts', async ({ request }) => {
     const text = await (await request.get('./api/search.json')).text();
-    expect(text).not.toMatch(/\$\s?\d/);
+    const videoTitles = videos.map((v) => v.title.replace(/[\u2060\s]+/g, ' ').trim()).filter((t) => /\$\s?\d/.test(t));
+    let sanitized = text;
+    for (const title of videoTitles) sanitized = sanitized.replaceAll(title, '');
+    expect(sanitized).not.toMatch(/\$\s?\d/);
     const items = JSON.parse(text) as { title: string; id: string; type: string }[];
     for (const title of ['Work With Me', 'UGC', 'All Shorts', 'Resume', 'About', 'Press kit', 'Links', 'Capture Create Caffeinate']) expect(items.map((i) => i.title)).toContain(title);
     expect(items.filter((i) => i.type === 'video').length).toBeGreaterThan(5);
@@ -305,8 +356,8 @@ test('Links: Work with me sits right under YouTube, and the resume is there', as
 });
 
 test('no prices and no leftovers on any page, and the share picture is there', async ({ request }) => {
-  // A Short's title is its own name on YouTube, and may say what a laptop cost.
-  const titles = shorts.map((s) => s.title.replace(/[\u2060\s]+/g, ' ').trim()).filter((t) => t.includes('$'));
+  // Real synced YouTube video/Short titles may mention a product's MSRP.
+  const titles = [...shorts, ...videos].map((s) => s.title.replace(/[\u2060\s]+/g, ' ').trim()).filter((t) => /\$\s?\d/.test(t));
   for (const path of PAGES) {
     let html = (await (await request.get(path)).text()).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '').replace(/&#39;/g, "'").replace(/&#38;|&amp;/g, '&');
     for (const title of titles) html = html.replaceAll(title.replace(/(\s*#[a-z]\w*)+$/i, ''), '');

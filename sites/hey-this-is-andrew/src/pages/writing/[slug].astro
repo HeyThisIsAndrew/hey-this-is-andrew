@@ -1,6 +1,11 @@
 ---
+import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import ArticleReader from '@andrew/ui/ArticleReader.astro';
+import InlineVideo from '../../components/InlineVideo.astro';
+import TableOfContents from '@andrew/ui/TableOfContents.astro';
+import SubstackGallery from '@andrew/ui/SubstackGallery.astro';
+import { ALL_REFERRAL_PICKS } from '../../data/storefront';
+import { YOUTUBE_CHANNEL_URL, SOCIALS, UGC_HREF, WORK_WITH_ME_HREF } from '../../data/nav';
 import {
   RESERVED_SLUGS,
   SUBSTACK_PUBLICATION_URL,
@@ -81,6 +86,18 @@ const related = getRelatedArticles(article.slug, article.category, 3).map((item)
   };
 });
 const hasToc = entries.length >= 2;
+const minutes = Math.max(1, Math.ceil(html.replace(/<[^>]*>/g, ' ').trim().split(/\s+/).length / 220));
+// The importer preserves YouTube IDs as inert elements. Render only its
+// strict marker, keeping the surrounding sanitized Substack markup intact.
+const parts = html.split(/<youtube-embed video-id="([A-Za-z0-9_-]{11})"><\/youtube-embed>/g);
+
+const sitePromos = [
+  { label: 'Gear & Kit', desc: 'Cameras, audio & studio tools.', href: `${base}/gear/` },
+  { label: 'UGC Portfolio', desc: 'Product videos for brands.', href: UGC_HREF },
+  { label: 'Brands', desc: 'HQ, CCC & Sip the Magic.', href: `${base}/brands/` },
+  { label: 'Work With Me', desc: 'Rates, projects & hiring.', href: WORK_WITH_ME_HREF },
+];
+const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Substack'].includes(s.label));
 ---
 
 <BaseLayout
@@ -92,7 +109,7 @@ const hasToc = entries.length >= 2;
   <article class="writing-reader-page">
       <script type="application/ld+json" set:html={JSON.stringify(articleJsonLd)} />
 
-      {/* Wide 12-column editorial magazine opening above ArticleReader */}
+      {/* Wide 12-column editorial magazine opening above dual-rail reading layout */}
       <header class:list={['article-editorial-open', { 'has-cover': Boolean(coverSrc) }]}>
         <div class="article-open-meta">
           <nav class="article-back-nav" aria-label="Breadcrumb">
@@ -122,6 +139,8 @@ const hasToc = entries.length >= 2;
             <span class="article-author">By Andrew Baxter</span>
             <span class="dot" aria-hidden="true">&middot;</span>
             <time datetime={article.isoDate}>{article.date}</time>
+            <span aria-hidden="true">·</span>
+            <span>{minutes} min read</span>
           </div>
         </div>
 
@@ -142,22 +161,131 @@ const hasToc = entries.length >= 2;
         )}
       </header>
 
-      {/* Distraction-free reading column with sticky left ToC (no competing right rail) */}
-      <div class:list={['article-reading-shell', { 'has-toc': hasToc }]}>
-        <ArticleReader toc={entries} enableGallery={true}>
-          <Fragment set:html={html} />
-        </ArticleReader>
+      {/* Dual side-panel editorial reading shell beneath the header divider */}
+      <div class="article-reading-shell">
+        {hasToc && (
+          <details class="article-contents">
+            <summary>In this article</summary>
+            <nav aria-label="Article sections">
+              {entries.map((entry) => <a href={`#${entry.id}`}>{entry.text}</a>)}
+            </nav>
+          </details>
+        )}
+
+        <div class="article-reader-layout has-rail has-toc">
+          {/* LEFT RAIL: Contents + Stay Updated */}
+          <aside class="article-rail article-rail-left" aria-label="Article navigation and updates">
+            <div class="article-rail-sticky">
+              {hasToc && (
+                <div class="article-reader-toc">
+                  <TableOfContents entries={entries} title="Contents" />
+                </div>
+              )}
+
+              <section class="article-side-card" data-ht-surface="panel" aria-labelledby="stay-updated-heading">
+                <p id="stay-updated-heading" class="article-rail-head font-mono">Stay Updated</p>
+                <p class="article-side-copy">New builds, honest gear reviews, and field notes as they land.</p>
+                <div class="article-stay-actions">
+                  <a
+                    class="article-rail-cta"
+                    href={`${SUBSTACK_PUBLICATION_URL}/subscribe`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Subscribe on Substack &rarr;
+                  </a>
+                  <a
+                    class="article-rail-cta article-rail-cta--ghost"
+                    href={`${YOUTUBE_CHANNEL_URL}?sub_confirmation=1`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Follow on YouTube &#8599;
+                  </a>
+                </div>
+                <ul class="article-stay-socials" role="list" aria-label="Social channels">
+                  {staySocials.map((s) => (
+                    <li>
+                      <a href={s.href} target="_blank" rel="noopener noreferrer">{s.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          </aside>
+
+          {/* CENTER COLUMN: Prose body + inline click-to-play videos */}
+          <div class="article-reader-column">
+            <div class="article-prose">
+              {parts.map((part, i) => i % 2 === 0 ? <Fragment set:html={part} /> : (
+                <figure class="article-film">
+                  <InlineVideo videoId={part} title={`video ${(i + 1) / 2} in ${title}`} />
+                  <figcaption><a href={`https://www.youtube.com/watch?v=${part}`} target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+
+          {/* RIGHT RAIL: Explore Site + Referrals & Tools */}
+          <aside class="article-rail article-reader-rail article-rail-right" aria-label="Referrals and site links">
+            <div class="article-rail-sticky">
+              <section class="article-side-card" data-ht-surface="panel" aria-labelledby="referrals-heading">
+                <p id="referrals-heading" class="article-rail-head font-mono">Referrals &amp; Tools</p>
+                <p class="article-rail-disclosure">
+                  Affiliate links may earn a small commission at no extra cost to you.
+                </p>
+                <ul class="article-ref-list" role="list">
+                  {ALL_REFERRAL_PICKS.map((item) => (
+                    <li class="article-ref-item">
+                      <a
+                        class="article-ref-link"
+                        href={item.url}
+                        target="_blank"
+                        rel={item.affiliate === false ? 'noopener noreferrer' : 'noopener noreferrer sponsored'}
+                      >
+                        {item.logo ? (
+                          <span class="article-ref-logo">
+                            <Image src={item.logo} alt="" loading="lazy" decoding="async" />
+                          </span>
+                        ) : (
+                          <span class="article-ref-badge font-mono">{item.badge || 'PICK'}</span>
+                        )}
+                        <span class="article-ref-meta">
+                          <strong>{item.title}</strong>
+                          <small>{item.affiliate === false ? 'Free tool' : (item.category === 'Kit & Tools' ? 'Storefront' : 'Referral')}</small>
+                        </span>
+                        <span class="article-ref-arrow" aria-hidden="true">&#8599;</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section class="article-side-card" data-ht-surface="panel" aria-labelledby="explore-site-heading">
+                <p id="explore-site-heading" class="article-rail-head font-mono">Explore the Site</p>
+                <ul class="article-promo-list" role="list">
+                  {sitePromos.map((promo) => (
+                    <li>
+                      <a class="article-promo-link" href={promo.href}>
+                        <strong>{promo.label}</strong>
+                        <span>{promo.desc}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          </aside>
+        </div>
+
+        <SubstackGallery />
       </div>
 
-      {/* Editorial footer, navigation, More Writing grid, and Subscribe CTA */}
+      {/* Editorial End Section: attribution, next/back, More Writing, Substack */}
       <footer class="article-end-shell">
         <div class="article-attribution">
           <p>
-            Originally published on{' '}
-            <a href={article.link} target="_blank" rel="noopener noreferrer">
-              Substack
-            </a>
-            .
+            Originally published on <a href={article.link} target="_blank" rel="noopener noreferrer">Substack</a>.
           </p>
         </div>
 
@@ -244,12 +372,12 @@ const hasToc = entries.length >= 2;
 
 <style>
   .writing-reader-page {
-    width: min(100% - clamp(24px, 6vw, 96px), 1440px);
+    width: min(100% - clamp(32px, 5vw, 128px), 2400px);
     margin-inline: auto;
-    padding-top: clamp(1.75rem, 3.6vw, 3.25rem);
+    padding-top: clamp(1.75rem, 3.4vw, 3rem);
     padding-bottom: clamp(3.5rem, 7vw, 6rem);
     display: grid;
-    gap: clamp(2rem, 4vw, 3.5rem);
+    gap: clamp(2rem, 3.6vw, 3.25rem);
   }
 
   /* ── Wide 12-Column Editorial Opening ── */
@@ -258,22 +386,8 @@ const hasToc = entries.length >= 2;
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(1.5rem, 3vw, 2.75rem);
     align-items: center;
-    padding: clamp(1.5rem, 3vw, 3rem);
-    background-color: #121214;
-    border: 1px solid var(--htia-glass-rim, rgba(255, 255, 255, 0.14));
-    border-radius: 0;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      0 8px 24px rgba(0, 0, 0, 0.24),
-      0 32px 80px rgba(0, 0, 0, 0.40);
-  }
-
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .article-editorial-open {
-      background-color: var(--htia-glass-background, rgba(15, 15, 17, 0.56));
-      -webkit-backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-      backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-    }
+    padding-bottom: clamp(30px, 4.2vw, 64px);
+    border-bottom: 1px solid var(--ht-line);
   }
 
   @media (min-width: 1024px) {
@@ -343,10 +457,10 @@ const hasToc = entries.length >= 2;
   .article-title {
     margin: 0 0 1.15rem;
     font-family: var(--font-display);
-    font-size: clamp(2.25rem, 4.6vw, 4.75rem);
+    font-size: clamp(42px, 5vw, 84px);
     font-weight: 700;
     line-height: 0.96;
-    letter-spacing: 0.005em;
+    letter-spacing: -.018em;
     text-transform: uppercase;
     hyphens: none;
     text-wrap: balance;
@@ -370,7 +484,7 @@ const hasToc = entries.length >= 2;
     padding-top: 1rem;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
     width: 100%;
-    font-size: 0.74rem;
+    font-size: 12px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: #bdbdbd;
@@ -383,8 +497,7 @@ const hasToc = entries.length >= 2;
 
   .article-open-media {
     width: 100%;
-    background: #0c0c0e;
-    border: 1px solid var(--htia-glass-rim, rgba(255, 255, 255, 0.14));
+    background: transparent;
     border-radius: 0;
     overflow: hidden;
     box-shadow: 0 18px 48px -12px rgba(0, 0, 0, 0.65);
@@ -400,100 +513,452 @@ const hasToc = entries.length >= 2;
     border-radius: 0;
   }
 
-  /* ── Clean, Distraction-Free Reading Area (Scoped Overrides over @andrew/ui ArticleReader) ── */
-  .article-reading-shell {
-    padding: clamp(1.75rem, 3.2vw, 3.25rem) clamp(1.25rem, 3vw, 2.75rem);
-    background-color: #0b0b0d;
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 0;
-    box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.6);
+  /* ── Dual Side-Panel Reading Shell (Matches BE Unconventional HQ pattern) ── */
+  .article-contents { display: none; }
+  .article-film { margin: 2.25em 0; display: grid; gap: 10px; }
+  .article-film figcaption { text-align: center; }
+  .article-film figcaption a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(12, 12, 14, 0.72);
+    color: #fff;
+    font: 700 12px / 1 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+  }
+  .article-film figcaption a:is(:hover, :focus-visible) {
+    background: #fff;
+    color: #080808;
+    border-color: #fff;
   }
 
-  .article-reading-shell :global(.article-reader-layout) {
+  .article-reader-layout {
     display: grid;
-    grid-template-columns: minmax(0, 68ch);
-    grid-template-areas: 'column';
-    justify-content: center;
-    gap: clamp(2rem, 3.5vw, 3.5rem);
+    grid-template-columns: minmax(220px, 280px) minmax(0, clamp(680px, 46vw, 960px)) minmax(260px, 340px);
+    grid-template-areas: 'toc column rail';
+    justify-content: space-between;
+    align-items: stretch;
+    gap: clamp(1.5rem, 3vw, 4rem);
+    width: 100%;
   }
 
-  .article-reading-shell :global(.article-reader-layout.has-toc) {
-    grid-template-columns: minmax(0, 14rem) minmax(0, 68ch);
-    grid-template-areas: 'toc column';
-    justify-content: center;
+  .article-rail-left {
+    grid-area: toc;
+    min-width: 0;
+    align-self: stretch;
+  }
+  .article-reader-column {
+    grid-area: column;
+    min-width: 0;
+    max-width: clamp(680px, 46vw, 960px);
+    width: 100%;
+    margin-inline: auto;
+    align-self: start;
+  }
+  .article-rail-right {
+    grid-area: rail;
+    min-width: 0;
+    align-self: stretch;
   }
 
-  @media (max-width: 1024px) {
-    .article-reading-shell :global(.article-reader-layout),
-    .article-reading-shell :global(.article-reader-layout.has-toc) {
+  .article-rail-sticky {
+    position: sticky;
+    top: calc(var(--nav-bar-h, 61px) + 28px);
+    display: grid;
+    gap: 18px;
+    max-height: calc(100svh - var(--nav-bar-h, 61px) - 48px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .article-reader-toc :global(.article-toc a) {
+    font-size: 14px;
+    line-height: 1.45;
+    padding-block: 5px;
+  }
+
+  .article-side-card {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    border-radius: 0;
+  }
+
+  .article-rail-head {
+    margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+
+  .article-side-copy {
+    margin: 0;
+    font: 400 13.5px / 1.45 var(--font-body);
+    color: rgba(255, 255, 255, 0.76);
+  }
+
+  .article-stay-actions {
+    display: grid;
+    gap: 8px;
+  }
+
+  .article-rail-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 12px;
+    background: #fff;
+    border: 1px solid #fff;
+    border-radius: 0;
+    color: #080808;
+    font: 700 11.5px / 1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+  .article-rail-cta:hover {
+    background: #dcdcdc;
+    border-color: #dcdcdc;
+  }
+  .article-rail-cta--ghost {
+    background: transparent;
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .article-rail-cta--ghost:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: #fff;
+  }
+
+  .article-stay-socials {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 0;
+    padding: 6px 0 0;
+    list-style: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .article-stay-socials a {
+    font: 500 11.5px / 1.4 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.72);
+    text-decoration: none;
+  }
+  .article-stay-socials a:hover {
+    color: #fff;
+    text-decoration: underline;
+  }
+
+  .article-rail-disclosure {
+    margin: 0;
+    font: 400 11.5px / 1.4 var(--font-body);
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .article-ref-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .article-ref-link {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0;
+    color: #fff;
+    text-decoration: none;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  .article-ref-link:is(:hover, :focus-visible) {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.36);
+  }
+
+  .article-ref-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    width: 38px;
+    flex-shrink: 0;
+  }
+  .article-ref-logo :global(img) {
+    max-height: 30px;
+    max-width: 34px;
+    width: auto;
+    height: auto;
+    display: block;
+    object-fit: contain;
+  }
+
+  .article-ref-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    width: 38px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .article-ref-meta {
+    display: grid;
+    min-width: 0;
+    gap: 1px;
+  }
+  .article-ref-meta strong {
+    font: 600 12.5px / 1.2 var(--font-body);
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .article-ref-meta small {
+    font: 400 10.5px / 1.2 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.56);
+  }
+  .article-ref-arrow {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.58);
+  }
+
+  .article-promo-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .article-promo-link {
+    display: grid;
+    gap: 2px;
+    padding: 8px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    text-decoration: none;
+    color: #fff;
+  }
+  .article-promo-list li:first-child .article-promo-link {
+    border-top: 0;
+    padding-top: 2px;
+  }
+  .article-promo-link strong {
+    font: 700 15px / 1.15 var(--font-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .article-promo-link span {
+    font: 400 12.5px / 1.35 var(--font-body);
+    color: rgba(255, 255, 255, 0.68);
+  }
+  .article-promo-link:is(:hover, :focus-visible) strong {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .article-reading-shell :global(.article-prose > p + p) { margin-top: 1.3em; }
+  .article-reading-shell :global(.article-prose .article-image-zoom) {
+    margin-block: 1.5em;
+    box-shadow: 0 18px 40px #0005;
+  }
+
+  @media (max-width: 1199px) {
+    .article-reader-layout {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: 'column';
+      grid-template-areas:
+        'column'
+        'toc'
+        'rail';
+      gap: 2rem;
+    }
+    .article-rail-sticky {
+      position: static;
+      max-height: none;
+      overflow: visible;
+    }
+    .article-reader-toc {
+      display: none;
+    }
+    .article-contents {
+      display: block;
+      margin: 0 auto 28px;
+      max-width: 680px;
+      border-bottom: 1px solid var(--ht-line);
+    }
+    .article-contents :is(summary, a) {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      min-height: 48px;
+      padding-block: 6px;
+    }
+    .article-contents summary { font-weight: 600; justify-content: space-between; }
+    .article-contents summary::after { content: '+'; }
+    .article-contents[open] summary::after { content: '−'; }
+    .article-editorial-open { gap: 22px; }
+    .article-byline { font-size: 11px; letter-spacing: .065em; }
+    .article-title { font-size: clamp(41px, 10.7vw, 70px); }
+    .article-rail-left,
+    .article-rail-right {
+      max-width: 680px;
+      width: 100%;
+      margin-inline: auto;
     }
   }
 
-  .article-reading-shell :global(.article-reader-column) {
-    max-width: 68ch;
-  }
-
   .article-reading-shell :global(.article-prose) {
-    font-size: clamp(1.0625rem, 1.15vw, 1.22rem);
-    line-height: 1.65;
+    font-family: var(--font-body, system-ui);
+    font-size: clamp(17px, 1.15vw, 22px);
+    line-height: 1.76;
     color: #e4e4e4;
+    overflow-wrap: break-word;
   }
+  .article-reading-shell :global(.article-prose > * + *) {
+    margin-top: 1.45rem;
+  }
+  .article-reading-shell :global(.article-prose a) {
+    color: #f5f5f5;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.42);
+    text-underline-offset: 3px;
+  }
+  .article-reading-shell :global(.article-prose a:hover) {
+    text-decoration-color: #fff;
+  }
+  .article-reading-shell :global(.article-prose strong) {
+    color: #fff;
+    font-weight: 700;
+  }
+  .article-reading-shell :global(.article-prose ul),
+  .article-reading-shell :global(.article-prose ol) {
+    padding-left: 1.5rem;
+  }
+  .article-reading-shell :global(.article-prose ul) { list-style: disc; }
+  .article-reading-shell :global(.article-prose ol) { list-style: decimal; }
+  .article-reading-shell :global(.article-prose li + li) { margin-top: 0.5rem; }
 
   .article-reading-shell :global(.article-prose h2) {
-    font-size: clamp(1.75rem, 2.4vw, 2.4rem);
+    font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+    font-weight: 700;
+    line-height: 1.18;
+    color: #fff;
+    font-size: clamp(1.75rem, 2.2vw, 2.5rem);
     letter-spacing: 0.015em;
     margin-top: 3.25rem;
+    margin-bottom: 1rem;
     padding-top: 1.25rem;
     border-top: 1px solid rgba(255, 255, 255, 0.10);
+    scroll-margin-top: 6rem;
   }
 
   .article-reading-shell :global(.article-prose h3) {
-    font-size: clamp(1.35rem, 1.8vw, 1.75rem);
+    font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+    font-weight: 700;
+    line-height: 1.22;
+    color: #fff;
+    font-size: clamp(1.35rem, 1.7vw, 1.85rem);
     margin-top: 2.25rem;
+    margin-bottom: 0.85rem;
+    scroll-margin-top: 6rem;
   }
 
   .article-reading-shell :global(.article-prose blockquote) {
-    border-left: 3px solid #ffffff;
-    padding: 0.5rem 0 0.5rem 1.75rem;
+    border: 0;
+    padding: 0;
+    text-wrap: pretty;
+    background: transparent;
     margin: 2.5rem 0;
-    font-size: clamp(1.2rem, 1.5vw, 1.45rem);
-    line-height: 1.42;
-    color: #ffffff;
+    font: italic 400 clamp(26px, 2.4vw, 38px)/1.24 Georgia, serif;
+    color: #f4efe9;
   }
 
+  .article-reading-shell :global(.article-prose figure) {
+    margin-block: 2.25rem;
+  }
+  .article-reading-shell :global(.article-prose .article-image-zoom) {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: zoom-in;
+    box-shadow: 0 18px 40px #0005;
+  }
   .article-reading-shell :global(.article-prose img) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
     border-radius: 0;
+    border: none;
+  }
+  .article-reading-shell :global(.article-prose figcaption) {
+    margin-top: 0.75rem;
+    font-size: 0.82rem;
+    color: #9a9a9a;
+    text-align: center;
+  }
+  .article-reading-shell :global(.article-prose pre) {
+    background: #111;
     border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 1.25rem;
+    overflow-x: auto;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.9rem;
+  }
+  .article-reading-shell :global(.article-prose code) {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.9em;
+    background: #1a1a1a;
+    padding: 0.15em 0.4em;
+  }
+  .article-reading-shell :global(.article-prose pre code) {
+    background: none;
+    padding: 0;
+  }
+  .article-reading-shell :global(.article-prose hr) {
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    margin-block: 3rem;
   }
 
   /* ── Editorial End Section ── */
   .article-end-shell {
     display: grid;
     gap: clamp(1.75rem, 3vw, 2.75rem);
-    padding: clamp(1.5rem, 3vw, 2.75rem);
-    background-color: #121214;
-    border: 1px solid var(--htia-glass-rim, rgba(255, 255, 255, 0.14));
-    border-radius: 0;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 24px 64px -16px rgba(0, 0, 0, 0.5);
-  }
-
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .article-end-shell {
-      background-color: var(--htia-glass-background, rgba(15, 15, 17, 0.56));
-      -webkit-backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-      backdrop-filter: blur(var(--htia-glass-blur, 20px)) saturate(115%);
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .article-editorial-open,
-    .article-end-shell {
-      background-color: #141414;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+    padding-top: 22px;
+    border-top: 1px solid var(--ht-line);
   }
 
   .article-attribution {
@@ -586,17 +1051,7 @@ const hasToc = entries.length >= 2;
     }
   }
 
-  .article-more-card {
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(12, 12, 14, 0.72);
-    border-radius: 0;
-    overflow: hidden;
-    transition: border-color 0.2s ease;
-  }
-
-  .article-more-card:hover {
-    border-color: rgba(255, 255, 255, 0.36);
-  }
+  .article-more-link:hover .article-more-title { text-decoration: underline; text-underline-offset: .18em; }
 
   .article-more-link {
     display: flex;
@@ -625,7 +1080,7 @@ const hasToc = entries.length >= 2;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding: 1rem 1.15rem 1.25rem;
+    padding: 1rem 0;
   }
 
   .article-more-date {
