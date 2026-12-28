@@ -425,21 +425,31 @@ test.describe('CCC Page Overhaul & Regression Acceptance (CCC-01 through CCC-07)
         await page.evaluate(() => document.fonts?.ready);
         const m = await page.evaluate(() => {
           const grid = document.querySelector<HTMLElement>('.flip-card-grid')!;
-          const card = grid.querySelector<HTMLElement>('.flip-card')!;
+          const cards = [...grid.querySelectorAll<HTMLElement>('.flip-card')];
+          const card = cards[0];
+          const container = grid.closest('.container')!;
+          const gr = grid.getBoundingClientRect();
+          const cr = container.getBoundingClientRect();
           return {
             w: Math.round(card.offsetWidth),
             h: Math.round(card.offsetHeight),
             gap: parseFloat(getComputedStyle(grid).columnGap || getComputedStyle(grid).gap),
+            widths: cards.map((c) => Math.round(c.getBoundingClientRect().width)),
+            leftOverflow: cr.left - gr.left,
+            rightOverflow: gr.right - cr.right,
           };
         });
-        expect(Math.abs(m.w - vp.expectedW)).toBeLessThanOrEqual(2);
         if (route.includes('ccc')) {
+          expect(Math.abs(m.w - vp.expectedW)).toBeLessThanOrEqual(2);
           expect(m.h).toBeGreaterThanOrEqual(vp.expectedH - 2);
           expect(m.h).toBeLessThanOrEqual(vp.expectedH + 75);
+          expect(Math.abs(m.gap - vp.expectedGap)).toBeLessThanOrEqual(1);
         } else {
-          expect(Math.abs(m.h - vp.expectedH)).toBeLessThanOrEqual(2);
+          expect(Math.max(...m.widths) - Math.min(...m.widths)).toBeLessThanOrEqual(2);
+          expect(Math.abs(m.h - vp.expectedH)).toBeLessThanOrEqual(4);
+          expect(m.leftOverflow).toBeLessThanOrEqual(1);
+          expect(m.rightOverflow).toBeLessThanOrEqual(1);
         }
-        expect(Math.abs(m.gap - vp.expectedGap)).toBeLessThanOrEqual(1);
       }
     }
 

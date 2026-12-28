@@ -286,13 +286,17 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     // Clicking a photo zooms in and shows dimensional location metadata in .photo-hud
     const visibleTile = await page.evaluate(() => {
       const items = [...document.querySelectorAll<HTMLElement>('#photography .photo-item')];
-      const hit = items.find((el) => {
+      for (const el of items) {
         const r = el.getBoundingClientRect();
-        return r.top > 120 && r.bottom < 780 && r.left > 100 && r.right < 1340;
-      });
-      if (!hit) return null;
-      const r = hit.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        if (r.width < 40 || r.height < 40) continue;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        if (cy > 140 && cy < window.innerHeight - 140 && cx > 80 && cx < window.innerWidth - 80) {
+          const hit = document.elementFromPoint(cx, cy);
+          if (hit && el.contains(hit)) return { x: cx, y: cy };
+        }
+      }
+      return null;
     });
     expect(visibleTile).toBeTruthy();
     await page.mouse.click(visibleTile!.x, visibleTile!.y);

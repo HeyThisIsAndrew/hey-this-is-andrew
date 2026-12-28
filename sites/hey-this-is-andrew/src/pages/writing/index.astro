@@ -20,7 +20,7 @@ import { sitePath } from '../../lib/site-path';
 
 const allArticles = getAllArticles();
 const totalArticles = allArticles.length;
-const { items: latestRaw } = paginateArticles(allArticles, 1, 4);
+const { items: latestRaw } = paginateArticles(allArticles, 1, 6);
 const latestArticles = latestRaw.map((article) => {
   const local = resolveLocalRendition(article.image);
   const image = local?.src || article.image || '';
@@ -63,9 +63,11 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
         <ol class="bip-list" id="articles">
           {latestArticles.map((a, i) => {
             const isLead = i === 0;
+            const isFeature = i === 1 || i === 2;
+            const isCompact = i >= 3;
             return (
-              <li class:list={['bip-list-item', isLead ? 'bip-list-item--lead' : 'bip-list-item--sub']}>
-                <article class:list={['bip-article-card', isLead && 'bip-article-card--lead', !a.art && 'bip-article-card--no-media']}>
+              <li class:list={['bip-list-item', isLead ? 'bip-list-item--lead' : isFeature ? 'bip-list-item--feature' : 'bip-list-item--compact']}>
+                <article class:list={['bip-article-card', isLead && 'bip-article-card--lead', isCompact && 'bip-article-card--compact', !a.art && 'bip-article-card--no-media']}>
                   <a
                     class="bip-article-link"
                     href={a.href}
@@ -77,46 +79,28 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
                         <img
                           src={a.art.src}
                           srcset={a.art.srcset}
-                          sizes={isLead ? '(max-width: 1023px) 100vw, 56vw' : '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 32vw'}
+                          sizes={isLead ? '(max-width: 1023px) 100vw, 56vw' : isFeature ? '(max-width: 599px) 100vw, 48vw' : '(max-width: 599px) 100vw, (max-width: 1023px) 50vw, 31vw'}
                           width={a.art.width}
                           height={a.art.height}
                           alt=""
                           loading={isLead ? 'eager' : 'lazy'}
                           decoding="async"
                         />
-                        {!isLead && (
-                          <div class="bip-article-overlay">
-                            <span class="bip-article-badge font-mono">ARTICLE</span>
-                            <div class="bip-article-overlay-copy">
-                              <time class="bip-article-date" datetime={a.isoDate} data-vct-meta>{a.date}</time>
-                              <h3 class="bip-article-title">{a.title}</h3>
-                            </div>
-                          </div>
-                        )}
+                        {isCompact && <span class="bip-article-badge bip-article-badge--corner font-mono">ARTICLE</span>}
                       </div>
                     )}
-                    {isLead ? (
-                      <div class="bip-article-body">
-                        <span class="bip-article-badge bip-article-badge--inline font-mono">ARTICLE</span>
-                        <time class="bip-article-date" datetime={a.isoDate} data-vct-meta>{a.date}</time>
-                        <h3 class="bip-article-title">{a.title}</h3>
-                        {a.excerpt && <p class="bip-article-excerpt">{a.excerpt}</p>}
+                    <div class="bip-article-body">
+                      {!isCompact && !a.art && <span class="bip-article-badge bip-article-badge--inline font-mono">ARTICLE</span>}
+                      <time class="bip-article-date" datetime={a.isoDate} data-vct-meta>{a.date}</time>
+                      <h3 class="bip-article-title">{a.title}</h3>
+                      {isLead && a.excerpt && <p class="bip-article-excerpt">{a.excerpt}</p>}
+                      {!isCompact && (
                         <span class="bip-article-cta">
                           {a.external ? 'Read on Substack' : 'Read article'}
                           <span aria-hidden="true">&rarr;</span>
                         </span>
-                      </div>
-                    ) : !a.art ? (
-                      <div class="bip-article-body">
-                        <span class="bip-article-badge bip-article-badge--inline font-mono">ARTICLE</span>
-                        <time class="bip-article-date" datetime={a.isoDate} data-vct-meta>{a.date}</time>
-                        <h3 class="bip-article-title">{a.title}</h3>
-                        <span class="bip-article-cta">
-                          {a.external ? 'Read on Substack' : 'Read article'}
-                          <span aria-hidden="true">&rarr;</span>
-                        </span>
-                      </div>
-                    ) : null}
+                      )}
+                    </div>
                   </a>
                 </article>
               </li>
@@ -180,61 +164,40 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
 
   .bip-list {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: clamp(20px, 2.2vw, 32px) clamp(16px, 1.8vw, 28px);
     margin-top: clamp(14px, 1.5vw, 24px) !important;
   }
   .bip-list-item { min-width: 0; }
   .bip-list-item--lead { grid-column: 1 / -1; }
+  .bip-list-item--feature { grid-column: span 3; }
+  .bip-list-item--compact { grid-column: span 2; }
 
   .bip-article-badge {
     display: inline-flex;
     align-items: center;
-    padding: 4px 9px;
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    background: rgba(8, 8, 10, 0.72);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    font-size: 10.5px;
+    padding: 4px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(8, 8, 10, 0.78);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.14em;
     line-height: 1.1;
     color: #fff;
     width: fit-content;
   }
+  .bip-article-badge--corner {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1;
+    border-left: 2px solid #fff;
+  }
   .bip-article-badge--inline {
     background: rgba(255, 255, 255, 0.08);
     border-color: rgba(255, 255, 255, 0.24);
-  }
-  .bip-article-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: clamp(12px, 1.4vw, 18px);
-    background:
-      linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, transparent 28%),
-      linear-gradient(180deg, transparent 36%, rgba(0, 0, 0, 0.68) 70%, rgba(0, 0, 0, 0.94) 100%);
-    pointer-events: none;
-  }
-  .bip-article-overlay-copy {
-    display: grid;
-    gap: 5px;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
-  }
-  .bip-article-overlay .bip-article-title {
-    font-size: clamp(18px, 1.45vw, 24px);
-    line-height: 1.08;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .bip-article-overlay .bip-article-date {
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.82);
   }
 
   .bip-article-card {
@@ -273,9 +236,27 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
   .bip-article-card--lead .bip-article-media {
     border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
   }
-  .bip-article-card:not(.bip-article-card--lead) .bip-article-media {
-    aspect-ratio: 16 / 10;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  .bip-article-card--compact .bip-article-media {
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-bottom: 0 !important;
+  }
+  .bip-article-card--compact .bip-article-body {
+    gap: 6px;
+    padding: 12px 14px 14px;
+    background: #0d0d0f;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .bip-article-card--compact .bip-article-date {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+  }
+  .bip-article-card--compact .bip-article-title {
+    font-size: clamp(16px, 1.25vw, 19px);
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .bip-article-media img {
     display: block;
@@ -390,12 +371,14 @@ const GOAL_STATUS = { done: 'Done', 'in-progress': 'In progress', queued: 'Up ne
     .bip-article-card--lead .bip-article-link { grid-template-columns: minmax(0, 1fr); }
     .bip-article-card--lead .bip-article-media { border-right: 0 !important; border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important; }
     .bip-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bip-list-item--feature, .bip-list-item--compact { grid-column: span 1; }
     .bip-item { grid-template-columns: minmax(0, 1fr) auto; }
     .bip-text, .bip-item a { grid-column: 1 / -1; justify-self: start; }
   }
   @media (max-width: 599px) {
     .bip-title { font-size: 16.6vw; }
     .bip-list { grid-template-columns: minmax(0, 1fr); }
+    .bip-list-item--feature, .bip-list-item--compact { grid-column: 1 / -1; }
     .bip-goals { grid-template-columns: minmax(0, 1fr); }
   }
   /* Very large screens: the whole page grows, so it never sits small in the middle. */
