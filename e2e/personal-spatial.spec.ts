@@ -351,6 +351,9 @@ test.describe('Personal spatial material & accessibility contracts', () => {
     await expect(card1).toHaveAttribute('data-depth', '0');
     await expect(ind1).toHaveAttribute('aria-current', 'true');
 
+    // Wait for armSuppressClick() and card1's 0.42s transform transition to settle
+    await page.waitForTimeout(450);
+
     // Tap right-hand peeking area to advance to Sip the Magic
     const card1Box = await card1.boundingBox();
     expect(card1Box).toBeTruthy();
