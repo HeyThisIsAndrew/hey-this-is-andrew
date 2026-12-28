@@ -15,7 +15,7 @@ const POPUPS: { name: string; page: string; opener: string; panel: string }[] = 
   { name: 'referrals', page: 'gear/', opener: '[data-referrals-open]', panel: '#gear-referrals-modal' },
   { name: 'inquiry form', page: 'ccc/', opener: 'a[data-open-ccc-modal]', panel: '#ccc-inquiry-modal' },
   { name: 'QR code', page: 'links/', opener: '[data-qr-open]', panel: '#links-hub-qr' },
-  { name: 'photo wall', page: 'brands/sip-the-magic/', opener: '.photo-column:visible .photo-item:not([tabindex="-1"])', panel: '.photo-viewport' },
+  { name: 'photo wall', page: '', opener: '.photo-column:visible .photo-item:not([tabindex="-1"])', panel: '.photo-viewport' },
 ];
 const errorsIn = async (page: Page, within: string) => {
   const { violations } = await new AxeBuilder({ page }).include(within).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -76,7 +76,7 @@ test('search: opens by keyboard, finds a page and closes', async ({ page }) => {
 
 test('the moving photo wall has a pause button', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto(address(SITE, 'brands/sip-the-magic/'));
+  await page.goto(address(SITE));
   const toggle = page.locator('[data-photo-reels-toggle]');
   await toggle.scrollIntoViewIfNeeded();
   const moving = () => page.evaluate(() => [...document.querySelectorAll('.photo-track')].flatMap((t) => t.getAnimations()).filter((a) => a.playState === 'running').length);
