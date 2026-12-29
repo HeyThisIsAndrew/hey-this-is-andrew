@@ -161,6 +161,10 @@ export function resolveEmbeddedVideo(
 export function resolveArticleCoverUrl(
   article: Pick<ArticleRecord, 'slug' | 'image'>,
 ): string | null {
+  // First-party title cards take precedence over the event badge and unrelated
+  // video poster supplied by the feed. Preserve the source article and embeds.
+  if (article.slug === 'is-vibe-coding-cheating-what-a-former') return prefixBase('/journal/vibe-coding.jpg');
+  if (article.slug === 'i-didnt-want-to-pay-for-a-captions') return prefixBase('/journal/captions.jpg');
   const raw = (article.image || '').trim();
   if (!raw) return null;
   if (/substackcdn\.com\/image\/youtube\//i.test(raw)) {

@@ -57,7 +57,7 @@ export const PRESS_KIT_META = {
   description:
     'One-page editorial press kit for HEY_THISISANDREW (Andrew Baxter): creator bio, 4 coverage beats, selected independent work, editorial standards, Southern California availability, and press contact.',
   kicker: CREATOR_IDENTITY.tagline,
-  subDeck: 'Independent coverage of gaming hardware, creator gear & software',
+  subDeck: 'Independent reporting on gaming, gear and software',
   verifiedDate: AUDIENCE_VERIFIED_DATE,
   pageHref: '/press/kit/',
   mediaKitHref: '/media-kit/',
@@ -73,7 +73,7 @@ export const PRESS_KIT_PROFILE = {
   location: CREATOR_IDENTITY.location,
   headshotAlt: 'Andrew Baxter, creator, photographer, and software developer',
   editorialBio:
-    'Andrew Baxter is an independent creator, photographer, and software developer based in Anaheim, California. After 13 years in the games industry, including nine years at PlayStation progressing from QA Tester to Junior Software Engineer, he applies hands-on technical testing to gaming hardware, cameras, audio, and creator workflows. Through HEY_THISISANDREW, he reviews gear, documents software tools built in public, and covers launches and events across Southern California.',
+    'Andrew Baxter spent 13 years in games, including nine at PlayStation, where he moved from QA tester to junior software engineer. Today he tests gaming hardware, cameras and audio gear, photographs events across Southern California, and writes about building his own production tools.',
 } as const;
 
 export const PRESS_COVERAGE_CATEGORIES: readonly PressCoverageCategory[] = [
@@ -85,7 +85,7 @@ export const PRESS_COVERAGE_CATEGORIES: readonly PressCoverageCategory[] = [
   {
     id: 'camera-audio',
     title: 'Camera & Audio',
-    description: 'Sony Alpha optics, mics & studio rigs',
+    description: 'Camera setups, lenses & microphones',
   },
   {
     id: 'software-ai',
@@ -95,7 +95,7 @@ export const PRESS_COVERAGE_CATEGORIES: readonly PressCoverageCategory[] = [
   {
     id: 'creator-workflows',
     title: 'Creator Workflows',
-    description: 'Production systems & build in public',
+    description: 'Filming, editing & photography',
   },
 ] as const;
 
@@ -106,24 +106,12 @@ export const PRESS_COVERAGE_CATEGORIES: readonly PressCoverageCategory[] = [
 export const PRESS_AUDIENCE_SUMMARY = {
   verifiedDate: AUDIENCE_VERIFIED_DATE,
   cells: [
-    {
-      value: getVerifiedMetric('tiktok-views-28d').value,
-      label: 'TikTok Views (28d)',
-    },
-    {
-      value: getVerifiedMetric('youtube-views-28d').value,
-      label: 'YouTube Views (28d)',
-    },
-    {
-      value: getVerifiedMetric('facebook-views-30d').value,
-      label: 'Facebook Views (30d)',
-    },
-    {
-      value: `${getVerifiedMetric('tiktok-followers').value} · ${getVerifiedMetric('instagram-followers').value} · ${getVerifiedMetric('youtube-subscribers').value}`,
-      label: 'TT · IG · YT Followers',
-    },
+    { value: getVerifiedMetric('tiktok-followers').value, label: 'TikTok followers' },
+    { value: getVerifiedMetric('instagram-followers').value, label: 'Instagram followers' },
+    { value: getVerifiedMetric('youtube-subscribers').value, label: 'YouTube subscribers' },
+    { value: getVerifiedMetric('facebook-followers').value, label: 'Facebook followers' },
   ] as readonly PressAudienceSummaryCell[],
-  sourcePrefix: `Platform-reported figures verified ${AUDIENCE_VERIFIED_DATE} (Facebook: ${getVerifiedMetric('facebook-followers').value} followers). Full analytics and partnership details in the `,
+  sourcePrefix: `Platform counts verified ${AUDIENCE_VERIFIED_DATE}. For views and audience insights, see the `,
   mediaKitLinkLabel: 'Media Kit',
   mediaKitHref: '/media-kit/',
   mediaKitCanonicalUrl: `${CANONICAL_SITE_URL}media-kit/`,
@@ -131,7 +119,7 @@ export const PRESS_AUDIENCE_SUMMARY = {
 } as const;
 
 export const PRESS_AVAILABILITY = {
-  heading: 'Coverage & Availability',
+  heading: 'Availability',
   baseLocation: CREATOR_IDENTITY.location,
   regionSummary:
     'Based in Anaheim, California. Available for LA, Orange County, Palm Springs, and San Diego coverage.',
@@ -142,17 +130,17 @@ export const PRESS_AVAILABILITY = {
     { label: 'Formats', value: 'Video reviews, hands-on demos, writing & photo' },
     { label: 'Events', value: 'Trade shows, press previews & product launches' },
     { label: 'Review Units', value: 'Gaming hardware, cameras, audio & software' },
-    { label: 'Contact', value: 'Direct scheduling with Andrew Baxter' },
+    { label: 'Contact', value: 'Andrew Baxter' },
   ] as readonly PressAvailabilityRow[],
 } as const;
 
 export const PRESS_EDITORIAL_STANDARDS: readonly string[] = [
-  'Independent, hands-on editorial coverage',
-  'Clear disclosure of review loans, samples, and paid work',
-  'Embargo and NDA terms honored in writing',
-  'Paid brand production kept separate from editorial reviews',
-  'Corrections issued transparently on the record',
-  'Direct single-point contact for publicists and editors',
+  'Hands-on testing informs reviews',
+  'Review loans and samples are disclosed',
+  'Paid work is labeled and kept separate from reviews',
+  'Written embargo and NDA terms are honored',
+  'Corrections are identified in the published piece',
+  'Publicists and editors work directly with Andrew',
 ] as const;
 
 /**

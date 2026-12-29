@@ -382,3 +382,38 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
     ).toBeLessThan(0.55);
   });
 });
+
+test('kit previews and product photographs keep the complete subject in view', async ({ page }) => {
+  await page.goto('./press/');
+  const assets = page.locator('.asset-preview-img');
+  await expect(assets).toHaveCount(3);
+  for (const asset of await assets.all()) await expect(asset).toHaveCSS('object-fit', 'contain');
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const link of await page.locator('.kit-choice-actions a').all()) {
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+  await page.goto('./media-kit/');
+  for (const media of ['screen', 'print'] as const) {
+    await page.emulateMedia({ media });
+    const stills = page.locator('.mk-work-thumb');
+    await expect(stills).toHaveCount(2);
+    for (const still of await stills.all()) {
+      await expect(still).toHaveCSS('object-fit', 'contain');
+      const difference = await still.evaluate(async (node: HTMLImageElement) => {
+        await node.decode();
+        return Math.abs(node.clientHeight - node.clientWidth * node.naturalHeight / node.naturalWidth);
+      });
+      expect(difference).toBeLessThan(2);
+    }
+  }
+  await page.emulateMedia({ media: 'screen' });
+  await page.goto('./ugc/');
+  for (const width of [390, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready);
+    const heading = await page.locator('#ugc-photos-title').boundingBox();
+    const first = await page.locator('.ugc-photo-frame').first().boundingBox();
+    expect(heading!.y + heading!.height).toBeLessThanOrEqual(first!.y);
+    expect(Math.abs(first!.width / first!.height - 0.8)).toBeLessThan(0.01);
+  }
+});

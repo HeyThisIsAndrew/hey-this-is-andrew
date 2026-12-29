@@ -76,11 +76,11 @@ export const MEDIA_KIT_INTRO = {
   creatorName: CREATOR_IDENTITY.creatorName,
   creatorTitle: CREATOR_IDENTITY.creatorTitle,
   location: CREATOR_IDENTITY.location,
-  eyebrow: 'Andrew Baxter · Creator, Photographer & Ex-PlayStation Engineer',
-  headline: 'Product Video, Hands-On Demos & Studio Photography',
+  eyebrow: 'Andrew Baxter · Anaheim, California',
+  headline: 'Product video & photography',
   commercialBio:
-    'Short-form UGC, product walkthroughs, and studio photography built for brand channels and search-driven audiences. Shaped by 13 years in games, including nine at PlayStation from QA to software engineering, every production pairs clean audio and Sony Alpha visuals with technical accuracy.',
-  studioCaption: 'Sony Alpha 4K · Studio Audio · Anaheim, CA',
+    'I make product videos and stills for brands. I spent nine years testing software at PlayStation. I still start with a question. What does the mic pick up in a noisy room? Can you use the controls without looking down?',
+  studioCaption: 'Sony ECM-M1  /  Carajillo',
 } as const;
 
 /**
@@ -94,7 +94,7 @@ export const MEDIA_KIT_VIEW_METRICS: readonly MediaViewMetric[] = [
     value: getVerifiedMetric('tiktok-views-28d').value,
     label: 'TikTok Views',
     measurementPeriod: getVerifiedMetric('tiktok-views-28d').measurementPeriod,
-    detail: 'Last 28 days · @hey_thisisandrew',
+    detail: 'Last 28 days',
     verificationDate: AUDIENCE_VERIFIED_DATE,
     dataSource: getVerifiedMetric('tiktok-views-28d').dataSource,
   },
@@ -104,7 +104,7 @@ export const MEDIA_KIT_VIEW_METRICS: readonly MediaViewMetric[] = [
     value: getVerifiedMetric('youtube-views-28d').value,
     label: 'YouTube Views',
     measurementPeriod: getVerifiedMetric('youtube-views-28d').measurementPeriod,
-    detail: 'Last 28 days · @HeyThisIsAndrew',
+    detail: 'Last 28 days',
     verificationDate: AUDIENCE_VERIFIED_DATE,
     dataSource: getVerifiedMetric('youtube-views-28d').dataSource,
   },
@@ -114,7 +114,7 @@ export const MEDIA_KIT_VIEW_METRICS: readonly MediaViewMetric[] = [
     value: getVerifiedMetric('facebook-views-30d').value,
     label: 'Facebook Views',
     measurementPeriod: getVerifiedMetric('facebook-views-30d').measurementPeriod,
-    detail: 'Last 30 days · Platform-reported',
+    detail: 'Last 30 days',
     verificationDate: AUDIENCE_VERIFIED_DATE,
     dataSource: getVerifiedMetric('facebook-views-30d').dataSource,
   },
@@ -156,26 +156,25 @@ export const MEDIA_KIT_SOURCE_NOTE =
  * Clickable descriptive link labels replace raw TikTok short-URL text.
  */
 export const MEDIA_KIT_FEATURED_WORK = {
-  sectionKicker: 'Paid brand work separated from organic',
   commercial: {
     id: 'shure-cohley-ugc',
     kind: 'commercial',
-    badge: 'Paid Brand UGC · via Cohley',
+    badge: 'Paid UGC · Shure',
     title: 'Shure MV6 & MV88 UGC Series',
     description:
-      'Short-form product video series delivered via Cohley for brand channels, focused on clean desk and mobile audio demos.',
-    linkLabel: 'Watch Shure MV6 Gen 2 UGC Video',
+      'I filmed desk and mobile demos for Shure through Cohley.',
+    linkLabel: 'Watch the MV6 demo',
     href: 'https://www.tiktok.com/t/ZPFtnVoLs/',
     stillKey: 'mv6',
-    stillAlt: 'Shure MV6 Gen 2 microphone mounted in Andrew Baxter desk studio setup',
+    stillAlt: 'Shure MV6 microphone on a desktop stand',
   } satisfies FeaturedWorkItem,
   organicExample: {
     id: 'ps-portal-organic-tiktok',
     kind: 'organic',
-    badge: 'Organic Example',
-    title: 'PlayStation Portal Storage Breakdown',
-    description: '16.1K TikTok views driven by organic search interest in gaming hardware.',
-    linkLabel: 'Watch PlayStation Portal TikTok (16.1K Views)',
+    badge: 'Organic · TikTok',
+    title: 'PlayStation Portal',
+    description: 'My video on storage in the Japanese model drew 16.1K TikTok views.',
+    linkLabel: 'Watch the breakdown',
     href: 'https://www.tiktok.com/t/ZPFtn4EAB/',
     stillKey: 'portal',
     stillAlt: 'Andrew Baxter holding the PlayStation Portal handheld',
@@ -232,13 +231,13 @@ export const PRESS_HUB_DATA = {
   kicker: `${CREATOR_IDENTITY.tagline} · ${CREATOR_IDENTITY.location}`,
   title: 'Press & Media',
   intro:
-    'Press kit, commercial media kit, verified audience metrics, and approved brand assets for Andrew Baxter (HEY_THISISANDREW).',
+    'Andrew Baxter, independent creator and photographer.',
   kits: {
     press: {
       title: 'Press Kit',
-      badge: 'For publicists, editors & events',
+      badge: 'Press & events',
       summary:
-        'Editorial bio, four coverage beats, selected independent work, editorial standards, and Southern California event availability.',
+        'Bio, selected coverage and availability for events in Southern California.',
       viewHref: '/press/kit/',
       viewLabel: 'View Press Kit',
       pdf: APPROVED_BRAND_ASSETS.pressKitPdf,
@@ -246,9 +245,9 @@ export const PRESS_HUB_DATA = {
     },
     media: {
       title: 'Media Kit',
-      badge: 'For brands, agencies & UGC teams',
+      badge: 'Brands & agencies',
       summary:
-        'Verified view totals, search discovery insights, Shure via Cohley UGC showcase, partnership formats, and production gear.',
+        'Audience figures, campaign examples and ways to work together.',
       viewHref: '/media-kit/',
       viewLabel: 'View Media Kit',
       pdf: APPROVED_BRAND_ASSETS.mediaKitPdf,
@@ -270,14 +269,14 @@ export const PRESS_HUB_DATA = {
       description: 'Review units, press briefings, interviews, and Southern California event coverage.',
       email: CREATOR_IDENTITY.email,
       mailtoHref: `mailto:${CREATOR_IDENTITY.email}?subject=${encodeURIComponent('Press & Media Inquiry')}`,
-      ctaLabel: 'Email Press Desk',
+      ctaLabel: 'Email about press',
     },
     brand: {
       title: 'Brand & UGC Partnerships',
-      description: 'Paid UGC packages, sponsored short-form video, YouTube demos, and studio photography.',
+      description: 'Product demos, sponsored videos and studio photography.',
       email: CREATOR_IDENTITY.email,
       mailtoHref: `mailto:${CREATOR_IDENTITY.email}?subject=${encodeURIComponent('Brand & Partnership Inquiry')}`,
-      ctaLabel: 'Email Brand Partnerships',
+      ctaLabel: 'Discuss a partnership',
     },
   },
 } as const;
