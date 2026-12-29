@@ -7,10 +7,12 @@ const SOCAL_LINE =
   'Based in Anaheim, available for Los Angeles, Orange County, Palm Springs, and San Diego coverage.';
 
 const SHARED_FACTS = [
-  'Andrew Baxter, Anaheim, California.',
+  'Build in Public',
+  'Andrew Baxter',
+  'CREATOR & PHOTOGRAPHER',
+  'Anaheim, California',
   'Ex-PlayStation QA and engineering.',
-  'Sony a7CR and a7IV shooter.',
-  'Real-world gear, Sony setups, and PlayStation insights for creators who actually use their stuff.',
+  'Sony a7CR and a7IV shooter covering gaming hardware, cameras, and audio.',
   '70K',
   '28.6%',
   '2,101',
@@ -24,9 +26,9 @@ const SHARED_FACTS = [
   '81.2K views last 30 days',
   '@hey_thisisandrew',
   '@HeyThisIsAndrew',
-  'PlayStation Portal and gaming hardware',
-  'Search-driven camera and audio gear',
-  'Practical tech and everyday carry',
+  'Tech',
+  'AI & Development',
+  'UGC & Build in Public',
   'Shure MV6 and MV88 UGC series via Cohley, full short-form series delivered for brand channels',
   'Why Does the New Japan PlayStation Portal Have Internal Storage?',
   'TikTok, 16.1K views, search-driven gaming hardware coverage.',
@@ -51,6 +53,13 @@ test.describe('Media Kit, Press Kit, and Hub', () => {
       await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute('content', '630');
       await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
       await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', /\/og-portrait\.jpg$/);
+      if (route === './press/') {
+        const hubText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+        expect(hubText).not.toContain('Real-world gear');
+        expect(hubText).toContain('Build in Public');
+        expect(hubText).toContain('AI & Development');
+        expect(hubText).toContain('UGC & Build in Public');
+      }
     }
   });
 
@@ -60,15 +69,20 @@ test.describe('Media Kit, Press Kit, and Hub', () => {
 
     for (const fact of [
       ...SHARED_FACTS,
-      'Paid UGC video for brand channels',
-      'Sponsored Short, Reel, or TikTok on Hey This Is Andrew',
-      'Longer YouTube review or setup guide',
-      'Event and trade show coverage',
-      'Product sample or loan plus affiliate',
-      'Rates are discussed after a brand replies.',
+      'Paid UGC for brand channels',
+      'Sponsored Short, Reel, or TikTok',
+      'YouTube review or setup guide',
+      'Event & trade show coverage',
+      'Sample or loan plus affiliate',
+      'Rates discussed after reply.',
     ]) {
-      expect(mainText, `missing fact: ${fact}`).toContain(fact);
+      expect(mainText.toLowerCase(), `missing fact: ${fact}`).toContain(fact.toLowerCase());
     }
+
+    await expect(page.locator('.sheet-kicker')).toContainText(/Media Kit\s*\|\s*Build in Public/i);
+    await expect(page.locator('.sheet-tagline')).toHaveCount(0);
+    await expect(page.locator('.pillar-index')).toHaveCount(0);
+    expect(mainText).not.toContain('Real-world gear');
 
     // Two real featured video cards with loaded stills and clickable TikTok URLs
     await expect(page.locator('.proof-video-card')).toHaveCount(2);
@@ -115,8 +129,13 @@ test.describe('Media Kit, Press Kit, and Hub', () => {
     const mainText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
 
     for (const fact of [...SHARED_FACTS, SOCAL_LINE]) {
-      expect(mainText, `missing fact: ${fact}`).toContain(fact);
+      expect(mainText.toLowerCase(), `missing fact: ${fact}`).toContain(fact.toLowerCase());
     }
+
+    await expect(page.locator('.sheet-kicker')).toContainText(/Press Kit\s*\|\s*Build in Public/i);
+    await expect(page.locator('.sheet-tagline')).toHaveCount(0);
+    await expect(page.locator('.pillar-index')).toHaveCount(0);
+    expect(mainText).not.toContain('Real-world gear');
 
     await expect(page.locator('.proof-video-card')).toHaveCount(2);
     await expect(page.locator(`footer a[href="${LIVE_URL}"]`)).toBeVisible();

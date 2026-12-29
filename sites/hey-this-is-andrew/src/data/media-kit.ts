@@ -13,13 +13,11 @@ export const MEDIA_KIT_IDENTITY = {
   brandName: 'Hey This Is Andrew',
   wordmarkAlt: 'HEY_THISISANDREW',
   creatorName: 'Andrew Baxter',
+  creatorTitle: 'Creator & Photographer',
   location: 'Anaheim, California',
-  tagline:
-    'Real-world gear, Sony setups, and PlayStation insights for creators who actually use their stuff.',
-  bioLine:
-    'Andrew Baxter, Anaheim, California. Ex-PlayStation QA and engineering. Sony a7CR and a7IV shooter.',
-  pressBioNote:
-    'Independent creator covering gaming hardware, camera and audio setups, and practical tech through hands-on testing, video, and photography.',
+  tagline: 'Build in Public',
+  bioBody:
+    'Ex-PlayStation QA and engineering. Sony a7CR and a7IV shooter covering gaming hardware, cameras, and audio.',
   email: 'heythisisandrewb@gmail.com',
   websiteUrl: 'https://hey-this-is-andrew.heythisisandrewb.workers.dev/',
 } as const;
@@ -95,10 +93,10 @@ export const MEDIA_KIT_FACEBOOK = {
   verifiedDate: 'Dec 28, 2026',
 } as const;
 
-export const MEDIA_KIT_PILLARS: readonly { label: string; title: string }[] = [
-  { label: '01', title: 'PlayStation Portal and gaming hardware' },
-  { label: '02', title: 'Search-driven camera and audio gear' },
-  { label: '03', title: 'Practical tech and everyday carry' },
+export const MEDIA_KIT_PILLARS: readonly { title: string; note: string }[] = [
+  { title: 'Tech', note: 'Cameras, audio & gaming' },
+  { title: 'AI & Development', note: 'Tools, workflows & software' },
+  { title: 'UGC & Build in Public', note: 'Brand video & the journey' },
 ] as const;
 
 export interface FeaturedVideo {
@@ -136,21 +134,21 @@ export const MEDIA_KIT_PROOF: {
 } as const;
 
 export const MEDIA_KIT_WAYS_TO_WORK: readonly string[] = [
-  'Paid UGC video for brand channels',
-  'Sponsored Short, Reel, or TikTok on Hey This Is Andrew',
-  'Longer YouTube review or setup guide',
-  'Event and trade show coverage',
-  'Product sample or loan plus affiliate',
+  'Paid UGC for brand channels',
+  'Sponsored Short, Reel, or TikTok',
+  'YouTube review or setup guide',
+  'Event & trade show coverage',
+  'Sample or loan plus affiliate',
 ] as const;
 
-export const MEDIA_KIT_RATES_NOTE = 'Rates are discussed after a brand replies.';
+export const MEDIA_KIT_RATES_NOTE = 'Rates discussed after reply.';
 
 export const MEDIA_KIT_PRESS_STANDARDS: readonly string[] = [
-  'Independent impressions based on real-world use',
-  'Clear disclosure of sponsored work, samples, and loans',
-  'Embargo dates honored in writing',
-  'Direct creator contact for editors and PR teams',
-  'Ready for event and trade show photo and video coverage',
+  'Independent, hands-on coverage',
+  'Clear sponsorship & loan disclosures',
+  'Embargoes honored in writing',
+  'Direct contact for PR & editors',
+  'Event & trade show coverage',
   'Based in Anaheim, available for Los Angeles, Orange County, Palm Springs, and San Diego coverage.',
 ] as const;
 
