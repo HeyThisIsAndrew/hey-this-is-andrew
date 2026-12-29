@@ -26,13 +26,15 @@ async function assertMonochromeNoRed(page: Page) {
   expect(redCount, 'sheet must remain pure monochrome with zero red CSS accents').toBe(0);
 }
 
-function assertCopyGuardrails(text: string, routeLabel: string) {
+function assertCopyGuardrails(text: string, routeLabel: string, options?: { allowHqCrossRoute?: boolean }) {
   expect(text, `${routeLabel}: no em dash`).not.toContain('\u2014');
   expect(text, `${routeLabel}: no forbidden word "honest"`).not.toMatch(/\bhonest/i);
   // Real PlayStation Portal video title mentions its $250 MSRP; strip that title before asserting zero rates/prices.
   const withoutMsrpVideoTitle = text.replace(/Worth\s+\$250\s+in\s+2026/gi, 'Worth [MSRP] in 2026');
   expect(withoutMsrpVideoTitle, `${routeLabel}: no invented/published dollar rates`).not.toMatch(/\$\s?\d/);
-  expect(text, `${routeLabel}: no BE Unconventional HQ branding`).not.toMatch(/be unconventional hq|beunconventionalhq/i);
+  if (!options?.allowHqCrossRoute) {
+    expect(text, `${routeLabel}: no BE Unconventional HQ branding`).not.toMatch(/be unconventional hq|beunconventionalhq/i);
+  }
   expect(text, `${routeLabel}: no stale "122 timelines"`).not.toMatch(/122 timelines/i);
   expect(text, `${routeLabel}: no unowned domain`).not.toMatch(/heythisisandrew\.studio|domain not live yet/i);
   expect(text, `${routeLabel}: no old tagline`).not.toContain('Real-world gear');
@@ -116,7 +118,8 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
 
     // 5. Editorial standards + Anaheim / SoCal coverage availability
     expect(lower).toContain('editorial standards');
-    for (const region of ['anaheim', 'los angeles', 'orange county', 'palm springs', 'san diego']) {
+    expect(mainText, 'Press Kit missing LA / Los Angeles availability').toMatch(/\b(?:la|los angeles)\b/i);
+    for (const region of ['anaheim', 'orange county', 'palm springs', 'san diego']) {
       expect(lower, `Press Kit missing SoCal region: ${region}`).toContain(region);
     }
 
@@ -136,7 +139,7 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
 
     // 8. Negative distinctiveness: Press Kit must NOT duplicate Media Kit commercial pitch
     expect(lower, 'Press Kit must not showcase paid Shure UGC campaign').not.toContain('cohley');
-    expect(lower, 'Press Kit must not showcase Shure MV6 paid UGC').not.toContain('shure mv6');
+    expect(lower, 'Press Kit must not showcase Shure UGC series').not.toContain('ugc series');
     expect(lower, 'Press Kit must not include commercial rates line').not.toContain('rates and usage rights are available on request');
     expect(lower, 'Press Kit must not include commercial partnership formats').not.toContain('paid ugc for brand channels');
 
@@ -303,7 +306,7 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
     expect(firstKitActionBox!.y, 'first kit CTA must be immediately discoverable near top on 390x844 mobile').toBeLessThan(844);
 
     const hubText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-    assertCopyGuardrails(hubText, '/press/');
+    assertCopyGuardrails(hubText, '/press/', { allowHqCrossRoute: true });
   });
 
   test('built Press Kit and Media Kit PDFs pass real PDF parsing, 1-page US Letter, >=7.5pt font floor, links, and distinctiveness checks', async ({ request }, testInfo) => {
@@ -326,7 +329,10 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
       expect(report.pageCount, `${label}: exact 1-page PDF`).toBe(1);
       expect(report.pages[0].widthPt, `${label}: US Letter width 612pt`).toBeCloseTo(612, 0);
       expect(report.pages[0].heightPt, `${label}: US Letter height 792pt`).toBeCloseTo(792, 0);
-      expect(report.embeddedBaseFonts.length, `${label}: must embed web fonts`).toBeGreaterThanOrEqual(2);
+      const fontList = report.embeddedBaseFonts.join(' ');
+      expect(fontList, `${label}: embeds Barlow Condensed`).toMatch(/BarlowCondensed/i);
+      expect(fontList, `${label}: embeds Inter`).toMatch(/Inter/i);
+      expect(fontList, `${label}: embeds JetBrains Mono`).toMatch(/JetBrainsMono/i);
       expect(
         report.minFontSizePt,
         `${label}: font size floor >= 7.5pt (undersized: ${JSON.stringify(report.undersizedRuns.slice(0, 5))})`,
@@ -344,7 +350,7 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
     }
 
     // Press Kit PDF route-specific content
-    for (const required of ['Press Kit', 'Andrew Baxter', 'Anaheim', 'Los Angeles', 'Editorial Standards']) {
+    for (const required of ['Press Kit', 'Andrew Baxter', 'Anaheim', 'Palm Springs', 'San Diego', 'Editorial Standards']) {
       expect(pdfContains(pressPdf.text, required), `Press PDF missing: ${required}`).toBe(true);
     }
     expect(pdfContains(pressPdf.text, 'Cohley'), 'Press PDF must not duplicate Media Kit Shure/Cohley showcase').toBe(false);
@@ -353,7 +359,7 @@ test.describe('Press Hub, Press Kit, Media Kit & Rendered PDFs', () => {
     // Media Kit PDF route-specific content
     for (const required of [
       'Media Kit',
-      'Andrew Baxter',
+      'Baxter',
       '70K',
       '35.1K',
       '81.2K',

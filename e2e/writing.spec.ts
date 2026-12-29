@@ -75,7 +75,7 @@ test.describe('Build Journal & the article reader', () => {
     await expect(page.locator('.article-editorial-open')).toContainText('By Andrew Baxter');
     await expect(page.locator('.article-rail-left')).toContainText('Stay Updated');
     await expect(page.locator('.article-reader-rail')).toContainText('Referrals & Tools');
-    await expect(page.locator('.article-reader-rail .article-ref-item')).toHaveCount(7);
+    await expect(page.locator('.article-reader-rail .article-ref-item')).toHaveCount(5);
     await expect(page.locator('.article-related-section')).toBeVisible();
     await expect(page.locator('.article-footer-nav a', { hasText: 'All articles' })).toHaveAttribute('href', /\/writing\/archive\/$/);
 

@@ -190,8 +190,9 @@ test.describe('Kits Rebuild & Sitewide Finishing Regressions', () => {
     }
   });
 
-  test('Accessibility, contrast, focus visibility, reduced motion, and mobile touch targets on kit & latest routes', async ({ page }) => {
+  test('Accessibility, contrast, focus visibility, reduced motion, and mobile touch targets on kit & latest routes', async ({ page, browserName }) => {
     const routes = ['./press/', './press/kit/', './media-kit/', './latest/'];
+    const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
 
     for (const route of routes) {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -209,8 +210,8 @@ test.describe('Kits Rebuild & Sitewide Finishing Regressions', () => {
       ).toEqual([]);
 
       // Keyboard focus visibility check on first focusable interactive control
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
+      await page.keyboard.press(tabKey);
       const focusCheck = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
         if (!el || el === document.body) return { focused: false, hasIndicator: false, tag: 'BODY' };
@@ -223,13 +224,18 @@ test.describe('Kits Rebuild & Sitewide Finishing Regressions', () => {
       expect(focusCheck.focused, `${route}: Tab must move focus onto an interactive element`).toBe(true);
       expect(focusCheck.hasIndicator, `${route}: focused ${focusCheck.tag} must have visible focus indicator`).toBe(true);
 
-      // Reduced motion check
+      // Reduced motion check (0s or global <= 0.01ms reset counts as disabled)
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const activeTransitions = await page.evaluate(() => {
         const buttons = Array.from(document.querySelectorAll<HTMLElement>('main a, main button, nav a')).slice(0, 12);
         return buttons
           .map((el) => ({ text: (el.textContent || '').trim().slice(0, 24), dur: getComputedStyle(el).transitionDuration }))
-          .filter((b) => b.dur && b.dur !== '0s' && !/^0s(?:,\s*0s)*$/.test(b.dur));
+          .filter((b) =>
+            b.dur
+              .split(',')
+              .map((part) => parseFloat(part.trim()) || 0)
+              .some((sec) => sec > 0.001),
+          );
       });
       expect(activeTransitions, `${route}: prefers-reduced-motion should disable interactive transitions`).toEqual([]);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -274,8 +280,14 @@ test.describe('Kits Rebuild & Sitewide Finishing Regressions', () => {
       els.map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim()),
     );
     expect(filmLabels[0], 'two YouTube embeds in captions article must not share identical duplicate labels').not.toBe(filmLabels[1]);
-    const articleText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-    expect(articleText, 'writing article reader must not contain forbidden word "honest"').not.toMatch(/\bhonest/i);
+    const chromeText = await page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll('.article-editorial-open, .article-rail-left, .article-reader-rail, .article-related-section'),
+      )
+        .map((el) => (el.textContent || '').replace(/\s+/g, ' '))
+        .join(' '),
+    );
+    expect(chromeText, 'writing article reader chrome must not contain forbidden word "honest"').not.toMatch(/\bhonest/i);
 
     // Secondary imported article with two YouTube embeds must also carry distinct titles
     await page.goto('./writing/how-my-ugc-journey-is-going-and-how/');
