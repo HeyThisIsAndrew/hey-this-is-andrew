@@ -8,6 +8,7 @@ import {
   articleHref,
   getAllArticles,
   isExternalArticle,
+  resolveArticleCoverUrl,
   resolveLocalRendition,
 } from './articles';
 
@@ -113,8 +114,9 @@ export async function getLatestArticles(limit = 3): Promise<ArticleItem[]> {
   const snapshotArticles = getAllArticles();
   if (snapshotArticles.length > 0) {
     return snapshotArticles.slice(0, limit).map((record): ArticleItem => {
-      const localImg = resolveLocalRendition(record.image);
-      const unwrapped = unwrapSubstackImage(record.image || null);
+      const coverUrl = resolveArticleCoverUrl(record);
+      const localImg = coverUrl ? resolveLocalRendition(coverUrl) : null;
+      const unwrapped = unwrapSubstackImage(coverUrl);
       return {
         title: cleanFeedText(record.title) || 'Untitled',
         subtitle: cleanFeedText(record.excerpt),

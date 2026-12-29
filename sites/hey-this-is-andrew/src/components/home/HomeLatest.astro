@@ -10,15 +10,20 @@ import { getShorts, getVideos } from '../../lib/videos';
 import { tileAccent } from '../../lib/tile-accent';
 import { homeUrl, SHORTS_HREF } from '../../data/nav';
 
-const videos = await Promise.all(getVideos(6).map(async (v) => ({ ...v, accent: await tileAccent(v.image) })));
-const shorts = getShorts(8);
+// The newest video leads #current-work above; start here with the next six so
+// the latest upload is featured once rather than duplicated across two heroes.
+const allVideos = getVideos(7);
+const featuredVideoId = allVideos[0]?.id;
+const recentPool = allVideos.length > 1 ? allVideos.slice(1, 7) : allVideos;
+const videos = await Promise.all(recentPool.map(async (v) => ({ ...v, accent: await tileAccent(v.image) })));
+const shorts = getShorts(10).filter((s) => s.youtubeId !== featuredVideoId).slice(0, 8);
 const lead = videos[0];
 ---
 <section id="latest-videos" class="hl h-beat" aria-labelledby="latest-title" data-pn-entry data-pn-label="Latest">
   <div class="hl-screen h-wrap">
   <div class="hl-head">
     <h2 id="latest-title" class="h-title">Latest from Andrew</h2>
-    <p class="h-line">New videos, gear I've been using, and things I've been figuring out along the way.</p>
+    <p class="h-line">More recent uploads, gear I've been using, and things I've been figuring out along the way.</p>
     <a class="h-link" href={`${homeUrl}latest/`}>See all updates</a>
   </div>
 
