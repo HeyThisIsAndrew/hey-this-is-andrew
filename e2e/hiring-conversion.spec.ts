@@ -145,7 +145,7 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
     expect(doorHrefs[2]).toBe('#start');
     expect(doorHrefs[3]).toMatch(/\/resume\/$/);
     await expect(page.locator('#start').getByRole('link', { name: /Visit BE Unconventional HQ/ })).toHaveAttribute('href', 'https://beunconventionalhq.com/');
-    await expect(page.locator('.ww-press a')).toHaveAttribute('href', /\/press\/$/);
+    await expect(page.locator('.ww-press a')).toHaveAttribute('href', /\/press\/kit\/$/);
     await expect(page.locator('.ww-start-btn')).toHaveAttribute('href', /\/work-with-me\/design\/$/);
   });
 
