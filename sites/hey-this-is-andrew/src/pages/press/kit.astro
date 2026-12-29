@@ -10,12 +10,15 @@ import { SOCIAL_ICONS } from '@andrew/ui/icons';
 import OneSheetHead from '../../components/OneSheetHead.astro';
 import { PERSONAL_BRAND } from '../../data/brand';
 import andrewHeadshot from '../../assets/andrew-headshot.webp';
+import portalStill from '../../assets/media-kit/playstation-portal-still.jpg';
+import mv6Still from '../../assets/media-kit/shure-mv6-desk-still.jpg';
 import '../../styles/one-sheet.css';
 import {
   MEDIA_KIT_VERIFIED_DATE,
   MEDIA_KIT_IDENTITY,
   MEDIA_KIT_LEAD_METRICS,
   MEDIA_KIT_PLATFORMS,
+  MEDIA_KIT_FACEBOOK,
   MEDIA_KIT_PILLARS,
   MEDIA_KIT_PROOF,
   MEDIA_KIT_PRESS_STANDARDS,
@@ -25,11 +28,18 @@ import {
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 
-const [wordmark, wordmarkSmall, headshot] = await Promise.all([
+const [wordmark, wordmarkSmall, headshot, portalImg, mv6Img] = await Promise.all([
   getImage({ src: PERSONAL_BRAND.logo, width: 640, format: 'png' }),
   getImage({ src: PERSONAL_BRAND.logo, width: 280, format: 'png' }),
   getImage({ src: andrewHeadshot, width: 400, format: 'webp', quality: 86 }),
+  getImage({ src: portalStill, width: 320, format: 'webp', quality: 86 }),
+  getImage({ src: mv6Still, width: 320, format: 'webp', quality: 86 }),
 ]);
+
+const proofStills = {
+  portal: portalImg,
+  mv6: mv6Img,
+};
 
 const title = 'Press Kit | HEY_THISISANDREW';
 const description =
@@ -132,6 +142,13 @@ const description =
             ))}
           </div>
 
+          <div class="facebook-bar" aria-label="Facebook stats">
+            <span>
+              <strong>{MEDIA_KIT_FACEBOOK.platform}</strong> &middot; {MEDIA_KIT_FACEBOOK.followers} {MEDIA_KIT_FACEBOOK.followerLabel} &middot; {MEDIA_KIT_FACEBOOK.views30d} {MEDIA_KIT_FACEBOOK.viewsLabel}
+            </span>
+            <span class="facebook-verified">Verified {MEDIA_KIT_FACEBOOK.verifiedDate}</span>
+          </div>
+
           <p class="metric-source">
             Verified {MEDIA_KIT_VERIFIED_DATE}. Views, search traffic, and follower counts are platform-reported.
           </p>
@@ -145,13 +162,36 @@ const description =
               <span class="proof-kicker">Delivered Series</span>
               <p class="proof-text">{MEDIA_KIT_PROOF.confirmed}</p>
             </div>
-            <div class="placeholder-stack">
-              {MEDIA_KIT_PROOF.videoPlaceholders.map((slot) => (
-                <div class="placeholder-slot">
-                  <span class="placeholder-label">{slot.label}</span>
-                  <span class="placeholder-detail">{slot.detail}</span>
-                </div>
-              ))}
+            <div class="proof-video-stack">
+              {MEDIA_KIT_PROOF.featuredVideos.map((video) => {
+                const img = proofStills[video.stillKey];
+                return (
+                  <div class="proof-video-card">
+                    <img
+                      src={img.src}
+                      width={Number(img.attributes.width)}
+                      height={Number(img.attributes.height)}
+                      alt={video.stillAlt}
+                      class="proof-video-thumb"
+                    />
+                    <div class="proof-video-body">
+                      <a
+                        href={video.href}
+                        class="proof-video-title"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >{video.title}</a>
+                      <span class="proof-video-meta">{video.meta}</span>
+                      <a
+                        href={video.href}
+                        class="proof-video-url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >{video.href}</a>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -183,10 +223,11 @@ const description =
                 <span class="contact-kicker">Email</span>
                 <a class="contact-link" href={`mailto:${MEDIA_KIT_IDENTITY.email}`}>{MEDIA_KIT_IDENTITY.email}</a>
               </div>
-              <div class="contact-item domain-placeholder">
+              <div class="contact-item">
                 <span class="contact-kicker">Website</span>
-                <span class="domain-value">{MEDIA_KIT_IDENTITY.upcomingDomain}</span>
-                <span class="domain-status">{MEDIA_KIT_IDENTITY.upcomingDomainNote}</span>
+                <a class="contact-link contact-link--url" href={MEDIA_KIT_IDENTITY.websiteUrl}>
+                  {MEDIA_KIT_IDENTITY.websiteUrl}
+                </a>
               </div>
               <div class="contact-item">
                 <span class="contact-kicker">Location</span>

@@ -21,8 +21,7 @@ export const MEDIA_KIT_IDENTITY = {
   pressBioNote:
     'Independent creator covering gaming hardware, camera and audio setups, and practical tech through hands-on testing, video, and photography.',
   email: 'heythisisandrewb@gmail.com',
-  upcomingDomain: 'heythisisandrew.studio',
-  upcomingDomainNote: 'Domain not live yet',
+  websiteUrl: 'https://hey-this-is-andrew.heythisisandrewb.workers.dev/',
 } as const;
 
 export interface LeadMetric {
@@ -87,22 +86,51 @@ export const MEDIA_KIT_PLATFORMS: readonly PlatformStat[] = [
   },
 ] as const;
 
+export const MEDIA_KIT_FACEBOOK = {
+  platform: 'Facebook',
+  followers: '39',
+  followerLabel: 'followers',
+  views30d: '81.2K',
+  viewsLabel: 'views last 30 days',
+  verifiedDate: 'Dec 28, 2026',
+} as const;
+
 export const MEDIA_KIT_PILLARS: readonly { label: string; title: string }[] = [
   { label: '01', title: 'PlayStation Portal and gaming hardware' },
   { label: '02', title: 'Search-driven camera and audio gear' },
   { label: '03', title: 'Practical tech and everyday carry' },
 ] as const;
 
-export const MEDIA_KIT_PROOF = {
-  confirmed: 'Shure MV6 and MV88 UGC series via Cohley, 122 timelines delivered',
-  videoPlaceholders: [
+export interface FeaturedVideo {
+  title: string;
+  meta: string;
+  href: string;
+  displayUrl: string;
+  stillKey: 'portal' | 'mv6';
+  stillAlt: string;
+}
+
+export const MEDIA_KIT_PROOF: {
+  confirmed: string;
+  featuredVideos: readonly FeaturedVideo[];
+} = {
+  confirmed: 'Shure MV6 and MV88 UGC series via Cohley, full short-form series delivered for brand channels',
+  featuredVideos: [
     {
-      label: 'Placeholder 01: Best video link',
-      detail: 'Andrew to add title, URL, and product or setup still',
+      title: 'Why Does the New Japan PlayStation Portal Have Internal Storage?',
+      meta: 'TikTok, 16.1K views, search-driven gaming hardware coverage.',
+      href: 'https://www.tiktok.com/t/ZPFtn4EAB/',
+      displayUrl: 'tiktok.com/t/ZPFtn4EAB',
+      stillKey: 'portal',
+      stillAlt: 'Andrew holding the PlayStation Portal.',
     },
     {
-      label: 'Placeholder 02: Best video link',
-      detail: 'Andrew to add title, URL, and product or setup still',
+      title: 'Shure MV6 Gen 2',
+      meta: 'TikTok, paid brand UGC via Cohley.',
+      href: 'https://www.tiktok.com/t/ZPFtnVoLs/',
+      displayUrl: 'tiktok.com/t/ZPFtnVoLs',
+      stillKey: 'mv6',
+      stillAlt: 'MV6 in desk setup.',
     },
   ],
 } as const;
@@ -123,6 +151,7 @@ export const MEDIA_KIT_PRESS_STANDARDS: readonly string[] = [
   'Embargo dates honored in writing',
   'Direct creator contact for editors and PR teams',
   'Ready for event and trade show photo and video coverage',
+  'Based in Anaheim, available for Los Angeles, Orange County, Palm Springs, and San Diego coverage.',
 ] as const;
 
 export const MEDIA_KIT_DOWNLOADS = {

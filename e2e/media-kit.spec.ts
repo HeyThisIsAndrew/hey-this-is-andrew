@@ -2,7 +2,11 @@ import { test, expect } from '@playwright/test';
 
 const KIT_ROUTES = ['./press/', './media-kit/', './press/kit/'];
 
-const VERIFIED_FACTS = [
+const LIVE_URL = 'https://hey-this-is-andrew.heythisisandrewb.workers.dev/';
+const SOCAL_LINE =
+  'Based in Anaheim, available for Los Angeles, Orange County, Palm Springs, and San Diego coverage.';
+
+const SHARED_FACTS = [
   'Andrew Baxter, Anaheim, California.',
   'Ex-PlayStation QA and engineering.',
   'Sony a7CR and a7IV shooter.',
@@ -15,20 +19,23 @@ const VERIFIED_FACTS = [
   '454',
   '189%',
   '1,048',
+  'Facebook',
+  '39 followers',
+  '81.2K views last 30 days',
   '@hey_thisisandrew',
   '@HeyThisIsAndrew',
   'PlayStation Portal and gaming hardware',
   'Search-driven camera and audio gear',
   'Practical tech and everyday carry',
-  'Shure MV6 and MV88 UGC series via Cohley, 122 timelines delivered',
-  'Paid UGC video for brand channels',
-  'Sponsored Short, Reel, or TikTok on Hey This Is Andrew',
-  'Longer YouTube review or setup guide',
-  'Event and trade show coverage',
-  'Product sample or loan plus affiliate',
-  'Rates are discussed after a brand replies.',
+  'Shure MV6 and MV88 UGC series via Cohley, full short-form series delivered for brand channels',
+  'Why Does the New Japan PlayStation Portal Have Internal Storage?',
+  'TikTok, 16.1K views, search-driven gaming hardware coverage.',
+  'https://www.tiktok.com/t/ZPFtn4EAB/',
+  'Shure MV6 Gen 2',
+  'TikTok, paid brand UGC via Cohley.',
+  'https://www.tiktok.com/t/ZPFtnVoLs/',
   'heythisisandrewb@gmail.com',
-  'heythisisandrew.studio',
+  LIVE_URL,
 ];
 
 test.describe('Media Kit, Press Kit, and Hub', () => {
@@ -47,21 +54,38 @@ test.describe('Media Kit, Press Kit, and Hub', () => {
     }
   });
 
-  test('/media-kit/ contains every verified Dec 28, 2026 fact, placeholders, and obeys all copy/brand rules', async ({ page }) => {
+  test('/media-kit/ contains updated facts, featured TikTok cards & stills, live URL, and obeys copy/brand rules', async ({ page }) => {
     await page.goto('./media-kit/');
     const mainText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
 
-    for (const fact of VERIFIED_FACTS) {
+    for (const fact of [
+      ...SHARED_FACTS,
+      'Paid UGC video for brand channels',
+      'Sponsored Short, Reel, or TikTok on Hey This Is Andrew',
+      'Longer YouTube review or setup guide',
+      'Event and trade show coverage',
+      'Product sample or loan plus affiliate',
+      'Rates are discussed after a brand replies.',
+    ]) {
       expect(mainText, `missing fact: ${fact}`).toContain(fact);
     }
 
-    // Two clearly marked placeholders for best video links
-    await expect(page.locator('.placeholder-slot')).toHaveCount(2);
+    // Two real featured video cards with loaded stills and clickable TikTok URLs
+    await expect(page.locator('.proof-video-card')).toHaveCount(2);
+    await expect(page.locator('.proof-video-card a[href="https://www.tiktok.com/t/ZPFtn4EAB/"]').first()).toBeVisible();
+    await expect(page.locator('.proof-video-card a[href="https://www.tiktok.com/t/ZPFtnVoLs/"]').first()).toBeVisible();
+    const stillWidths = await page.locator('.proof-video-thumb').evaluateAll((imgs) =>
+      imgs.map((img) => (img as HTMLImageElement).naturalWidth),
+    );
+    expect(stillWidths.every((w) => w > 0)).toBe(true);
 
-    // heythisisandrew.studio must be plain text, not an active link
-    await expect(page.locator('a[href*="heythisisandrew.studio"]')).toHaveCount(0);
-    await expect(page.locator('a[href*="heythisisandrew.com"]')).toHaveCount(0);
-    expect(mainText.toLowerCase()).toContain('domain not live yet');
+    // Live website URL in footer, no old studio placeholder or old Shure count
+    await expect(page.locator(`footer a[href="${LIVE_URL}"]`)).toBeVisible();
+    expect(mainText.toLowerCase()).not.toContain('heythisisandrew.studio');
+    expect(mainText.toLowerCase()).not.toContain('domain not live yet');
+    expect(mainText).not.toContain('122 timelines');
+    // SoCal coverage line is Press Kit ONLY
+    expect(mainText).not.toContain(SOCAL_LINE);
 
     // No forbidden copy or HQ branding
     expect(mainText).not.toContain('\u2014');
@@ -86,21 +110,23 @@ test.describe('Media Kit, Press Kit, and Hub', () => {
     expect(redCount).toBe(0);
   });
 
-  test('/press/kit/ obeys all copy/brand rules and includes verified facts & placeholders', async ({ page }) => {
+  test('/press/kit/ contains updated facts, Anaheim/SoCal coverage line, featured TikTok cards, and obeys copy/brand rules', async ({ page }) => {
     await page.goto('./press/kit/');
     const mainText = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
 
-    expect(mainText).toContain('70K');
-    expect(mainText).toContain('35.1K');
-    expect(mainText).toContain('189%');
-    expect(mainText).toContain('2,101');
-    expect(mainText).toContain('454');
-    expect(mainText).toContain('1,048');
-    expect(mainText).toContain('Shure MV6 and MV88 UGC series via Cohley, 122 timelines delivered');
-    expect(mainText).toContain('heythisisandrew.studio');
-    expect(mainText.toLowerCase()).toContain('domain not live yet');
-    await expect(page.locator('.placeholder-slot')).toHaveCount(2);
-    await expect(page.locator('a[href*="heythisisandrew.studio"]')).toHaveCount(0);
+    for (const fact of [...SHARED_FACTS, SOCAL_LINE]) {
+      expect(mainText, `missing fact: ${fact}`).toContain(fact);
+    }
+
+    await expect(page.locator('.proof-video-card')).toHaveCount(2);
+    await expect(page.locator(`footer a[href="${LIVE_URL}"]`)).toBeVisible();
+    const stillWidths = await page.locator('.proof-video-thumb').evaluateAll((imgs) =>
+      imgs.map((img) => (img as HTMLImageElement).naturalWidth),
+    );
+    expect(stillWidths.every((w) => w > 0)).toBe(true);
+    expect(mainText.toLowerCase()).not.toContain('heythisisandrew.studio');
+    expect(mainText.toLowerCase()).not.toContain('domain not live yet');
+    expect(mainText).not.toContain('122 timelines');
     expect(mainText).not.toContain('\u2014');
     expect(mainText).not.toMatch(/\bhonest/i);
     expect(mainText).not.toMatch(/\$\s?\d/);
@@ -151,8 +177,6 @@ test.describe('Media Kit, Press Kit, and Hub', () => {
           function vpCheckOverlap(a: DOMRect, b: DOMRect) {
             return !(a.right <= b.left + 1 || a.left >= b.right - 1 || a.bottom <= b.top + 1 || a.top >= b.bottom - 1);
           }
-          // Bottom-docked bar (821..1439) intentionally overlays bottom viewport edge above scroll padding;
-          // side-rail FAB (>=1440) must never overlap the sheet horizontally.
           const sideRailOverlap = fabStyle.position === 'fixed' && window.innerWidth >= 1440 && overlapsHorizontally;
           return { overflow, sideRailOverlap };
         });
