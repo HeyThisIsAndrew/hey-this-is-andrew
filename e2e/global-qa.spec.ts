@@ -337,7 +337,7 @@ test.describe('Global QA', () => {
     await expect(press.locator('a[href^="mailto:"]')).toHaveCount(0);
     const pressButtons = press.locator('.press-contact-actions .btn');
     await expect(pressButtons).toHaveCount(3);
-    await expect(pressButtons).toHaveText([/Media & Press Kit/i, /Brand assets/i, /Work with me/i]);
+    await expect(pressButtons).toHaveText([/Press & Media Kit/i, /Brand assets/i, /Work with me/i]);
     const brandAssetsHref = await pressButtons.nth(1).getAttribute('href');
     expect(brandAssetsHref, 'Brand assets CTA should route to Press Hub brand assets or logo pack ZIP, not /og-image.png').toMatch(
       /\/press\/#brand-assets$|hey-this-is-andrew-logo-pack\.zip$/,

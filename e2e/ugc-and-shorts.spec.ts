@@ -21,7 +21,10 @@ test('UGC: grouped videos, each with its product and what was made, no prices, o
   await expect(page.locator('main a[href^="mailto:"]')).toHaveCount(1);
   await expect(page.locator('main a[href^="mailto:"]')).toHaveText('Email me');
   await expect(page.locator('main')).toContainText('Usage, revisions, and turnaround are agreed per project.');
-  await expect(page.locator('main')).not.toContainText(/\$|\bpaid\b|sponsor|partner/i);
+  await expect(page.locator('main')).toContainText('Commissioned brand work');
+  await expect(page.locator('main')).toContainText('Shure MV6');
+  await expect(page.locator('main')).not.toContainText(/\$|sponsor|122 timelines/i);
+  await expect(page.locator('main a[href$="/media-kit/"]').first()).toBeVisible();
 });
 
 test('UGC: a video plays on the page', async ({ page }) => {
