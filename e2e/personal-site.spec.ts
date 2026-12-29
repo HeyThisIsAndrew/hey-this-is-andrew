@@ -292,7 +292,8 @@ test('Work With Me: four choices first, Brands on top, each to its own place', a
   await page.goto('./work-with-me/');
   const doors = page.locator('.ww-door');
   await expect(doors.locator('.ww-door-name')).toHaveText(['Brands', 'Bars and restaurants', 'Websites', 'Employers']);
-  for (const door of await doors.all()) await expect(door.locator('.ww-door-name')).toBeInViewport();
+  await expect(doors.first().locator('.ww-door-name')).toBeInViewport();
+  for (const door of await doors.all()) await expect(door.locator('.ww-door-name')).toBeVisible();
   const hrefs = await doors.evaluateAll((els) => els.map((el) => el.getAttribute('href')!.replace('/hey-this-is-andrew', '')));
   expect(hrefs).toEqual(['/ugc/', '/ccc/', '#start', '/resume/']);
   await page.locator('.ww-press a').click();

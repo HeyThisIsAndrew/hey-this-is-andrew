@@ -122,7 +122,7 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
   test('4. UGC and Work With Me pages meet copy, mailto, door order, and forbidden-word contracts', async ({ page }) => {
     await page.goto('./ugc/');
     await expect(page.locator('.ugc-jump')).toHaveAttribute('href', '#order');
-    await expect(page.getByRole('link', { name: 'See my photography' })).toHaveAttribute('href', /#photography$/);
+    await expect(page.getByRole('link', { name: /See photography gallery/i })).toHaveAttribute('href', /#photography$/);
     await expect(page.getByRole('heading', { level: 3, name: 'How it works' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'Tell me about your project' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'From my own channels' })).toBeVisible();

@@ -35,7 +35,7 @@ export interface PdfInspectionResult {
  */
 export function extractEmbeddedBaseFonts(pdfBuffer: Buffer): string[] {
   const latin1 = pdfBuffer.toString('latin1');
-  const matches = latin1.matchAll(/\/BaseFont\s*\/([^\s/[\]<>()]+)/g);
+  const matches = latin1.matchAll(/\/(?:BaseFont|FontName)\s*\/([^\s/[\]<>()]+)/g);
   const fonts = new Set<string>();
   for (const m of matches) {
     if (m[1]) fonts.add(m[1]);
