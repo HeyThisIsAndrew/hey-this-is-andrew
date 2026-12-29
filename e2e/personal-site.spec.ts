@@ -5,7 +5,7 @@ import shorts from '../sites/hey-this-is-andrew/src/data/shorts.json' with { typ
 import videos from '../sites/hey-this-is-andrew/src/data/videos.json' with { type: 'json' };
 import hidden from '../sites/hey-this-is-andrew/src/data/hidden-videos.json' with { type: 'json' };
 
-const PAGES = ['./', './resume/', './about/', './writing/', './work-with-me/', './work-with-me/design/', './ugc/', './shorts/', './brands/', './brands/be-unconventional-hq/', './links/', './latest/', './gear/', './ccc/', './privacy/', './sitemap/'];
+const PAGES = ['./', './resume/', './about/', './press/', './media-kit/', './press/kit/', './writing/', './work-with-me/', './work-with-me/design/', './ugc/', './shorts/', './brands/', './brands/be-unconventional-hq/', './links/', './latest/', './gear/', './ccc/', './privacy/', './sitemap/'];
 
 /** The part of an element that its nearest clipping parents cut off, in px. */
 const cutOff = (page: Page, selector: string) =>
@@ -296,8 +296,8 @@ test('Work With Me: four choices first, Brands on top, each to its own place', a
   const hrefs = await doors.evaluateAll((els) => els.map((el) => el.getAttribute('href')!.replace('/hey-this-is-andrew', '')));
   expect(hrefs).toEqual(['/ugc/', '/ccc/', '#start', '/resume/']);
   await page.locator('.ww-press a').click();
-  await expect(page).toHaveURL(/\/about\/#press$/);
-  await expect(page.locator('#press-heading')).toBeInViewport();
+  await expect(page).toHaveURL(/\/press\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: /Press & Media Kit/i })).toBeInViewport();
 });
 
 test('Work With Me: the start box is dark, with one clear button', async ({ page }) => {

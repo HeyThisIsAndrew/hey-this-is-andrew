@@ -10,7 +10,8 @@ export const WORK_WITH_ME_HREF = page('work-with-me');
 export const RESUME_HREF = page('resume');
 export const UGC_HREF = page('ugc');
 export const SHORTS_HREF = page('shorts');
-export const PRESS_KIT_HREF = `${page('about')}#press`;
+export const PRESS_KIT_HREF = page('press');
+export const MEDIA_KIT_HREF = page('media-kit');
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@HeyThisIsAndrew';
 export const SIP_PAGE_HREF = page('brands/sip-the-magic');
 export const SIP_HOME_HREF = `${homeUrl}#brand-sip-the-magic`;
@@ -94,7 +95,8 @@ export const NAV_GROUPS: { label: string; links: (FooterLink & { external?: bool
     links: [
       { label: 'Latest updates', href: page('latest') },
       { label: 'All my links', href: page('links') },
-      { label: 'Press kit', href: `${page('about')}#press` },
+      { label: 'Press & Media Kit', href: PRESS_KIT_HREF },
+      { label: 'Media Kit', href: MEDIA_KIT_HREF },
     ],
   },
 ];
@@ -120,7 +122,8 @@ export const FOOTER_GROUPS: { label: string; links: (FooterLink & { external?: b
       { label: 'Latest updates', href: page('latest') },
       { label: 'All Shorts', href: SHORTS_HREF },
       { label: 'All my links', href: page('links') },
-      { label: 'Press kit', href: `${page('about')}#press` },
+      { label: 'Press & Media Kit', href: PRESS_KIT_HREF },
+      { label: 'Media Kit', href: MEDIA_KIT_HREF },
       { label: 'RSS', href: `${base}/rss.xml` },
     ],
   },

@@ -1,0 +1,120 @@
+---
+/**
+ * Shared <head> for standalone printable one-sheets (/media-kit/ and /press/kit/).
+ * Mirrors BaseLayout's canonical, OG/Twitter preview (/og-portrait.jpg), favicons,
+ * ChromeMeta build stamp, and JSON-LD, plus base-path-safe self-hosted @font-face
+ * declarations so headless Chromium PDF rendering needs no external font requests.
+ */
+import ChromeMeta from '@andrew/ui/ChromeMeta.astro';
+import siteData from '../data/site.json';
+import { PERSONAL_BRAND } from '../data/brand';
+
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+  breadcrumbName: string;
+}
+
+const { title, description, path, breadcrumbName } = Astro.props;
+
+const rawBase = import.meta.env.BASE_URL;
+const baseUrl = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+const siteUrl = Astro.site
+  ? new URL(import.meta.env.BASE_URL, Astro.site).href.replace(/\/$/, '')
+  : siteData.url;
+const origin = new URL(siteUrl).origin;
+const canonical = new URL(Astro.url.pathname, origin).href;
+const ogImage = `${siteUrl}/og-portrait.jpg`;
+const homeUrl = `${siteUrl}/`;
+const pressUrl = `${siteUrl}/press/`;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebPage',
+      name: title,
+      url: canonical,
+      description,
+      isPartOf: {
+        '@type': 'WebSite',
+        name: PERSONAL_BRAND.name,
+        url: homeUrl,
+      },
+      publisher: {
+        '@type': 'Person',
+        name: 'Andrew Baxter',
+        url: homeUrl,
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: homeUrl },
+        { '@type': 'ListItem', position: 2, name: 'Press & Media Kit', item: pressUrl },
+        { '@type': 'ListItem', position: 3, name: breadcrumbName, item: canonical },
+      ],
+    },
+  ],
+};
+
+const fontCss = `
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('${baseUrl}fonts/barlow-condensed-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('${baseUrl}fonts/barlow-condensed-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('${baseUrl}fonts/inter.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('${baseUrl}fonts/jetbrains-mono-latin.woff2') format('woff2');
+}
+`;
+---
+<meta charset="utf-8" />
+<ChromeMeta interactiveWidget="resizes-content" />
+<meta name="description" content={description} />
+<link rel="canonical" href={canonical} />
+<meta property="og:type" content="website" />
+<meta property="og:url" content={canonical} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:image" content={ogImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={ogImage} />
+<meta name="robots" content="max-image-preview:large" />
+<title>{title}</title>
+<link rel="icon" href={`${baseUrl}favicon.ico`} sizes="48x48" />
+<link rel="icon" type="image/svg+xml" href={`${baseUrl}favicon.svg`} />
+<link rel="icon" type="image/png" sizes="16x16" href={`${baseUrl}favicon-16.png`} />
+<link rel="icon" type="image/png" sizes="32x32" href={`${baseUrl}favicon-32.png`} />
+<link rel="icon" type="image/png" sizes="64x64" href={`${baseUrl}favicon-64.png`} />
+<link rel="apple-touch-icon" sizes="180x180" href={`${baseUrl}apple-touch-icon.png`} />
+<link rel="preload" href={`${baseUrl}fonts/barlow-condensed-700.woff2`} as="font" type="font/woff2" crossorigin />
+<link rel="preload" href={`${baseUrl}fonts/inter.woff2`} as="font" type="font/woff2" crossorigin />
+<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+<style is:inline set:html={fontCss}></style>
+<meta name="sheet-route" content={path} />

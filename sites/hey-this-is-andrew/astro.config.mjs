@@ -65,7 +65,7 @@ export default defineConfig({
         const rel = basePrefix && basePrefix !== '/' && pathname.startsWith(basePrefix)
           ? (pathname.slice(basePrefix.length) || '/')
           : pathname;
-        const excludedExact = new Set(['/404', '/404.html', '/kit', '/work', '/goals', '/services', '/press', '/build', '/brands/sip-the-magic']);
+        const excludedExact = new Set(['/404', '/404.html', '/kit', '/work', '/goals', '/services', '/build', '/brands/sip-the-magic']);
         return !rel.startsWith('/preview/') && rel !== '/preview' && !excludedExact.has(rel);
       },
     }),

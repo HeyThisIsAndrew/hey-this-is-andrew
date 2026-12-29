@@ -117,11 +117,19 @@ for (const page of pages) {
   }
   // Attribute scans ignore inline scripts (their regexes look like markup).
   const html = raw.replace(/<script\b(?![^>]*type="application\/(?:ld\+)?json")[^>]*>[\s\S]*?<\/script>/gi, '<script></script>');
-  const bioPage = path.relative(dist, page) === 'links/index.html';
-  const chromeCount = bioPage ? 0 : 1;
+  const relPage = path.relative(dist, page);
+  const bioPage = relPage === 'links/index.html';
+  const standaloneSheet = relPage === 'media-kit/index.html' || relPage === 'press/kit/index.html';
+  const chromeCount = bioPage || standaloneSheet ? 0 : 1;
   if (count(html, /<header[^>]*class="[^"]*site-nav/g) !== chromeCount) fail(page, 'unexpected site header count');
   if (count(html, /<footer[^>]*class="[^"]*site-footer/g) !== chromeCount) fail(page, 'unexpected site footer count');
   if (bioPage && !html.includes('data-layout="bio"')) fail(page, 'links page lacks its bio layout');
+  if (standaloneSheet) {
+    if (!html.includes('data-layout="one-sheet"')) fail(page, 'one-sheet lacks data-layout="one-sheet"');
+    if (!/href="[^"]*\/downloads\/hey-this-is-andrew-(?:media|press)-kit\.pdf"/.test(html)) {
+      fail(page, 'one-sheet missing local PDF download link');
+    }
+  }
   const personalLogos = [...html.matchAll(/<img\b[^>]*alt="HEY_THISISANDREW"[^>]*>/g)];
   if (personalLogos.length === 0) fail(page, 'missing personal-brand logo');
   // The links page shows its logo exactly once (the profile QR button).

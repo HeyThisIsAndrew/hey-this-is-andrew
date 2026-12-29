@@ -336,8 +336,8 @@ test.describe('Global QA', () => {
     await expect(press.getByRole('link', { name: /Press contact/i })).toHaveCount(0);
     await expect(press.locator('a[href^="mailto:"]')).toHaveCount(0);
     const pressButtons = press.locator('.press-contact-actions .btn');
-    await expect(pressButtons).toHaveCount(2);
-    await expect(pressButtons).toHaveText([/Brand assets/i, /Work with me/i]);
+    await expect(pressButtons).toHaveCount(3);
+    await expect(pressButtons).toHaveText([/Media & Press Kit/i, /Brand assets/i, /Work with me/i]);
     if (!isMobile) {
       const boxes = await pressButtons.evaluateAll((els) =>
         els.map((el) => {
@@ -413,11 +413,14 @@ test.describe('Global QA', () => {
     await expect(page.locator('#gear-monolith')).toBeVisible();
   });
 
-  test('/press lands on /about/#press in view', async ({ page }) => {
+  test('/press renders the Press & Media Kit hub with links to kits and PDFs', async ({ page }) => {
     await page.goto('./press/');
-    await page.waitForURL('**/about/#press', { timeout: 10000 });
-    const press = page.locator('#press');
-    await expect(press).toBeInViewport();
+    await expect(page.getByRole('heading', { level: 1, name: /Press & Media Kit/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /View Media Kit/i })).toHaveAttribute('href', /\/media-kit\/$/);
+    await expect(page.getByRole('link', { name: /View Press Kit/i })).toHaveAttribute('href', /\/press\/kit\/$/);
+    await expect(page.locator('a[href$="hey-this-is-andrew-media-kit.pdf"]')).toBeVisible();
+    await expect(page.locator('a[href$="hey-this-is-andrew-press-kit.pdf"]')).toBeVisible();
+    await expect(page.locator('a[href$="hey-this-is-andrew-logo-pack.zip"]')).toBeVisible();
   });
 
   test('/work lands on /#work expanded', async ({ page }) => {
