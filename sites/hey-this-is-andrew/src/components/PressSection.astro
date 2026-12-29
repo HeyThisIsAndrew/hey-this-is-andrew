@@ -1,28 +1,32 @@
 ---
 import SectionHeader from '@andrew/ui/SectionHeader.astro';
 import pressData from '../data/press.json';
-
+import {
+  APPROVED_BRAND_ASSETS,
+  AUDIENCE_VERIFIED_DATE,
+  PLATFORM_PROFILES,
+} from '../data/creator-profile';
 import { PRESS_KIT_HREF, WORK_WITH_ME_HREF } from '../data/nav';
-import { getSocialLatest } from '../lib/social-latest';
+
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
-const socialSnapshot = getSocialLatest();
-const socialTotals = socialSnapshot.totals;
-const snapshotDateMs = Date.parse(socialSnapshot.generated_at);
-const snapshotDateLabel = Number.isFinite(snapshotDateMs)
-  ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(snapshotDateMs)
-  : null;
-const formatCount = (n: number) => new Intl.NumberFormat('en-US').format(n);
-const LIVE_STAT_VALUES: Record<string, string | undefined> = {
-  YouTube: typeof socialTotals.youtube?.subscribers === 'number' ? formatCount(socialTotals.youtube.subscribers) : undefined,
-  Instagram: typeof socialTotals.instagram?.followers === 'number' ? formatCount(socialTotals.instagram.followers) : undefined,
+
+const VERIFIED_BY_PLATFORM = new Map(
+  PLATFORM_PROFILES.map((profile) => [profile.platform, profile]),
+);
+
+const STATS = pressData.stats.map((s) => {
+  const verified = VERIFIED_BY_PLATFORM.get(s.label as (typeof PLATFORM_PROFILES)[number]['platform']);
+  return {
+    ...s,
+    value: verified ? verified.audienceCount : s.value,
+  };
+});
+
+const LOGO_PACK = {
+  href: `${base}${APPROVED_BRAND_ASSETS.logoPackZip.path}`,
+  filename: APPROVED_BRAND_ASSETS.logoPackZip.filename,
 };
-const STATS = pressData.stats.map((s) => ({
-  ...s,
-  value: LIVE_STAT_VALUES[s.label] ?? s.value,
-}));
-const ASSETS = pressData.assets.map(a => ({...a, href: `${base}${a.href}`}));
-const PRIMARY_ASSET = ASSETS[0];
 // Keep the Past partnerships block hidden until confirmed brand partnerships are added.
 const PARTNERSHIPS: Array<{ name: string; note?: string; href?: string }> = [];
 ---
@@ -30,7 +34,7 @@ const PARTNERSHIPS: Array<{ name: string; note?: string; href?: string }> = [];
     <div class="container">
       <SectionHeader variant="rule"
         id="press-heading"
-        title="Press kit"
+        title="Press & Media Kit"
       />
 
       <div class="press-stats reveal" style="--rd: 80ms">
@@ -48,7 +52,7 @@ const PARTNERSHIPS: Array<{ name: string; note?: string; href?: string }> = [];
           ))}
         </dl>
         <p class="stats-footnote">
-          Numbers are updated as they are confirmed. No estimates published here.{snapshotDateLabel ? ` Snapshot synced ${snapshotDateLabel}.` : ''}
+          Platform-reported counts verified {AUDIENCE_VERIFIED_DATE}. Full view totals and discovery insights live in the <a href={PRESS_KIT_HREF}>Press &amp; Media Kit Hub</a>.
         </p>
       </div>
 
@@ -67,23 +71,21 @@ const PARTNERSHIPS: Array<{ name: string; note?: string; href?: string }> = [];
 
       <div class="press-contact reveal" id="contact" style="--rd: 140ms">
         <p class="contact-copy">
-          For brand partnerships, UGC, photography, or video, start with Work with me. For press, check out <a href={`${base}/brands/be-unconventional-hq/`}>BE Unconventional HQ</a>. For cocktail photography, check out <a href={`${base}/ccc/`}>Capture Create Caffeinate</a>. Brand assets are below.
+          For personal press inquiries, kits, and approved brand assets, start at the <a href={PRESS_KIT_HREF}>Press &amp; Media Kit Hub</a>. For brand partnerships, UGC, photography, or video, visit <a href={WORK_WITH_ME_HREF}>Work with me</a>. For entertainment-only press, visit <a href={`${base}/brands/be-unconventional-hq/`}>BE Unconventional HQ</a>. For cocktail photography, visit <a href={`${base}/ccc/`}>Capture Create Caffeinate</a>.
         </p>
         <div class="btn-group press-contact-actions">
           <a class="btn btn-secondary" href={PRESS_KIT_HREF}>
-            Media &amp; Press Kit
+            Press &amp; Media Kit
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
               <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </a>
-          {PRIMARY_ASSET && (
-            <a class="btn btn-secondary" href={PRIMARY_ASSET.href} download={PRIMARY_ASSET.filename}>
-              Brand assets
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                <path d="M7 1v9m0 0L3 6m4 4l4-4M1 13h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </a>
-          )}
+          <a class="btn btn-secondary" href={LOGO_PACK.href} download={LOGO_PACK.filename}>
+            Brand assets
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 1v9m0 0L3 6m4 4l4-4M1 13h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
           <a class="btn btn-secondary" href={WORK_WITH_ME_HREF}>
             Work with me
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -165,6 +167,11 @@ const PARTNERSHIPS: Array<{ name: string; note?: string; href?: string }> = [];
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--muted);
+  }
+  .stats-footnote a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .press-partners,
   .press-contact {
