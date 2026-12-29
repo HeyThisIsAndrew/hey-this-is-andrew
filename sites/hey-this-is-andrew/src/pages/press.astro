@@ -1,157 +1,280 @@
 ---
 /**
- * Press & Media Kit Hub (/press/).
- * Modeled structurally on BE Unconventional HQ's /press hub, styled strictly
- * in HEY_THISISANDREW monochrome dark-studio surfaces with sharp 0px corners.
- * All numbers come from src/data/media-kit.ts (verified Dec 28, 2026).
+ * Press & Media Hub (/press/) for HEY_THISISANDREW.
+ * Ordered strictly for visitor utility:
+ *   1. Concise Press & Media intro
+ *   2. Immediate above-the-fold Choose Your Kit cards (Press Kit + Media Kit
+ *      with real PDF-rendered preview images, View + Download PDF actions)
+ *   3. Brand Assets (#brand-assets) with individually downloadable approved
+ *      800x800 headshot, transparent wordmark, 1200x630 share card, + ZIP
+ *   4. Compact Audience at a Glance (unified Dec 28, 2026 metrics)
+ *   5. Purposeful two-door Press vs Brand Contact (#contact)
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {
-  MEDIA_KIT_VERIFIED_DATE,
-  MEDIA_KIT_IDENTITY,
-  MEDIA_KIT_LEAD_METRICS,
-  MEDIA_KIT_PLATFORMS,
-  MEDIA_KIT_FACEBOOK,
-  MEDIA_KIT_PILLARS,
-  MEDIA_KIT_DOWNLOADS,
+  PRESS_HUB_DATA,
+  MEDIA_KIT_VIEW_METRICS,
+  MEDIA_KIT_FOLLOWER_TABLE,
+  MEDIA_KIT_SOURCE_NOTE,
 } from '../data/media-kit';
 
 const rawBase = import.meta.env.BASE_URL;
 const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
 
-const title = 'Press & Media Kit | HEY_THISISANDREW';
+const title = 'Press & Media | HEY_THISISANDREW';
 const description =
-  'Media kit, press kit, verified Dec 28, 2026 audience numbers, downloadable PDFs, and brand assets for HEY_THISISANDREW.';
+  'Press kit, commercial media kit, verified Dec 28, 2026 audience numbers, downloadable PDFs, and approved brand assets for HEY_THISISANDREW.';
+
+const { kits, brandAssets, contacts } = PRESS_HUB_DATA;
+const assetCards = [
+  {
+    asset: brandAssets.items[0],
+    previewAlt: 'Andrew Baxter 800 by 800 editorial portrait headshot',
+    previewKind: 'headshot' as const,
+  },
+  {
+    asset: brandAssets.items[1],
+    previewAlt: 'HEY_THISISANDREW transparent white stacked wordmark',
+    previewKind: 'wordmark' as const,
+  },
+  {
+    asset: brandAssets.items[2],
+    previewAlt: 'HEY_THISISANDREW 1200 by 630 social share card',
+    previewKind: 'share-card' as const,
+  },
+];
 ---
-<BaseLayout title={title} description={description} pane="Press & Media Kit">
+<BaseLayout title={title} description={description} pane="Press & Media">
   <div class="press-hub-page">
     <div class="press-hub-wrap">
+      <!-- 1. Concise Press & Media Intro -->
       <header class="press-hub-head">
-        <p class="press-hub-kicker">{MEDIA_KIT_IDENTITY.tagline} &nbsp;|&nbsp; Verified {MEDIA_KIT_VERIFIED_DATE}</p>
-        <h1 class="press-hub-title">Press &amp; Media Kit</h1>
-        <p class="press-hub-lede">{MEDIA_KIT_IDENTITY.creatorName} &middot; {MEDIA_KIT_IDENTITY.creatorTitle} &middot; {MEDIA_KIT_IDENTITY.location}</p>
-        <p class="press-hub-bio">{MEDIA_KIT_IDENTITY.bioBody}</p>
+        <p class="press-hub-kicker">{PRESS_HUB_DATA.kicker}</p>
+        <h1 class="press-hub-title">{PRESS_HUB_DATA.title}</h1>
+        <p class="press-hub-intro">{PRESS_HUB_DATA.intro}</p>
       </header>
 
-      <section class="press-hub-overview" aria-label="Verified audience overview">
-        <div class="press-stats-grid">
-          {MEDIA_KIT_LEAD_METRICS.map((metric) => (
-            <div class="press-stat-card" data-ht-surface="panel">
-              <div class="press-stat-value">{metric.value}</div>
-              <div class="press-stat-label">{metric.label}</div>
-              <div class="press-stat-source">{metric.subnote}</div>
-            </div>
-          ))}
+      <!-- 2. Choose Your Kit (Immediately Above the Fold) -->
+      <section class="press-kits-section" id="kits" aria-labelledby="kits-heading">
+        <div class="press-section-bar">
+          <h2 id="kits-heading" class="press-section-title">Choose Your Kit</h2>
+          <span class="press-section-note">One-page US Letter PDFs &middot; Live web editions</span>
         </div>
 
-        <div class="press-platform-strip">
-          {MEDIA_KIT_PLATFORMS.map((p) => (
-            <div class="press-platform-card" data-ht-surface="panel">
-              <div class="press-platform-head">
-                <span class="press-platform-value">{p.followers}</span>
-                <span class="press-platform-unit">{p.followerLabel}</span>
+        <div class="press-kits-grid">
+          <!-- Press Kit Card -->
+          <article class="kit-choice-card" data-ht-surface="panel" data-kit-card="press">
+            <a
+              href={`${base}${kits.press.viewHref}`}
+              class="kit-preview-link"
+              aria-label="Open Press Kit web sheet"
+            >
+              <img
+                src={`${base}${kits.press.preview.path}`}
+                width="680"
+                height="880"
+                alt="Press Kit one-page US Letter PDF preview"
+                class="kit-preview-img"
+                loading="eager"
+                decoding="async"
+              />
+            </a>
+            <div class="kit-choice-body">
+              <span class="kit-choice-badge">{kits.press.badge}</span>
+              <h3 class="kit-choice-title">{kits.press.title}</h3>
+              <p class="kit-choice-copy">{kits.press.summary}</p>
+              <div class="kit-choice-actions">
+                <a href={`${base}${kits.press.viewHref}`} class="press-btn press-btn--primary">
+                  {kits.press.viewLabel}
+                </a>
+                <a
+                  href={`${base}${kits.press.pdf.path}`}
+                  class="press-btn"
+                  download={kits.press.pdf.filename}
+                >
+                  &darr; Download PDF
+                </a>
               </div>
-              <a
-                href={p.href}
-                class="press-platform-link"
-                target="_blank"
-                rel="noopener noreferrer"
-              >{p.platform} ({p.handle})</a>
             </div>
-          ))}
-        </div>
+          </article>
 
-        <div class="press-facebook-bar" aria-label="Facebook stats">
-          <span>
-            <strong>{MEDIA_KIT_FACEBOOK.platform}</strong> &middot; {MEDIA_KIT_FACEBOOK.followers} {MEDIA_KIT_FACEBOOK.followerLabel} &middot; {MEDIA_KIT_FACEBOOK.views30d} {MEDIA_KIT_FACEBOOK.viewsLabel}
-          </span>
-          <span class="press-facebook-verified">Verified {MEDIA_KIT_FACEBOOK.verifiedDate}</span>
-        </div>
-
-        <div class="press-pillars-strip" aria-label="Coverage pillars">
-          {MEDIA_KIT_PILLARS.map((pillar) => (
-            <div class="press-pillar-card">
-              <span class="press-pillar-title">{pillar.title}</span>
-              <span class="press-pillar-note">{pillar.note}</span>
+          <!-- Media Kit Card -->
+          <article class="kit-choice-card kit-choice-card--commercial" data-ht-surface="panel" data-kit-card="media">
+            <a
+              href={`${base}${kits.media.viewHref}`}
+              class="kit-preview-link"
+              aria-label="Open Media Kit web sheet"
+            >
+              <img
+                src={`${base}${kits.media.preview.path}`}
+                width="680"
+                height="880"
+                alt="Media Kit one-page US Letter PDF preview"
+                class="kit-preview-img"
+                loading="eager"
+                decoding="async"
+              />
+            </a>
+            <div class="kit-choice-body">
+              <span class="kit-choice-badge kit-choice-badge--solid">{kits.media.badge}</span>
+              <h3 class="kit-choice-title">{kits.media.title}</h3>
+              <p class="kit-choice-copy">{kits.media.summary}</p>
+              <div class="kit-choice-actions">
+                <a href={`${base}${kits.media.viewHref}`} class="press-btn press-btn--primary">
+                  {kits.media.viewLabel}
+                </a>
+                <a
+                  href={`${base}${kits.media.pdf.path}`}
+                  class="press-btn"
+                  download={kits.media.pdf.filename}
+                >
+                  &darr; Download PDF
+                </a>
+              </div>
             </div>
-          ))}
+          </article>
         </div>
       </section>
 
-      <section class="press-kit-grid" aria-label="Kits, assets, and contact">
-        <!-- Card 1: Media Kit -->
-        <article class="press-kit-card" data-ht-surface="panel">
-          <h2 class="press-kit-sub">Media Kit</h2>
-          <p class="press-kit-copy">
-            One-page pitch sheet: audience stats, proof of work, and collaboration formats.
-          </p>
-          <div class="press-kit-actions">
-            <a href={`${base}/media-kit/`} class="press-kit-btn press-kit-btn--primary">View Media Kit</a>
-            <a
-              href={`${base}${MEDIA_KIT_DOWNLOADS.mediaKitPdf.path}`}
-              class="press-kit-btn"
-              download={MEDIA_KIT_DOWNLOADS.mediaKitPdf.filename}
-            >Download PDF</a>
+      <!-- 3. Brand Assets -->
+      <section class="press-assets-section" id="brand-assets" aria-labelledby="assets-heading">
+        <div class="press-section-bar">
+          <div>
+            <h2 id="assets-heading" class="press-section-title">{brandAssets.heading}</h2>
+            <p class="press-section-sub">Approved HEY_THISISANDREW files for editorial and partner use.</p>
           </div>
-        </article>
-
-        <!-- Card 2: Press Kit -->
-        <article class="press-kit-card" data-ht-surface="panel">
-          <h2 class="press-kit-sub">Press Kit</h2>
-          <p class="press-kit-copy">
-            Bio, coverage pillars, audience snapshot, and editorial standards for press and events.
-          </p>
-          <div class="press-kit-actions">
-            <a href={`${base}/press/kit/`} class="press-kit-btn press-kit-btn--primary">View Press Kit</a>
-            <a
-              href={`${base}${MEDIA_KIT_DOWNLOADS.pressKitPdf.path}`}
-              class="press-kit-btn"
-              download={MEDIA_KIT_DOWNLOADS.pressKitPdf.filename}
-            >Download PDF</a>
-          </div>
-        </article>
-
-        <!-- Card 3: Media Assets -->
-        <article class="press-kit-card" data-ht-surface="panel">
-          <h2 class="press-kit-sub">Media Assets</h2>
-          <p class="press-kit-copy">
-            Approved HEY_THISISANDREW wordmark, share card, and headshot.
-          </p>
-          <div class="press-kit-actions">
-            <a
-              href={`${base}${MEDIA_KIT_DOWNLOADS.logoPackZip.path}`}
-              class="press-kit-btn press-kit-btn--primary"
-              download={MEDIA_KIT_DOWNLOADS.logoPackZip.filename}
-            >Download Logo Pack</a>
-            <a
-              href={`${base}/og-image.png`}
-              class="press-kit-btn"
-              download="hey-thisisandrew-wordmark.png"
-            >Wordmark PNG</a>
-          </div>
-        </article>
-
-        <!-- Card 4: Contact Information -->
-        <article class="press-kit-card" id="contact" data-ht-surface="panel">
-          <h2 class="press-kit-sub">Contact Information</h2>
-          <p class="press-kit-links">
-            <a
-              class="press-kit-inquiry"
-              href={`mailto:${MEDIA_KIT_IDENTITY.email}?subject=Brand%20%26%20Partnership%20Inquiry`}
-            >Brand &amp; Partnership Inquiries</a>
-            <span class="press-link-sep" aria-hidden="true">|</span>
-            <a
-              class="press-kit-inquiry"
-              href={`mailto:${MEDIA_KIT_IDENTITY.email}?subject=Press%20%26%20Media%20Inquiry`}
-            >Press &amp; Media Inquiries</a>
-          </p>
-          <a href={`mailto:${MEDIA_KIT_IDENTITY.email}`} class="press-kit-email">
-            {MEDIA_KIT_IDENTITY.email}
+          <a
+            href={`${base}${brandAssets.zip.path}`}
+            class="press-btn press-btn--primary press-zip-btn"
+            download={brandAssets.zip.filename}
+          >
+            &darr; {brandAssets.zip.label}
           </a>
-          <p class="press-kit-domain">
-            <a class="press-domain-name" href={MEDIA_KIT_IDENTITY.websiteUrl}>{MEDIA_KIT_IDENTITY.websiteUrl}</a>
-          </p>
-        </article>
+        </div>
+
+        <div class="press-assets-grid">
+          {assetCards.map(({ asset, previewAlt, previewKind }) => (
+            <article class="asset-card" data-ht-surface="panel">
+              <div class={`asset-preview asset-preview--${previewKind}`}>
+                <img
+                  src={`${base}${asset.path}`}
+                  alt={previewAlt}
+                  class={`asset-preview-img asset-preview-img--${previewKind}`}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="asset-card-body">
+                <h3 class="asset-card-title">{asset.label}</h3>
+                <p class="asset-card-spec">{asset.spec}</p>
+                <a
+                  href={`${base}${asset.path}`}
+                  class="press-btn asset-download-btn"
+                  download={asset.filename}
+                >
+                  &darr; Download
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <p class="press-hq-note">
+          Looking for BE Unconventional HQ entertainment press assets? Visit{' '}
+          <a
+            href="https://beunconventionalhq.com/press"
+            target="_blank"
+            rel="noopener noreferrer"
+          >beunconventionalhq.com/press</a>.
+        </p>
+      </section>
+
+      <!-- 4. Compact Audience at a Glance -->
+      <section class="press-audience-section" id="audience" aria-labelledby="audience-heading">
+        <div class="press-section-bar">
+          <h2 id="audience-heading" class="press-section-title">Audience at a Glance</h2>
+          <span class="press-section-note">Verified Dec 28, 2026</span>
+        </div>
+
+        <div class="press-views-strip">
+          {MEDIA_KIT_VIEW_METRICS.map((metric) => (
+            <div class="press-view-tile" data-ht-surface="panel">
+              <span class="press-view-val">{metric.value}</span>
+              <span class="press-view-label">{metric.label}</span>
+              <span class="press-view-sub">{metric.detail}</span>
+            </div>
+          ))}
+        </div>
+
+        <div class="press-followers-bar" aria-label="Platform follower and subscriber counts">
+          {MEDIA_KIT_FOLLOWER_TABLE.map((p) => (
+            <div class="press-follower-cell">
+              <div class="press-follower-top">
+                <span class="press-follower-num">{p.audienceCount}</span>
+                <span class="press-follower-unit">{p.audienceLabel}</span>
+              </div>
+              {p.href ? (
+                <a
+                  href={p.href}
+                  class="press-follower-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{p.platform} ({p.displayName})</a>
+              ) : (
+                <span class="press-follower-static">{p.platform} ({p.displayName})</span>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <p class="press-source-note">{MEDIA_KIT_SOURCE_NOTE}</p>
+      </section>
+
+      <!-- 5. Contact: Two-Door Press vs Brand Split -->
+      <section class="press-contact-section" id="contact" aria-labelledby="contact-heading">
+        <div class="press-section-bar">
+          <h2 id="contact-heading" class="press-section-title">Direct Contact</h2>
+          <span class="press-section-note">Single inbox &middot; Subject-routed</span>
+        </div>
+
+        <div class="press-contact-grid">
+          <article class="contact-door-card" data-ht-surface="panel">
+            <div class="contact-door-body">
+              <h3 class="contact-door-title">{contacts.press.title}</h3>
+              <p class="contact-door-copy">{contacts.press.description}</p>
+            </div>
+            <div class="contact-door-actions">
+              <a href={contacts.press.mailtoHref} class="press-btn press-btn--primary">
+                {contacts.press.ctaLabel}
+              </a>
+              <a href={contacts.press.mailtoHref} class="contact-door-email">
+                {contacts.press.email}
+              </a>
+            </div>
+          </article>
+
+          <article class="contact-door-card" data-ht-surface="panel">
+            <div class="contact-door-body">
+              <h3 class="contact-door-title">{contacts.brand.title}</h3>
+              <p class="contact-door-copy">{contacts.brand.description}</p>
+              <p class="contact-door-links">
+                <a href={`${base}/ugc/`}>UGC Portfolio</a>
+                <span aria-hidden="true">&middot;</span>
+                <a href={`${base}/work-with-me/`}>Work With Me</a>
+                <span aria-hidden="true">&middot;</span>
+                <a href={`${base}/gear/`}>Gear List</a>
+              </p>
+            </div>
+            <div class="contact-door-actions">
+              <a href={contacts.brand.mailtoHref} class="press-btn press-btn--primary">
+                {contacts.brand.ctaLabel}
+              </a>
+              <a href={contacts.brand.mailtoHref} class="contact-door-email">
+                {contacts.brand.email}
+              </a>
+            </div>
+          </article>
+        </div>
       </section>
     </div>
   </div>
@@ -163,23 +286,24 @@ const description =
   }
 
   .press-hub-page {
-    padding-block: clamp(2.5rem, 5vw, 4.5rem) clamp(3.5rem, 6vw, 5.5rem);
+    padding-block: clamp(1.5rem, 3vw, 2.5rem) clamp(3rem, 5vw, 4.5rem);
   }
 
   .press-hub-wrap {
-    width: min(100% - clamp(2rem, 5vw, 5rem), 1200px);
+    width: min(100% - clamp(1.5rem, 5vw, 4.5rem), 1200px);
     margin-inline: auto;
     display: flex;
     flex-direction: column;
-    gap: clamp(2rem, 4vw, 3rem);
+    gap: clamp(2rem, 3.6vw, 3rem);
   }
 
+  /* 1. Concise Header (compact so kits start above the fold) */
   .press-hub-head {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    padding-bottom: clamp(1.5rem, 3vw, 2.25rem);
-    border-bottom: 1px solid var(--ht-line, rgba(255, 255, 255, 0.12));
+    gap: 0.45rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--ht-line, rgba(255, 255, 255, 0.14));
   }
 
   .press-hub-kicker {
@@ -187,248 +311,180 @@ const description =
     font-family: var(--font-mono);
     font-size: 0.78rem;
     font-weight: 600;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.18em;
     text-transform: uppercase;
-    color: var(--ht-muted, #9a9a9a);
+    color: var(--ht-muted, #a1a1aa);
   }
 
   .press-hub-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: clamp(2.75rem, 6.2vw, 5.25rem);
+    font-size: clamp(2.4rem, 4.8vw, 3.9rem);
     font-weight: 700;
-    line-height: 0.92;
+    line-height: 0.94;
     letter-spacing: -0.01em;
     text-transform: uppercase;
     color: #ffffff;
   }
 
-  .press-hub-lede {
+  .press-hub-intro {
     margin: 0.25rem 0 0;
-    max-width: 58ch;
+    max-width: 68ch;
     font-family: var(--font-body);
-    font-size: clamp(1.05rem, 1.3vw, 1.3rem);
-    line-height: 1.5;
-    color: #f0f0f0;
+    font-size: max(16px, clamp(1rem, 1.15vw, 1.125rem));
+    line-height: 1.55;
+    color: #e4e4e7;
   }
 
-  .press-hub-bio {
-    margin: 0;
-    max-width: 62ch;
-    font-family: var(--font-body);
-    font-size: clamp(0.92rem, 1.05vw, 1.02rem);
-    line-height: 1.5;
-    color: var(--ht-copy, #bdbdbd);
-  }
-
-  .press-hub-overview {
+  /* Shared Section Chrome */
+  .press-kits-section,
+  .press-assets-section,
+  .press-audience-section,
+  .press-contact-section {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-  }
-
-  .press-stats-grid,
-  .press-platform-strip,
-  .press-pillars-strip {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-  }
-
-  .press-stat-card {
-    background: var(--ht-panel, rgba(20, 22, 28, 0.54));
-    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.16));
-    border-top: 2px solid #f5f5f5;
-    border-radius: 0;
-    padding: 1.4rem 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-inline-size: 0;
-  }
-
-  .press-stat-value {
-    font-family: var(--font-display);
-    font-variant-numeric: tabular-nums;
-    font-size: clamp(2.1rem, 3.6vw, 3rem);
-    font-weight: 700;
-    line-height: 1;
-    color: #ffffff;
-  }
-
-  .press-stat-label {
-    font-family: var(--font-body);
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: #f0f0f0;
-  }
-
-  .press-stat-source {
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    line-height: 1.4;
-    color: var(--ht-muted, #9a9a9a);
-  }
-
-  .press-platform-card {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid var(--ht-line, rgba(255, 255, 255, 0.12));
-    border-radius: 0;
-    padding: 1rem 1.15rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-inline-size: 0;
-  }
-
-  .press-platform-head {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-  }
-
-  .press-platform-value {
-    font-family: var(--font-display);
-    font-variant-numeric: tabular-nums;
-    font-size: 1.65rem;
-    font-weight: 700;
-    line-height: 1;
-    color: #ffffff;
-  }
-
-  .press-platform-unit {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ht-muted, #9a9a9a);
-  }
-
-  .press-platform-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    color: #d4d4d8;
-    text-decoration: underline;
-    text-decoration-color: rgba(255, 255, 255, 0.35);
-    text-underline-offset: 3px;
-    overflow-wrap: anywhere;
-  }
-
-  .press-platform-link:hover,
-  .press-platform-link:focus-visible {
-    color: #ffffff;
-    text-decoration-color: #ffffff;
-  }
-
-  .press-facebook-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.35rem 1rem;
-    padding: 0.85rem 1.15rem;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid var(--ht-line, rgba(255, 255, 255, 0.12));
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    color: #d4d4d8;
-  }
-
-  .press-facebook-bar strong {
-    color: #ffffff;
-    font-weight: 700;
-  }
-
-  .press-facebook-verified {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--ht-muted, #9a9a9a);
-  }
-
-  .press-pillar-card {
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid var(--ht-line, rgba(255, 255, 255, 0.12));
-    border-left: 2px solid rgba(255, 255, 255, 0.5);
-    border-radius: 0;
-    padding: 0.95rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-inline-size: 0;
-  }
-
-  .press-pillar-note {
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    line-height: 1.35;
-    color: var(--ht-muted, #9a9a9a);
-  }
-
-  .press-pillar-title {
-    font-family: var(--font-display);
-    font-size: 1.25rem;
-    font-weight: 700;
-    line-height: 1.15;
-    color: #ffffff;
-  }
-
-  .press-kit-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 1fr;
-    gap: 1.5rem;
-  }
-
-  .press-kit-card {
-    background: var(--ht-panel, rgba(20, 22, 28, 0.54));
-    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.16));
-    border-radius: 0;
-    padding: clamp(1.75rem, 3vw, 2.5rem);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 1.25rem;
-    min-inline-size: 0;
+    gap: 1.1rem;
     scroll-margin-top: calc(var(--nav-bar-h, 76px) + 24px);
   }
 
-  .press-kit-sub {
+  .press-section-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1.25rem;
+  }
+
+  .press-section-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: clamp(1.6rem, 2.4vw, 2.15rem);
+    font-size: clamp(1.5rem, 2.2vw, 1.9rem);
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: #ffffff;
   }
 
-  .press-kit-copy {
-    margin: 0;
+  .press-section-sub {
+    margin: 0.25rem 0 0;
     font-family: var(--font-body);
-    font-size: 0.98rem;
-    line-height: 1.6;
-    color: var(--ht-copy, #bdbdbd);
+    font-size: 0.9375rem;
+    color: var(--ht-copy, #b4b4bc);
   }
 
-  .press-kit-actions {
+  .press-section-note {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  /* 2. Choose Your Kit Cards (Side-by-side with genuine PDF previews) */
+  .press-kits-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-top: auto;
+    gap: 1.25rem;
   }
 
-  .press-kit-btn {
+  .kit-choice-card {
+    background: var(--ht-panel, rgba(15, 16, 20, 0.85));
+    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.18));
+    border-top: 2px solid rgba(255, 255, 255, 0.55);
+    border-radius: 0;
+    padding: 1.25rem;
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: stretch;
+    min-inline-size: 0;
+  }
+
+  .kit-choice-card--commercial {
+    border-top-color: #ffffff;
+  }
+
+  .kit-preview-link {
+    display: block;
+    align-self: start;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: #070709;
+    overflow: hidden;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .kit-preview-link:hover,
+  .kit-preview-link:focus-visible {
+    border-color: #ffffff;
+  }
+
+  .kit-preview-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 8.5 / 11;
+    object-fit: cover;
+  }
+
+  .kit-choice-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    min-inline-size: 0;
+  }
+
+  .kit-choice-badge {
+    align-self: flex-start;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.22rem 0.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    color: #e4e4e7;
+  }
+
+  .kit-choice-badge--solid {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #070709;
+  }
+
+  .kit-choice-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 2.2vw, 2rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.02;
+    color: #ffffff;
+  }
+
+  .kit-choice-copy {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.9375rem;
+    line-height: 1.52;
+    color: #d4d4d8;
+  }
+
+  .kit-choice-actions {
+    margin-top: auto;
+    padding-top: 0.4rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  /* Shared Square Monochrome Buttons */
+  .press-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 48px;
-    padding: 0.75rem 1rem;
+    min-height: 44px;
+    padding: 0.65rem 0.85rem;
     border: 1px solid rgba(255, 255, 255, 0.36);
     border-radius: 0;
     background: transparent;
@@ -436,131 +492,435 @@ const description =
     font-family: var(--font-body);
     font-size: 0.78rem;
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
     text-decoration: none;
     text-align: center;
-    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    white-space: nowrap;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
   }
 
-  .press-kit-btn--primary {
+  .press-btn--primary {
     background: #f5f5f5;
     border-color: #f5f5f5;
     color: #070709;
   }
 
-  .press-kit-btn:hover,
-  .press-kit-btn:focus-visible {
+  .press-btn:hover,
+  .press-btn:focus-visible {
     background: #ffffff;
     border-color: #ffffff;
     color: #070709;
   }
 
-  .press-kit-btn--primary:hover,
-  .press-kit-btn--primary:focus-visible {
+  .press-btn--primary:hover,
+  .press-btn--primary:focus-visible {
     background: #d4d4d8;
     border-color: #d4d4d8;
     color: #070709;
   }
 
-  .press-kit-links {
-    margin: 0;
+  /* 3. Brand Assets */
+  .press-assets-section {
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--ht-line, rgba(255, 255, 255, 0.14));
+  }
+
+  .press-zip-btn {
+    padding-inline: 1.2rem;
+  }
+
+  .press-assets-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+
+  .asset-card {
+    background: var(--ht-panel, rgba(15, 16, 20, 0.85));
+    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.16));
+    border-radius: 0;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .asset-preview {
+    height: 176px;
+    background: #090a0d;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
     align-items: center;
-    gap: 0.4rem 0.65rem;
-    font-family: var(--font-body);
-    font-size: 0.9rem;
-    font-weight: 600;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .asset-preview--wordmark {
+    padding: 1.5rem;
+    background:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    background-color: #0b0c10;
+  }
+
+  .asset-preview-img--headshot {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
+
+  .asset-preview-img--wordmark {
+    max-width: 82%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
+
+  .asset-preview-img--share-card {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .asset-card-body {
+    padding: 1rem 1.15rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    flex: 1 1 auto;
+  }
+
+  .asset-card-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #f0f0f0;
-  }
-
-  .press-kit-inquiry {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
     color: #ffffff;
-    text-decoration: underline;
-    text-decoration-color: rgba(255, 255, 255, 0.45);
-    text-underline-offset: 4px;
   }
 
-  .press-kit-inquiry:hover,
-  .press-kit-inquiry:focus-visible {
-    color: #d4d4d8;
+  .asset-card-spec {
+    margin: 0 0 0.65rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  .asset-download-btn {
+    margin-top: auto;
+    width: 100%;
+  }
+
+  .press-hq-note {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.875rem;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  .press-hq-note a {
+    color: #e4e4e7;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.4);
+    text-underline-offset: 3px;
+  }
+
+  .press-hq-note a:hover {
+    color: #ffffff;
     text-decoration-color: #ffffff;
   }
 
-  .press-link-sep {
-    color: var(--ht-muted, #9a9a9a);
+  /* 4. Compact Audience at a Glance */
+  .press-audience-section {
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--ht-line, rgba(255, 255, 255, 0.14));
   }
 
-  .press-kit-email {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    font-family: var(--font-mono);
-    font-size: clamp(0.84rem, 1.3vw, 1rem);
-    font-weight: 600;
+  .press-views-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .press-view-tile {
+    background: var(--ht-panel, rgba(15, 16, 20, 0.85));
+    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.16));
+    border-top: 2px solid #f5f5f5;
+    padding: 1.1rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+
+  .press-view-val {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(2rem, 3.2vw, 2.75rem);
+    font-weight: 700;
+    line-height: 1;
     color: #ffffff;
-    text-decoration: underline;
-    text-decoration-color: rgba(255, 255, 255, 0.35);
-    text-underline-offset: 4px;
+  }
+
+  .press-view-label {
+    font-family: var(--font-body);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #f4f4f5;
+  }
+
+  .press-view-sub {
+    font-family: var(--font-body);
+    font-size: 0.84rem;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  .press-followers-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .press-follower-cell {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--ht-line, rgba(255, 255, 255, 0.12));
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+
+  .press-follower-top {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+  }
+
+  .press-follower-num {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #ffffff;
+  }
+
+  .press-follower-unit {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  .press-follower-link,
+  .press-follower-static {
+    font-family: var(--font-body);
+    font-size: 0.84rem;
+    color: #d4d4d8;
     overflow-wrap: anywhere;
   }
 
-  .press-kit-email:hover,
-  .press-kit-email:focus-visible {
-    color: #d4d4d8;
-    text-decoration-color: #ffffff;
-  }
-
-  .press-kit-domain {
-    margin: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--ht-muted, #9a9a9a);
-  }
-
-  .press-domain-name {
-    color: #d4d4d8;
-    font-weight: 600;
+  .press-follower-link {
     text-decoration: underline;
     text-decoration-color: rgba(255, 255, 255, 0.35);
     text-underline-offset: 3px;
-    overflow-wrap: anywhere;
   }
 
-  .press-domain-name:hover,
-  .press-domain-name:focus-visible {
+  .press-follower-link:hover {
     color: #ffffff;
     text-decoration-color: #ffffff;
   }
 
-  @media (max-width: 859px) {
-    .press-stats-grid,
-    .press-platform-strip,
-    .press-pillars-strip,
-    .press-kit-grid {
+  .press-source-note {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.84rem;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  /* 5. Two-Door Contact Split */
+  .press-contact-section {
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--ht-line, rgba(255, 255, 255, 0.14));
+  }
+
+  .press-contact-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+
+  .contact-door-card {
+    background: var(--ht-panel, rgba(15, 16, 20, 0.85));
+    border: 1px solid var(--ht-rim, rgba(255, 255, 255, 0.16));
+    border-top: 2px solid #ffffff;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.15rem;
+    min-inline-size: 0;
+  }
+
+  .contact-door-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .contact-door-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #ffffff;
+  }
+
+  .contact-door-copy {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    line-height: 1.55;
+    color: #d4d4d8;
+  }
+
+  .contact-door-links {
+    margin: 0.25rem 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.65rem;
+    font-family: var(--font-body);
+    font-size: 0.875rem;
+    color: var(--ht-muted, #a1a1aa);
+  }
+
+  .contact-door-links a {
+    color: #ffffff;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.4);
+    text-underline-offset: 3px;
+  }
+
+  .contact-door-links a:hover {
+    text-decoration-color: #ffffff;
+  }
+
+  .contact-door-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.15rem;
+  }
+
+  .contact-door-email {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #e4e4e7;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.35);
+    text-underline-offset: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .contact-door-email:hover {
+    color: #ffffff;
+    text-decoration-color: #ffffff;
+  }
+
+  /* Responsive breakpoints */
+  @media (max-width: 1023px) {
+    .press-kits-grid {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .press-kit-grid {
-      grid-auto-rows: auto;
+    .press-followers-bar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 767px) {
+    .press-hub-page {
+      padding-block: 1.25rem 3rem;
     }
 
-    .press-kit-actions {
+    .kit-choice-card {
+      grid-template-columns: 104px minmax(0, 1fr);
+      gap: 0.9rem;
+      padding: 1rem;
+    }
+
+    .kit-choice-actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .press-assets-grid,
+    .press-contact-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .press-views-strip {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+
+    .press-view-tile {
+      padding: 0.85rem 0.55rem;
+    }
+
+    .press-view-val {
+      font-size: 1.65rem;
+    }
+
+    .press-view-label {
+      font-size: 0.7rem;
+    }
+
+    .press-view-sub {
+      font-size: 0.72rem;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .kit-choice-card {
+      grid-template-columns: 88px minmax(0, 1fr);
+      gap: 0.75rem;
+      padding: 0.9rem;
+    }
+
+    .kit-choice-copy {
+      font-size: 0.875rem;
+    }
+  }
+
+  @media (max-width: 359px) {
+    .press-views-strip {
       grid-template-columns: minmax(0, 1fr);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .press-kit-btn {
+    .press-btn,
+    .kit-preview-link {
       transition: none;
     }
   }
