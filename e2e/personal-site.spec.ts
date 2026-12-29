@@ -296,8 +296,8 @@ test('Work With Me: four choices first, Brands on top, each to its own place', a
   const hrefs = await doors.evaluateAll((els) => els.map((el) => el.getAttribute('href')!.replace('/hey-this-is-andrew', '')));
   expect(hrefs).toEqual(['/ugc/', '/ccc/', '#start', '/resume/']);
   await page.locator('.ww-press a').click();
-  await expect(page).toHaveURL(/\/press\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: /Press & Media Kit/i })).toBeInViewport();
+  await expect(page).toHaveURL(/\/press\/kit\/$/);
+  await expect(page.locator('main')).toContainText(/Press Kit/i);
 });
 
 test('Work With Me: the start box is dark, with one clear button', async ({ page }) => {

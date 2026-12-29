@@ -135,7 +135,10 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
     await expect(mainMailtos).toHaveText('Email me');
 
     const mainText = await page.locator('main').innerText();
-    expect(mainText).not.toMatch(/\$|\bpaid\b|sponsor|partner/i);
+    expect(mainText).not.toMatch(/\$|sponsor|122 timelines/i);
+    expect(mainText).toContain('Shure MV6');
+    expect(mainText).toContain('Cohley');
+    await expect(page.locator('main a[href$="/media-kit/"]').first()).toBeVisible();
 
     await page.goto('./work-with-me/');
     await expect(page.locator('.ww-door-name')).toHaveText(['Brands', 'Bars and restaurants', 'Websites', 'Employers']);
@@ -145,7 +148,7 @@ test.describe('Creator-first & Hiring Conversion Contracts', () => {
     expect(doorHrefs[2]).toBe('#start');
     expect(doorHrefs[3]).toMatch(/\/resume\/$/);
     await expect(page.locator('#start').getByRole('link', { name: /Visit BE Unconventional HQ/ })).toHaveAttribute('href', 'https://beunconventionalhq.com/');
-    await expect(page.locator('.ww-press a')).toHaveAttribute('href', /\/press\/$/);
+    await expect(page.locator('.ww-press a')).toHaveAttribute('href', /\/press\/kit\/$/);
     await expect(page.locator('.ww-start-btn')).toHaveAttribute('href', /\/work-with-me\/design\/$/);
   });
 

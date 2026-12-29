@@ -316,15 +316,14 @@ test.describe('Global QA', () => {
     expect((await quote.boundingBox())!.y).toBeGreaterThan((await lead.boundingBox())!.y);
     const size = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
     expect(await quote.evaluate(size)).toBeLessThanOrEqual(await lead.evaluate(size));
-    await expect(page.locator('#press')).toContainText('2,136');
+    await expect(page.locator('#press')).toContainText('2,101');
+    await expect(page.locator('#press')).toContainText('454');
+    await expect(page.locator('#press')).toContainText('1,048');
 
-    // Streamlined Press kit: no subheaders, Past partnerships hidden, and a 2-button single row.
+    // Streamlined Press kit: no subheaders, Past partnerships hidden, personal Press Hub primary, and 3-button row.
     const press = page.locator('#press');
     await expect(press.locator('.press-partners')).toHaveCount(0);
     await expect(press.locator('.press-subhead')).toHaveCount(0);
-    await expect(press.locator('.contact-copy')).toHaveText(
-      'For brand partnerships, UGC, photography, or video, start with Work with me. For press, check out BE Unconventional HQ. For cocktail photography, check out Capture Create Caffeinate. Brand assets are below.'
-    );
     await expect(press.locator('.contact-copy a', { hasText: 'BE Unconventional HQ' })).toHaveAttribute(
       'href',
       /\/brands\/be-unconventional-hq\/$/
@@ -333,11 +332,16 @@ test.describe('Global QA', () => {
       'href',
       /\/ccc\/$/
     );
+    await expect(press.locator('.contact-copy')).not.toContainText('\u2014');
     await expect(press.getByRole('link', { name: /Press contact/i })).toHaveCount(0);
     await expect(press.locator('a[href^="mailto:"]')).toHaveCount(0);
     const pressButtons = press.locator('.press-contact-actions .btn');
     await expect(pressButtons).toHaveCount(3);
-    await expect(pressButtons).toHaveText([/Media & Press Kit/i, /Brand assets/i, /Work with me/i]);
+    await expect(pressButtons).toHaveText([/Press & Media Kit/i, /Brand assets/i, /Work with me/i]);
+    const brandAssetsHref = await pressButtons.nth(1).getAttribute('href');
+    expect(brandAssetsHref, 'Brand assets CTA should route to Press Hub brand assets or logo pack ZIP, not /og-image.png').toMatch(
+      /\/press\/#brand-assets$|hey-this-is-andrew-logo-pack\.zip$/,
+    );
     if (!isMobile) {
       const boxes = await pressButtons.evaluateAll((els) =>
         els.map((el) => {
@@ -415,12 +419,12 @@ test.describe('Global QA', () => {
 
   test('/press renders the Press & Media Kit hub with links to kits and PDFs', async ({ page }) => {
     await page.goto('./press/');
-    await expect(page.getByRole('heading', { level: 1, name: /Press & Media Kit/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /View Media Kit/i })).toHaveAttribute('href', /\/media-kit\/$/);
-    await expect(page.getByRole('link', { name: /View Press Kit/i })).toHaveAttribute('href', /\/press\/kit\/$/);
-    await expect(page.locator('a[href$="hey-this-is-andrew-media-kit.pdf"]')).toBeVisible();
-    await expect(page.locator('a[href$="hey-this-is-andrew-press-kit.pdf"]')).toBeVisible();
-    await expect(page.locator('a[href$="hey-this-is-andrew-logo-pack.zip"]')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Press & Media/i })).toBeVisible();
+    await expect(page.locator('main a[href$="/media-kit/"]').first()).toBeVisible();
+    await expect(page.locator('main a[href$="/press/kit/"]').first()).toBeVisible();
+    await expect(page.locator('a[href$="hey-this-is-andrew-media-kit.pdf"]').first()).toBeVisible();
+    await expect(page.locator('a[href$="hey-this-is-andrew-press-kit.pdf"]').first()).toBeVisible();
+    await expect(page.locator('a[href$="hey-this-is-andrew-logo-pack.zip"]').first()).toBeVisible();
   });
 
   test('/work lands on /#work expanded', async ({ page }) => {
