@@ -17,6 +17,8 @@ import {
   isExternalArticle,
   parseImageDimensions,
   renderArticleBody,
+  resolveArticleCoverUrl,
+  resolveEmbeddedVideo,
   resolveLocalRendition,
   resolveLocalRenditionPath,
   sanitizeVisibleCopy,
@@ -39,10 +41,11 @@ const excerpt = sanitizeVisibleCopy(article.excerpt);
 const category = article.category && article.category !== 'General' ? sanitizeVisibleCopy(article.category) : '';
 const tags = article.tags.map((t) => sanitizeVisibleCopy(t)).filter(Boolean).slice(0, 3);
 const { html, entries } = renderArticleBody(article);
-const coverRendition = resolveLocalRendition(article.image);
-const coverSrc = coverRendition?.src || article.image;
-const coverDims = article.image ? parseImageDimensions(article.image) : null;
-const coverOgImage = resolveLocalRenditionPath(article.image) || article.image || undefined;
+const coverUrl = resolveArticleCoverUrl(article);
+const coverRendition = coverUrl ? resolveLocalRendition(coverUrl) : null;
+const coverSrc = coverRendition?.src || coverUrl || '';
+const coverDims = coverUrl ? parseImageDimensions(coverUrl) : null;
+const coverOgImage = (coverUrl ? resolveLocalRenditionPath(coverUrl) || coverUrl : undefined) || undefined;
 const siteRoot = (
   Astro.site
     ? new URL(import.meta.env.BASE_URL, Astro.site).href
@@ -74,8 +77,9 @@ const articleJsonLd = {
 };
 const nextArticle = getNextArticle(article.slug);
 const related = getRelatedArticles(article.slug, article.category, 3).map((item) => {
-  const local = resolveLocalRendition(item.image);
-  const imgSrc = local?.src || item.image || '';
+  const itemCover = resolveArticleCoverUrl(item);
+  const local = itemCover ? resolveLocalRendition(itemCover) : null;
+  const imgSrc = local?.src || itemCover || '';
   return {
     title: sanitizeVisibleCopy(item.title) || item.title,
     date: item.date,
@@ -182,9 +186,9 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
                 </div>
               )}
 
-              <section class="article-side-card" data-ht-surface="panel" aria-labelledby="stay-updated-heading">
+              <section class="article-side-card article-side-card--quiet" aria-labelledby="stay-updated-heading">
                 <p id="stay-updated-heading" class="article-rail-head font-mono">Stay Updated</p>
-                <p class="article-side-copy">New builds, honest gear reviews, and field notes as they land.</p>
+                <p class="article-side-copy">New builds, hands-on gear reviews, and field notes as they land.</p>
                 <div class="article-stay-actions">
                   <a
                     class="article-rail-cta"
@@ -217,25 +221,47 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
           {/* CENTER COLUMN: Prose body + inline click-to-play videos */}
           <div class="article-reader-column">
             <div class="article-prose">
-              {parts.map((part, i) => i % 2 === 0 ? <Fragment set:html={part} /> : (
-                <figure class="article-film">
-                  <InlineVideo videoId={part} title={`video ${(i + 1) / 2} in ${title}`} />
-                  <figcaption><a href={`https://www.youtube.com/watch?v=${part}`} target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></figcaption>
-                </figure>
-              ))}
+              {parts.map((part, i) => {
+                if (i % 2 === 0) return <Fragment set:html={part} />;
+                const embed = resolveEmbeddedVideo(part, title, (i + 1) / 2);
+                const watchHref = embed.kind === 'short'
+                  ? `https://www.youtube.com/shorts/${part}`
+                  : `https://www.youtube.com/watch?v=${part}`;
+                return (
+                  <figure class="article-film">
+                    <InlineVideo
+                      videoId={part}
+                      title={embed.title}
+                      poster={embed.poster}
+                      posterSrcset={embed.posterSrcset}
+                      badge={embed.kind === 'short' ? 'SHORT' : 'VIDEO'}
+                    />
+                    <figcaption>
+                      <a
+                        href={watchHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Watch "${embed.title}" on YouTube`}
+                      >
+                        Watch "{embed.title}" on YouTube ↗
+                      </a>
+                    </figcaption>
+                  </figure>
+                );
+              })}
             </div>
           </div>
 
-          {/* RIGHT RAIL: Explore Site + Referrals & Tools */}
+          {/* RIGHT RAIL: Quiet companion links & top gear referrals */}
           <aside class="article-rail article-reader-rail article-rail-right" aria-label="Referrals and site links">
             <div class="article-rail-sticky">
-              <section class="article-side-card" data-ht-surface="panel" aria-labelledby="referrals-heading">
+              <section class="article-side-card article-side-card--quiet" aria-labelledby="referrals-heading">
                 <p id="referrals-heading" class="article-rail-head font-mono">Referrals &amp; Tools</p>
                 <p class="article-rail-disclosure">
                   Affiliate links may earn a small commission at no extra cost to you.
                 </p>
                 <ul class="article-ref-list" role="list">
-                  {ALL_REFERRAL_PICKS.map((item) => (
+                  {ALL_REFERRAL_PICKS.slice(0, 5).map((item) => (
                     <li class="article-ref-item">
                       <a
                         class="article-ref-link"
@@ -259,9 +285,10 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
                     </li>
                   ))}
                 </ul>
+                <a class="article-rail-more font-mono" href={`${base}/gear/`}>Full gear kit &rarr;</a>
               </section>
 
-              <section class="article-side-card" data-ht-surface="panel" aria-labelledby="explore-site-heading">
+              <section class="article-side-card article-side-card--quiet" aria-labelledby="explore-site-heading">
                 <p id="explore-site-heading" class="article-rail-head font-mono">Explore the Site</p>
                 <ul class="article-promo-list" role="list">
                   {sitePromos.map((promo) => (
@@ -354,7 +381,7 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
           <div>
             <p class="article-sub-kicker font-mono" id="article-subscribe-head">Notes from the build</p>
             <p class="article-sub-copy">
-              Notes from the build, creator workflow deep dives, and honest retrospectives.
+              Notes from the build, creator workflow deep dives, and behind-the-scenes retrospectives.
             </p>
           </div>
           <a
@@ -541,11 +568,11 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
 
   .article-reader-layout {
     display: grid;
-    grid-template-columns: minmax(220px, 280px) minmax(0, clamp(680px, 46vw, 960px)) minmax(260px, 340px);
+    grid-template-columns: minmax(190px, 230px) minmax(0, clamp(680px, 50vw, 840px)) minmax(220px, 260px);
     grid-template-areas: 'toc column rail';
     justify-content: space-between;
     align-items: stretch;
-    gap: clamp(1.5rem, 3vw, 4rem);
+    gap: clamp(1.5rem, 3vw, 3.5rem);
     width: 100%;
   }
 
@@ -557,7 +584,7 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
   .article-reader-column {
     grid-area: column;
     min-width: 0;
-    max-width: clamp(680px, 46vw, 960px);
+    max-width: clamp(680px, 50vw, 840px);
     width: 100%;
     margin-inline: auto;
     align-self: start;
@@ -572,7 +599,7 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
     position: sticky;
     top: calc(var(--nav-bar-h, 61px) + 28px);
     display: grid;
-    gap: 18px;
+    gap: 16px;
     max-height: calc(100svh - var(--nav-bar-h, 61px) - 48px);
     overflow-y: auto;
     scrollbar-width: thin;
@@ -586,9 +613,28 @@ const staySocials = SOCIALS.filter((s) => ['YouTube', 'Instagram', 'TikTok', 'Su
 
   .article-side-card {
     display: grid;
-    gap: 12px;
-    padding: 18px;
+    gap: 10px;
+    padding: 14px 16px;
     border-radius: 0;
+  }
+  .article-side-card--quiet {
+    background: rgba(255, 255, 255, 0.015);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .article-rail-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.78);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .article-rail-more:hover {
+    color: #fff;
   }
 
   .article-rail-head {

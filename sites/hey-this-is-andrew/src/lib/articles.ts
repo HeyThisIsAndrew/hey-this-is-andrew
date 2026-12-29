@@ -14,6 +14,8 @@ import {
 import type { ArticleCardItem } from '@andrew/ui/types';
 import articlesSnapshot from '../data/articles.json';
 import imageManifestData from '../data/article-images.json';
+import videosSnapshot from '../data/videos.json';
+import shortsSnapshot from '../data/shorts.json';
 import { cleanFeedText } from './feed-text';
 
 export const SUBSTACK_PUBLICATION_URL = 'https://thisiscoffeetalk.substack.com';
@@ -94,6 +96,79 @@ export function sanitizeVisibleCopy(text: string): string {
   return cleanFeedText(text);
 }
 
+export interface EmbeddedVideoMeta {
+  id: string;
+  title: string;
+  kind: 'video' | 'short';
+  poster: string;
+  posterSrcset?: string;
+}
+
+const KNOWN_VIDEOS = new Map<string, EmbeddedVideoMeta>();
+
+for (const raw of (Array.isArray(videosSnapshot) ? videosSnapshot : []) as Array<{
+  id?: string;
+  title?: string;
+  thumbnail?: string;
+  imageSrcset?: string;
+}>) {
+  if (!raw.id || !raw.title) continue;
+  KNOWN_VIDEOS.set(raw.id, {
+    id: raw.id,
+    title: cleanFeedText(raw.title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()),
+    kind: 'video',
+    poster: raw.thumbnail || `https://i.ytimg.com/vi/${raw.id}/hqdefault.jpg`,
+    posterSrcset: raw.imageSrcset || undefined,
+  });
+}
+
+for (const raw of (Array.isArray(shortsSnapshot) ? shortsSnapshot : []) as Array<{
+  youtubeId?: string;
+  id?: string;
+  title?: string;
+}>) {
+  const vid = raw.youtubeId || raw.id;
+  if (!vid || !raw.title || KNOWN_VIDEOS.has(vid)) continue;
+  KNOWN_VIDEOS.set(vid, {
+    id: vid,
+    title: cleanFeedText(raw.title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()),
+    kind: 'short',
+    poster: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+  });
+}
+
+/** Resolve descriptive metadata for an embedded YouTube ID inside an article. */
+export function resolveEmbeddedVideo(
+  videoId: string,
+  articleTitle: string,
+  index: number,
+): EmbeddedVideoMeta {
+  const known = KNOWN_VIDEOS.get(videoId);
+  if (known) return known;
+  return {
+    id: videoId,
+    title: `${articleTitle} (YouTube video ${index})`,
+    kind: 'video',
+    poster: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+  };
+}
+
+/**
+ * Filter out misleading Substack auto-fallback YouTube cover thumbnails.
+ * Example: Substack assigned the unrelated "Imposter Syndrome" video thumbnail
+ * (0LxIkwrVjOI) as the cover of `i-didnt-want-to-pay-for-a-captions`.
+ */
+export function resolveArticleCoverUrl(
+  article: Pick<ArticleRecord, 'slug' | 'image'>,
+): string | null {
+  const raw = (article.image || '').trim();
+  if (!raw) return null;
+  if (/substackcdn\.com\/image\/youtube\//i.test(raw)) {
+    return null;
+  }
+  return raw;
+}
+
 /**
  * Prepare a Substack article's body HTML for rendering inside `<ArticleReader />`:
  *   1. Deduplicate the cover image from the opening body block.
@@ -118,7 +193,8 @@ export function renderArticleBody(article: ArticleRecord): {
 
 /** Map an ArticleRecord into `@andrew/ui`'s `ArticleCardItem` for `MagazineSpread`. */
 export function toMagazineCard(article: ArticleRecord): ArticleCardItem {
-  const localImg = resolveLocalRendition(article.image);
+  const cover = resolveArticleCoverUrl(article);
+  const localImg = cover ? resolveLocalRendition(cover) : null;
   const previewParagraphs = articlePreview(article)
     .map((p) => cleanFeedText(p))
     .filter(Boolean);
@@ -129,8 +205,8 @@ export function toMagazineCard(article: ArticleRecord): ArticleCardItem {
     date: article.date,
     excerpt: cleanFeedText(article.excerpt),
     preview: previewParagraphs,
-    image: article.image || undefined,
-    imageSrc: localImg?.src || article.image || undefined,
+    image: cover || undefined,
+    imageSrc: localImg?.src || cover || undefined,
     imageSrcset: localImg?.srcset || undefined,
     tags: article.tags.map((t) => cleanFeedText(t)).filter(Boolean),
     category: article.category || undefined,

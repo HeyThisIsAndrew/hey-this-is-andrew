@@ -1,6 +1,6 @@
 import { getCollection } from 'astro:content';
 import { RESUME_HREF, SHORTS_HREF, UGC_HREF, WORK_WITH_ME_HREF } from '../../data/nav';
-import { articleHref, getPublishedArticles, resolveLocalRendition } from '../../lib/articles';
+import { articleHref, getPublishedArticles, resolveArticleCoverUrl, resolveLocalRendition } from '../../lib/articles';
 import { getVideos, plainTitle } from '../../lib/videos';
 
 // The search palette's index (@andrew/ui CommandPalette). Every URL carries
@@ -19,10 +19,12 @@ const PAGES = [
   { id: 'build-in-public', title: 'Build Journal', kicker: 'Notes from the build', url: `${base}/writing/`, keywords: ['build in public', 'build journal', 'build', 'writing', 'notes', 'articles', 'goals', 'video repurposing tool', 'reelay'] },
   { id: 'writing-archive', title: 'All articles', kicker: 'Build Journal archive', url: `${base}/writing/archive/`, keywords: ['all articles', 'archive', 'writing archive', 'posts', 'notes'] },
   { id: 'brands-overview', title: 'Brands', kicker: 'What I run', url: `${base}/brands/`, keywords: ['brands'] },
+  { id: 'be-unconventional-hq', title: 'BE Unconventional HQ', kicker: 'Entertainment small press', url: `${base}/brands/be-unconventional-hq/`, keywords: ['be unconventional hq', 'hq', 'film', 'tv', 'games', 'entertainment', 'small press'] },
   { id: 'ccc', title: 'Capture Create Caffeinate', kicker: 'Drink photography', url: `${base}/ccc/`, keywords: ['ccc', 'capture', 'photography', 'photos', 'cocktail', 'coffee'] },
   { id: 'sip-the-magic', title: 'Sip the Magic', kicker: 'Disneyland', url: `${base}/brands/sip-the-magic/`, keywords: ['sip the magic', 'disneyland', 'drinks', 'coffee', 'cocktails', 'park'] },
-  { id: 'press-kit', title: 'Press kit', kicker: 'Numbers, PDFs, and logos', url: `${base}/press/`, keywords: ['press', 'media kit', 'logo', 'stats', 'pdf'] },
-  { id: 'media-kit', title: 'Media kit', kicker: 'One-page brand pitch sheet', url: `${base}/media-kit/`, keywords: ['media kit', 'pdf', 'brand pitch', 'sponsorship', 'stats', 'press'] },
+  { id: 'press-hub', title: 'Press & Media Hub', kicker: 'Kits, PDFs, and brand assets', url: `${base}/press/`, keywords: ['press hub', 'press', 'media kit', 'logo', 'headshot', 'brand assets', 'pdf'] },
+  { id: 'press-kit', title: 'Press kit', kicker: 'One-page editorial press sheet', url: `${base}/press/kit/`, keywords: ['press kit', 'press', 'editorial', 'bio', 'coverage', 'pdf'] },
+  { id: 'media-kit', title: 'Media kit', kicker: 'One-page brand pitch sheet', url: `${base}/media-kit/`, keywords: ['media kit', 'pdf', 'brand pitch', 'sponsorship', 'stats', 'ugc'] },
   { id: 'latest', title: 'Latest', kicker: 'All updates', url: `${base}/latest/`, keywords: ['latest', 'new', 'videos'] },
   { id: 'shorts', title: 'All Shorts', kicker: 'Every one, newest first', url: SHORTS_HREF, keywords: ['shorts', 'all shorts', 'short videos'] },
   { id: 'links', title: 'Links', kicker: 'Everywhere to find me', url: `${base}/links/`, keywords: ['links', 'social', 'instagram', 'tiktok', 'youtube'] },
@@ -42,15 +44,18 @@ export async function GET() {
       type: 'video',
       excludeFromDefault: false,
     })),
-    ...getPublishedArticles().map((a) => ({
-      id: `article-${a.slug}`,
-      title: plainTitle(a.title),
-      kicker: plainTitle(a.tags[0] || 'Writing'),
-      url: articleHref(a),
-      image: resolveLocalRendition(a.image)?.src,
-      type: 'article',
-      excludeFromDefault: false,
-    })),
+    ...getPublishedArticles().map((a) => {
+      const cover = resolveArticleCoverUrl(a);
+      return {
+        id: `article-${a.slug}`,
+        title: plainTitle(a.title),
+        kicker: plainTitle(a.tags[0] || 'Writing'),
+        url: articleHref(a),
+        image: cover ? resolveLocalRendition(cover)?.src : undefined,
+        type: 'article',
+        excludeFromDefault: false,
+      };
+    }),
     // The full kit is its own page.
     ...gear.flatMap((category) =>
       category.data.items.filter((item) => item.stores.length > 0).map((item, i) => ({
