@@ -18,7 +18,7 @@ test('gear strip: all 9 categories in one slim row, and every tile opens its par
   for (const hash of targets) await expect(page.locator(hash)).toHaveCount(1);
 });
 
-test('gear strip: every picture is whole on the dark backdrop, and EDC renders its visible mark', async ({ page }) => {
+test('gear strip: every picture is whole on the dark backdrop, including actual EDC gear', async ({ page }) => {
   await page.goto('./');
   await page.locator('#gear .hg-strip').scrollIntoViewIfNeeded();
   const tiles = await page.locator('#gear .hg-pic').evaluateAll((els) =>
@@ -45,11 +45,10 @@ test('gear strip: every picture is whole on the dark backdrop, and EDC renders i
   expect(tiles).toHaveLength(9);
   const imgTiles = tiles.filter((t) => t.kind === 'img');
   const markTiles = tiles.filter((t) => t.kind === 'mark');
-  expect(imgTiles).toHaveLength(8);
-  expect(markTiles).toHaveLength(1);
+  expect(imgTiles).toHaveLength(9);
+  expect(markTiles).toHaveLength(0);
   for (const tile of imgTiles) expect(tile).toEqual({ kind: 'img', fits: true, contained: true, background: 'rgb(13, 13, 13)' });
-  expect(markTiles[0]).toEqual({ kind: 'mark', text: 'EDC', background: 'rgb(13, 13, 13)' });
-  await expect(page.locator('#gear .hg-pic .hg-mark')).toBeVisible();
+  await expect(page.locator('#gear a[href$="#gear-edc"] img')).toHaveAttribute('src', /double-oak-signal-sling-bag/);
 });
 
 test('/gear/ section and item links land on their section', async ({ page }) => {

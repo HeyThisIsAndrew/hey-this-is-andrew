@@ -22,47 +22,35 @@ const cutOff = (page: Page, selector: string) =>
   });
 
 test.describe('Homepage', () => {
-  test('a small video changes the big one, and the big one opens the player', async ({ page }) => {
+  test('Latest contains videos, Build Journal articles and Shorts without repeating the featured video', async ({ page }) => {
     await page.goto('./');
-    const picker = page.locator('[data-video-picker]');
-    await picker.scrollIntoViewIfNeeded();
-    const lead = picker.locator('[data-picker-lead] > .vct');
-    const picks = picker.locator('[data-pick]');
-    expect(await picks.count()).toBeGreaterThan(2);
-    for (const id of await picks.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.pick!))) expect(hidden).not.toContain(id);
-
-    const second = picks.nth(1);
-    const title = (await second.getAttribute('data-pick-title'))!;
-    await second.click();
-    await expect(lead.locator('[data-vct-title]')).toHaveText(title);
-    await expect(second).toHaveAttribute('aria-pressed', 'true');
-    await expect(picks.first()).toHaveAttribute('aria-pressed', 'false');
-    // Choosing never leaves the page or opens anything.
-    await expect(page.locator('#video-player')).toBeHidden();
-
-    await lead.click();
-    const player = page.locator('#video-player');
-    await expect(player).toBeVisible();
-    await expect(player.locator('iframe')).toHaveAttribute('src', new RegExp((await second.getAttribute('data-pick'))!));
+    const latest = page.locator('#latest-videos');
+    await latest.scrollIntoViewIfNeeded();
+    await expect(latest.locator('[data-latest-kind="video"]')).toHaveCount(2);
+    await expect(latest.locator('[data-latest-kind="article"]')).toHaveCount(2);
+    await expect(latest.getByRole('link', { name: 'Explore the Build Journal' })).toHaveAttribute('href', /\/writing\/$/);
+    await expect(latest.getByRole('link', { name: 'All Shorts' })).toBeVisible();
+    const featured = await page.locator('#current-work [data-video-url]').getAttribute('data-video-url');
+    for (const url of await latest.locator('[data-latest-kind="video"]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.updateUrl!))) {
+      expect(url).not.toBe(featured);
+      for (const id of hidden) expect(url).not.toContain(id);
+    }
+    const card = latest.locator('[data-latest-kind="video"] button').first();
+    await card.click();
+    await expect(page.locator('#video-player')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(player).toBeHidden();
+    await expect(page.locator('#video-player')).toBeHidden();
   });
 
-  test('the picker and the player work by keyboard, and focus comes back', async ({ page }) => {
+  test('latest videos open with the keyboard and return focus', async ({ page }) => {
     await page.goto('./');
-    const picker = page.locator('[data-video-picker]');
-    await picker.scrollIntoViewIfNeeded();
-    const third = picker.locator('[data-pick]').nth(2);
-    await third.focus();
-    await page.keyboard.press('Enter');
-    await expect(third).toHaveAttribute('aria-pressed', 'true');
-    const lead = picker.locator('[data-picker-lead] > .vct');
-    await lead.focus();
+    const card = page.locator('#latest-videos [data-latest-kind="video"] button').first();
+    await card.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#video-player')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#video-player')).toBeHidden();
-    await expect(lead).toBeFocused();
+    await expect(card).toBeFocused();
   });
 
   for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1440, 900]]) {

@@ -26,15 +26,8 @@ const HQ_YOUTUBE_URL = 'https://www.youtube.com/@BeUnconventionalHQ';
 const HQ_PRESS_MAILTO = 'mailto:press@beunconventionalhq.com?subject=BE%20Unconventional%20HQ%20Press%20Inquiry';
 
 const latestPosts = await getLatestPostsForBuild();
-const latestArticle = latestPosts.find((p) => p.kind === 'article') ?? latestPosts[0] ?? null;
-const latestVideo = latestPosts.find((p) => p.kind === 'video') ?? latestPosts[1] ?? null;
-const postStills = Array.from(
-  new Set(
-    latestPosts
-      .map((p) => p.image?.src)
-      .filter((s): s is string => Boolean(s)),
-  ),
-);
+const latestArticle = latestPosts.find((p) => p.kind === 'article');
+const latestVideo = latestPosts.find((p) => p.kind === 'video');
 
 const coverageLanes = [
   {
@@ -129,12 +122,13 @@ const standards = [
         id: 'hero',
         void: true,
       },
-      ...['mission', 'coverage'].map((id, i) => {
-        const still = postStills[i] ?? postStills[0];
+      ...[latestArticle, latestVideo].map((post, i) => {
+        const id = i ? 'coverage' : 'mission';
+        const still = post?.image?.src;
         return {
           id,
-          triggerIds: i ? ['standards'] : [],
-          ...(still ? { remoteSrc: still } : { void: true }),
+          triggerIds: i ? ['hq-why-bottom', 'standards'] : [],
+          ...(still ? { remoteSrc: still, remoteSrcset: post ? postImageSrcset(post) : undefined } : { void: true }),
           overlayOpacity: 0.28,
           softness: '0px',
         };
@@ -186,12 +180,11 @@ const standards = [
       <div class="hq-why-stage" id="hq-why-stage">
         <div class="hq-why-pair hq-why-pair--top" id="hq-why-top">
           <div class="hq-why-media" data-hq-latest="article">
-            {latestArticle?.image?.src ? (
-              <a href={latestArticle.url} class="hq-why-link hq-cinema-frame" target="_blank" rel="noopener">
+            <a hidden={!latestArticle?.image?.src} href={latestArticle?.url || HQ_SITE_URL} class="hq-why-link hq-cinema-frame" target="_blank" rel="noopener">
                 <div class="hq-photo-layer">
                   <img
-                    src={latestArticle.image.src}
-                    srcset={postImageSrcset(latestArticle)}
+                    src={latestArticle?.image?.src}
+                    srcset={latestArticle ? postImageSrcset(latestArticle) : undefined}
                     sizes="(min-width: 900px) 48vw, 100vw"
                     alt=""
                     class="hq-photo"
@@ -202,11 +195,10 @@ const standards = [
 
                 <div class="hq-why-overlay">
                   <span class="hq-why-badge font-mono">Latest Article</span>{' '}
-                  <span class="hq-why-title">{latestArticle.title} <span class="hq-why-arrow" aria-hidden="true">&#8599;</span></span>
+                  <span class="hq-why-title">{latestArticle?.title} <span class="hq-why-arrow" aria-hidden="true">&#8599;</span></span>
                 </div>
               </a>
-            ) : (
-              <div class="hq-photo-layer hq-photo-fallback">
+              <div hidden={Boolean(latestArticle?.image?.src)} class="hq-photo-layer hq-photo-fallback">
                 <img
                   src={beCrown.src}
                   width="103"
@@ -216,7 +208,6 @@ const standards = [
                 />
                 <div class="hq-cinema-vignette" aria-hidden="true"></div>
               </div>
-            )}
           </div>
           <div class="hq-why-copy">
             <h3 class="hq-subtitle">Built for the craft behind the stories</h3>
@@ -236,12 +227,11 @@ const standards = [
             </p>
           </div>
           <div class="hq-why-media" data-hq-latest="video">
-            {latestVideo?.image?.src ? (
-              <a href={latestVideo.url} class="hq-why-link hq-cinema-frame" target="_blank" rel="noopener">
+            <a hidden={!latestVideo?.image?.src} href={latestVideo?.url || HQ_SITE_URL} class="hq-why-link hq-cinema-frame" target="_blank" rel="noopener">
                 <div class="hq-photo-layer">
                   <img
-                    src={latestVideo.image.src}
-                    srcset={postImageSrcset(latestVideo)}
+                    src={latestVideo?.image?.src}
+                    srcset={latestVideo ? postImageSrcset(latestVideo) : undefined}
                     sizes="(min-width: 900px) 48vw, 100vw"
                     alt=""
                     class="hq-photo"
@@ -252,11 +242,10 @@ const standards = [
 
                 <div class="hq-why-overlay">
                   <span class="hq-why-badge font-mono">Latest Video</span>{' '}
-                  <span class="hq-why-title">{latestVideo.title} <span class="hq-why-arrow" aria-hidden="true">&#8599;</span></span>
+                  <span class="hq-why-title">{latestVideo?.title} <span class="hq-why-arrow" aria-hidden="true">&#8599;</span></span>
                 </div>
               </a>
-            ) : (
-              <div class="hq-photo-layer hq-photo-fallback">
+              <div hidden={Boolean(latestVideo?.image?.src)} class="hq-photo-layer hq-photo-fallback">
                 <img
                   src={beCrown.src}
                   width="103"
@@ -266,7 +255,6 @@ const standards = [
                 />
                 <div class="hq-cinema-vignette" aria-hidden="true"></div>
               </div>
-            )}
           </div>
         </div>
       </div>
@@ -340,8 +328,8 @@ const standards = [
             <Image
               src={andrewHeadshot}
               alt="Andrew Baxter, Founder and Editor of BE Unconventional HQ"
-              width={160}
-              height={160}
+              width={480}
+              height={480}
               class="hq-founder-img"
             />
             <div>
@@ -1218,10 +1206,11 @@ const standards = [
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-left: 3px solid var(--hq-red);
     padding: clamp(1.35rem, 2.5vw, 2rem);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 1.15rem;
+    display: grid;
+    grid-template-columns: minmax(0, 0.4fr) minmax(0, 1fr);
+    align-content: center;
+    align-items: start;
+    gap: 1rem 1.25rem;
     height: 100%;
     box-sizing: border-box;
     transition: border-color 0.3s ease, box-shadow 0.3s ease;
@@ -1252,15 +1241,17 @@ const standards = [
     z-index: 1;
   }
 
-  .hq-masthead-top {
-    display: flex;
-    align-items: center;
-    gap: 1.1rem;
-  }
+  .hq-masthead-top { display: contents; }
+  .hq-masthead-top > div { grid-column: 2; position: relative; z-index: 1; align-self: end; }
 
   .hq-founder-img {
-    width: 76px;
-    height: 76px;
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    position: relative;
+    z-index: 1;
     border-radius: 0;
     object-fit: cover;
     object-position: center 20%;
@@ -1269,6 +1260,12 @@ const standards = [
     transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1), filter 0.4s ease;
   }
 
+  @media (max-width: 560px) {
+    .hq-masthead-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+    .hq-founder-img { grid-row: 1; }
+    .hq-founder-bio { grid-column: 1 / -1; }
+  }
+  .hq-why-link[hidden], .hq-photo-fallback[hidden] { display: none; }
   .hq-masthead-card:hover .hq-founder-img {
     transform: scale(1.03);
   }
@@ -1283,7 +1280,7 @@ const standards = [
 
   .hq-founder-name {
     font-family: var(--hq-font-display);
-    font-size: 1.35rem;
+    font-size: clamp(22px, 1.65vw, 38px);
     font-weight: 700;
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -1298,13 +1295,16 @@ const standards = [
   }
 
   .hq-founder-bio {
-    font-size: 0.95rem;
+    grid-column: 2;
+    font-size: clamp(15px, 1vw, 23px);
+    max-width: 68ch;
     line-height: 1.6;
     color: rgba(240, 240, 240, 0.85);
     margin: 0;
   }
 
   .hq-platform-strip {
+    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.6rem;
@@ -1806,6 +1806,7 @@ const standards = [
 
 <script>
   import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
+  import { parseLatestPosts, postImageSrcset } from '../../lib/hq-latest';
 
   function pageTop(el: HTMLElement): number {
     let y = 0;
@@ -2116,68 +2117,63 @@ const standards = [
     slots[0].dataset.hqRevalidated = '1';
 
     const endpoint = 'https://beunconventionalhq.com/api/latest-posts.json';
-    const isSafeHttps = (value: unknown): value is string => {
-      if (typeof value !== 'string' || !value.trim()) return false;
+    const run = async () => {
       try {
-        const parsed = new URL(value);
-        return parsed.protocol === 'https:' && parsed.hostname === 'beunconventionalhq.com';
-      } catch {
-        return false;
-      }
-    };
-    const isSafeImage = (value: unknown): value is string => {
-      if (typeof value !== 'string' || !value.trim()) return false;
-      try {
-        return new URL(value).protocol === 'https:';
-      } catch {
-        return false;
-      }
-    };
-
-    const run = () => {
-      fetch(endpoint, { credentials: 'omit', signal: AbortSignal.timeout(4000) })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((payload) => {
-          if (!payload || typeof payload !== 'object' || payload.version !== 1 || !Array.isArray(payload.items)) {
-            return;
+        const response = await fetch(endpoint, { credentials: 'omit', signal: AbortSignal.timeout(4000) });
+        const posts = response.ok ? parseLatestPosts(await response.json()) : null;
+        if (!posts) return;
+        await Promise.all(Array.from(slots, async (slot) => {
+          const kind = slot.dataset.hqLatest;
+          const match = posts.find(post => post.kind === kind && post.image && new URL(post.url).hostname === 'beunconventionalhq.com');
+          if (!match?.image || !slot.isConnected) return;
+          const link = slot.querySelector<HTMLAnchorElement>('.hq-why-link');
+          const titleEl = link?.querySelector<HTMLElement>('.hq-why-title');
+          const img = link?.querySelector<HTMLImageElement>('.hq-photo');
+          const sceneId = kind === 'article' ? 'mission' : 'coverage';
+          const layer = slot.closest('[data-brand-scene]')?.querySelector<HTMLElement>(`.brand-scene-layer[data-scene-id="${sceneId}"]`);
+          if (!link || !titleEl || !img || !layer) return;
+          const srcset = postImageSrcset(match);
+          const original = img.getAttribute('src');
+          // Do not interrupt someone reading a card. Never update the backdrop alone.
+          if (slot.matches(':hover') || slot.contains(document.activeElement)) return;
+          if (link.href === match.url && original === match.image.src && img.srcset === srcset) return;
+          // Only replace a working seed after the new image has loaded.
+          const preload = new Image();
+          preload.referrerPolicy = 'no-referrer';
+          preload.src = match.image.src;
+          try { await preload.decode(); } catch { return; }
+          if (!slot.isConnected || slot.matches(':hover') || slot.contains(document.activeElement)) return;
+          const template = layer.querySelector('template');
+          const parent = template?.content ?? layer;
+          let backdrop = parent.querySelector<HTMLImageElement>('.brand-scene-img');
+          if (!backdrop) {
+            backdrop = document.createElement('img');
+            backdrop.className = 'brand-scene-img';
+            // Reuse this component's scoped styles, including when the seed was empty.
+            const scope = Array.from(layer.attributes).find(attr => attr.name.startsWith('data-astro-cid-'));
+            if (scope) backdrop.setAttribute(scope.name, '');
+            for (const name of layer.classList) if (name.startsWith('astro-')) backdrop.classList.add(name);
+            backdrop.alt = '';
+            backdrop.referrerPolicy = 'no-referrer';
+            parent.prepend(backdrop);
           }
-          slots.forEach((slot) => {
-            const kind = slot.dataset.hqLatest;
-            if (kind !== 'article' && kind !== 'video') return;
-            if (slot.matches(':hover') || slot.contains(document.activeElement)) return;
-            const match = payload.items.find(
-              (item: any) =>
-                item &&
-                item.kind === kind &&
-                typeof item.title === 'string' &&
-                item.title.trim() &&
-                isSafeHttps(item.url) &&
-                item.image &&
-                isSafeImage(item.image.src)
-            );
-            if (!match) return;
-            const link = slot.querySelector<HTMLAnchorElement>('.hq-why-link');
-            if (!link || link.href === match.url) return;
-            const titleEl = link.querySelector<HTMLElement>('.hq-why-title');
-            const img = link.querySelector<HTMLImageElement>('.hq-photo');
-            if (!titleEl || !img) return;
-            link.href = match.url;
-            img.src = match.image.src;
-            if (Array.isArray(match.image.candidates)) {
-              const srcset = match.image.candidates
-                .filter((c: any) => c && isSafeImage(c.src) && Number.isInteger(c.width) && c.width > 0)
-                .map((c: any) => `${c.src} ${c.width}w`)
-                .join(', ');
-              img.srcset = srcset;
-            }
-            const arrow = titleEl.querySelector('.hq-why-arrow');
-            titleEl.textContent = `${match.title} `;
-            if (arrow) titleEl.appendChild(arrow);
-          });
-        })
-        .catch(() => {
-          // Keep build-time HQ cards on network or schema failure.
-        });
+          backdrop.srcset = srcset;
+          backdrop.sizes = '100vw';
+          backdrop.src = match.image.src;
+          layer.classList.remove('is-void');
+          link.href = match.url;
+          img.srcset = srcset;
+          img.src = match.image.src;
+          const arrow = titleEl.querySelector('.hq-why-arrow');
+          titleEl.textContent = `${match.title} `;
+          if (arrow) titleEl.appendChild(arrow);
+          link.hidden = false;
+          const fallback = slot.querySelector<HTMLElement>('.hq-photo-fallback');
+          if (fallback) fallback.hidden = true;
+        }));
+      } catch {
+        // Keep the valid build-time pair on network or schema failure.
+      }
     };
 
     const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;

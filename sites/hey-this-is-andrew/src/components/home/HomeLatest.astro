@@ -1,254 +1,73 @@
 ---
-/**
- * Latest: one big widescreen video with the newest ones to swipe under it, and
- * a slim row of Shorts. A small tile only changes the big one; the big one
- * opens the player, growing out of the picture that was tapped.
- */
-import VideoCard from '@andrew/ui/VideoCard.astro';
+/** A mix of Andrew's latest long-form uploads and Build Journal articles. */
 import ShortsOverlay from '@andrew/ui/ShortsOverlay.astro';
+import CinematicPlayMark from '@andrew/ui/CinematicPlayMark.astro';
 import { getShorts, getVideos } from '../../lib/videos';
-import { tileAccent } from '../../lib/tile-accent';
+import { getAllArticles, articleHref, resolveArticleCoverUrl, resolveLocalRendition, isExternalArticle, sanitizeVisibleCopy } from '../../lib/articles';
+import { formatFeedDate } from '../../lib/dates';
 import { homeUrl, SHORTS_HREF } from '../../data/nav';
 
-// The newest video leads #current-work above; start here with the next six so
-// the latest upload is featured once rather than duplicated across two heroes.
-const allVideos = getVideos(7);
-const featuredVideoId = allVideos[0]?.id;
-const recentPool = allVideos.length > 1 ? allVideos.slice(1, 7) : allVideos;
-const videos = await Promise.all(recentPool.map(async (v) => ({ ...v, accent: await tileAccent(v.image) })));
-const shorts = getShorts(10).filter((s) => s.youtubeId !== featuredVideoId).slice(0, 8);
-const lead = videos[0];
+const [featured, ...videos] = getVideos(3);
+const articles = getAllArticles().slice(0, 2);
+const updates = [
+  ...videos.map(v => ({ kind: 'video' as const, title: v.title, href: v.href, iso: v.iso, date: v.date, image: v.image, srcset: v.srcset, external: false })),
+  ...articles.map(a => {
+    const cover = resolveArticleCoverUrl(a);
+    const local = cover ? resolveLocalRendition(cover) : null;
+    return { kind: 'article' as const, title: sanitizeVisibleCopy(a.title), href: articleHref(a), iso: a.isoDate, date: formatFeedDate(a.isoDate, { month: 'short', day: 'numeric', year: 'numeric' }), image: local?.src || cover, srcset: local?.srcset, external: isExternalArticle(a) };
+  }),
+].sort((a,b) => Date.parse(b.iso) - Date.parse(a.iso));
+const shorts = getShorts(12).filter(s => ![featured, ...videos].some(v => v?.id === s.youtubeId)).slice(0, 8);
 ---
 <section id="latest-videos" class="hl h-beat" aria-labelledby="latest-title" data-pn-entry data-pn-label="Latest">
-  <div class="hl-screen h-wrap">
-  <div class="hl-head">
-    <h2 id="latest-title" class="h-title">Latest from Andrew</h2>
-    <p class="h-line">More recent uploads, gear I've been using, and things I've been figuring out along the way.</p>
-    <a class="h-link" href={`${homeUrl}latest/`}>See all updates</a>
-  </div>
-
-  {lead && (
-    <div class="hl-picker" data-video-picker>
-      <div class="hl-lead" data-picker-lead>
-        <VideoCard variant="condensed" mode="modal" scale="lg" aspect="21/10" label="VIDEO" format="VIDEO" title={lead.title} href={lead.href} videoId={lead.id} meta={lead.date} accent={lead.accent} eager={false} sizes="(max-width: 767px) 100vw, 66vw" art={{ src: lead.image, srcset: lead.srcset, width: 1280, height: 720 }} />
-        <a class="hl-yt-bar font-mono" data-picker-yt href={lead.href} target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
-            <rect x="2" y="5" width="20" height="14" rx="3" fill="#ff0000" />
-            <path d="M10 9l5.5 3-5.5 3z" fill="#ffffff" />
-          </svg>
-          <span>Watch on YouTube</span>
-        </a>
+  <div class="h-wrap">
+    <div class="hl-head">
+      <div>
+        <h2 id="latest-title" class="h-title">Latest from Andrew</h2>
+        <p class="h-line">Recent videos, articles from the Build Journal, and Shorts.</p>
       </div>
-      <ul class="hl-row" aria-label="Choose a video">
-        {videos.map((v, i) => (
-          <li>
-            <VideoCard
-              variant="condensed"
-              mode="pick"
-              scale="sm"
-              title={v.title}
-              href={v.href}
-              meta={v.date}
-              accent={v.accent}
-              verb="Show"
-              showPlayMark={false}
-              pressed={i === 0}
-              sizes="(max-width: 767px) 62vw, 17vw"
-              art={{ src: v.image, srcset: v.srcset, width: 640, height: 360 }}
-              attrs={{ 'data-pick': v.id, 'data-pick-url': v.href, 'data-pick-title': v.title, 'data-pick-date': v.date, 'data-pick-accent': v.accent }}
-            />
-          </li>
-        ))}
-      </ul>
-      <p class="vh" role="status" data-picker-status></p>
+      <a class="h-link" href={`${homeUrl}latest/`}>See all updates</a>
     </div>
-  )}
+    <ul class="hl-updates" aria-label="Recent videos and articles">
+      {updates.map(item => (
+        <li data-latest-kind={item.kind} data-update-url={item.href}>
+          {item.kind === 'video' ? (
+            <button class="hl-card" type="button" data-video-player data-video-url={item.href} data-video-title={item.title} data-play-hover>
+              <span class="hl-art">
+                <img src={item.image} srcset={item.srcset} sizes="(max-width: 600px) 90vw, (max-width: 1000px) 45vw, 25vw" width="1280" height="720" alt="" loading="lazy" decoding="async" />
+                <CinematicPlayMark variant="stage" />
+              </span>
+              <span class="hl-card-copy"><span class="hl-meta"><span>Video</span><time datetime={item.iso}>{item.date}</time></span><strong>{item.title}</strong></span>
+            </button>
+          ) : (
+            <a class="hl-card" href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
+              {item.image && <span class="hl-art hl-art--article"><img src={item.image} srcset={item.srcset} sizes="(max-width: 600px) 90vw, (max-width: 1000px) 45vw, 25vw" alt="" loading="lazy" decoding="async" /></span>}
+              <span class="hl-card-copy"><span class="hl-meta"><span>Build Journal · Article</span><time datetime={item.iso}>{item.date}</time></span><strong>{item.title}</strong><span class="hl-read">Read article &rarr;</span></span>
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+    <a class="h-link hl-journal" href={`${homeUrl}writing/`}>Explore the Build Journal</a>
   </div>
-
-  {shorts.length > 0 && (
-    <div class="hl-shorts h-wrap">
-      <ShortsOverlay id="andrew-latest-shorts" heading="Shorts" label="Latest YouTube Shorts from Andrew" shorts={shorts} allHref={SHORTS_HREF} allLabel="All Shorts" />
-    </div>
-  )}
+  {shorts.length > 0 && <div class="hl-shorts h-wrap"><ShortsOverlay id="andrew-latest-shorts" heading="Shorts" label="Latest YouTube Shorts from Andrew" shorts={shorts} allHref={SHORTS_HREF} allLabel="All Shorts" /></div>}
 </section>
-
-<script>
-  import { createPageScope } from '@andrew/ui/scripts/page-scope.ts';
-
-  function initPicker() {
-    const root = document.querySelector<HTMLElement>('[data-video-picker]');
-    const lead = root?.querySelector<HTMLElement>('[data-picker-lead] > .vct');
-    if (!root || !lead || root.dataset.ready) return;
-    root.dataset.ready = 'true';
-    const { on } = createPageScope(root);
-    const picks = [...root.querySelectorAll<HTMLButtonElement>('[data-pick]')];
-    const status = root.querySelector<HTMLElement>('[data-picker-status]');
-
-    const show = (pick: HTMLButtonElement) => {
-      if (pick.getAttribute('aria-pressed') === 'true') return;
-      picks.forEach((p) => p.setAttribute('aria-pressed', String(p === pick)));
-      const { pickUrl = '', pickTitle = '', pickDate = '', pickAccent = '' } = pick.dataset;
-      const from = pick.querySelector('img');
-      const to = lead.querySelector('img');
-      if (from && to) {
-        to.srcset = from.srcset;
-        to.src = from.src;
-      }
-      lead.dataset.videoUrl = pickUrl;
-      lead.dataset.videoTitle = pickTitle;
-      const ytOut = root.querySelector<HTMLAnchorElement>('[data-picker-yt]');
-      if (ytOut) ytOut.href = pickUrl;
-      lead.style.setProperty('--accent', pickAccent);
-      lead.querySelector('[data-vct-title]')!.textContent = pickTitle;
-      lead.querySelector('[data-vct-meta]')!.textContent = pickDate;
-      if (status) status.textContent = `Now showing: ${pickTitle}`;
-    };
-    picks.forEach((pick) => on(pick, 'click', () => show(pick)));
-  }
-  initPicker();
-  document.addEventListener('astro:page-load', initPicker);
-</script>
-
 <style>
-  /* The words stand to the left, the screen fills the rest. */
-  .hl { --label: clamp(216px, 25vw, 400px); --aisle: clamp(20px, 2.2vw, 40px); }
-  .hl-screen { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); gap: 0 var(--aisle); }
-  .hl-head { display: grid; align-content: center; justify-items: start; gap: 16px; padding-bottom: 12%; }
-  .hl-picker { min-width: 0; }
-  .hl-lead { display: grid; gap: 10px; }
-  /* Clean HQ-inspired metadata sizing on the lead video */
-  .hl-lead :global(.vct--lg) {
-    --vct-size: clamp(20px, 2vw, 32px);
-    --vct-pad: clamp(14px, 1.8vw, 24px);
-  }
-  .hl-lead :global(.vct--lg::before) {
-    background: linear-gradient(to top, rgba(8, 8, 10, 0.94) 0%, rgba(8, 8, 10, 0.62) 26%, transparent 56%);
-  }
-  .hl-lead :global(.vct--lg .vct-copy) {
-    padding: clamp(16px, 2vw, 24px) clamp(14px, 1.8vw, 24px) clamp(14px, 1.6vw, 22px);
-    gap: 6px;
-  }
-  .hl-lead :global(.vct--lg .vct-title) {
-    line-height: 1.06;
-    max-width: 44ch;
-    -webkit-line-clamp: 2;
-  }
-  .hl-lead :global(.vct--lg .vct-label) {
-    top: 12px;
-    left: 12px;
-    padding: 4px 8px;
-    border-left: 2px solid #fff;
-    background: rgba(10, 10, 12, 0.78);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    font: 700 10px / 1.2 var(--font-mono);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-  .hl-lead :global(.vct--lg .vct-meta) {
-    font: 600 11px / 1.2 var(--font-mono);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.78);
-  }
-  .hl-yt-bar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 46px;
-    padding: 0 18px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    border-radius: 0;
-    background: rgba(12, 12, 14, 0.72);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    text-decoration: none;
-    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
-  }
-  .hl-yt-bar:is(:hover, :focus-visible) {
-    background: #fff;
-    color: #080808;
-    border-color: #fff;
-  }
-  .hl-row {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-flow: row;
-    gap: 14px;
-    margin: 14px 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .hl-row li { min-width: 0; }
-  /* Image-on-top + compact metadata strip below so text never collides with YouTube thumbnail art */
-  .hl-row :global(.vct--sm) {
-    aspect-ratio: auto;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    height: 100%;
-    background: #0d0d0f;
-  }
-  .hl-row :global(.vct--sm::before) {
-    display: none;
-  }
-  .hl-row :global(.vct--sm .vct-img) {
-    position: static;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    height: auto;
-    flex: none;
-  }
-  .hl-row :global(.vct--sm .vct-copy) {
-    flex: 1;
-    padding: 10px 12px 12px;
-    gap: 5px;
-    background: #0d0d0f;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-  }
-  .hl-row :global(.vct--sm .vct-meta) {
-    font: 600 10px / 1.2 var(--font-mono);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.62);
-  }
-  .hl-row :global(.vct--sm .vct-title) {
-    font-size: clamp(13px, 0.95vw, 15px);
-    line-height: 1.18;
-    -webkit-line-clamp: 2;
-  }
-  .hl-shorts { margin-top: clamp(28px, 3.2vw, 56px); }
-  .hl-shorts :global(.shorts-player) { display: grid; grid-template: 'head track' auto 'foot track' 1fr / var(--label) minmax(0, 1fr); gap: 0 var(--aisle); margin: 0; padding: 0; }
-  .hl-shorts :global(.shorts-player-head) { grid-area: head; display: grid; justify-items: start; gap: 10px; margin: 0; }
-  .hl-shorts :global(.shorts-player-heading) { font-size: clamp(26px, 2.6vw, 48px); letter-spacing: 0; line-height: 1; }
-  .hl-shorts :global(.shorts-player-foot) { grid-area: foot; display: grid; align-content: start; justify-items: start; margin: 6px 0 0; }
-  .hl-shorts :global(.shorts-player-track) { grid-area: track; grid-auto-columns: calc((100% - 3 * 14px) / 4); gap: 14px; }
-  .hl-shorts :global(.short-tile-copy) { left: 10px; right: 10px; bottom: 10px; gap: 3px; }
-  .hl-shorts :global(.short-tile-date) { font-size: 10px; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.72); }
-  .hl-shorts :global(.short-tile-title) { font-size: 13.5px; line-height: 1.16; -webkit-line-clamp: 2; line-clamp: 2; }
-  @media (min-width: 1800px) {
-    .hl-shorts :global(.shorts-player-track) { grid-auto-columns: calc((100% - 4 * 14px) / 5); }
-  }
-  @media (max-width: 1199px) {
-    .hl-row { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 38%; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none; padding-block: 3px; }
-    .hl-row::-webkit-scrollbar { display: none; }
-    .hl-row li { scroll-snap-align: start; }
-    .hl-shorts :global(.shorts-player-track) { grid-auto-columns: 28%; }
-  }
-  @media (max-width: 767px) {
-    /* The big video runs edge to edge; the rows bleed off the right. */
-    .hl-screen { display: block; width: 100%; }
-    .hl-head { grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 0 var(--gutter) 18px; }
-    .hl-head .h-line { grid-area: 2 / 1 / 3 / -1; }
-    .hl-head .h-title { font-size: clamp(26px, 7.8vw, 40px); text-wrap: balance; }
-    .hl-row { grid-auto-columns: 68%; gap: 10px; margin-top: 12px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
-    .hl-shorts :global(.shorts-player) { display: block; }
-    .hl-shorts :global(.shorts-player-head) { display: flex; align-items: center; margin-bottom: 12px; }
-    .hl-shorts :global(.shorts-player-foot) { display: flex; margin: 4px 0 0; }
-    .hl-shorts :global(.shorts-player-track) { grid-auto-columns: 44%; gap: 10px; margin-right: calc(var(--gutter) * -1); }
-  }
+  .hl-head { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:12px 24px; margin-bottom:clamp(18px,2vw,30px); }
+  .hl-head .h-line { margin-top:12px; max-width:66ch; }
+  .hl-updates { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(12px,1.4vw,24px); list-style:none; margin:0; padding:0; }
+  .hl-updates li { min-width:0; }
+  .hl-card { display:flex; flex-direction:column; width:100%; height:100%; padding:0; text-align:left; color:#fff; background:#141417; border:1px solid #ffffff24; border-radius:0; text-decoration:none; cursor:pointer; font:inherit; }
+  .hl-card:hover { border-color:#ffffff80; }
+  .hl-art { display:block; position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; background:#0a0a0a; }
+  .hl-art img { width:100%; height:100%; object-fit:cover; display:block; }
+  .hl-art--article img { object-fit:contain; }
+  .hl-card-copy { padding:clamp(14px,1.3vw,22px); display:flex; flex:1; flex-direction:column; align-items:flex-start; gap:10px; }
+  .hl-meta { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:10px; row-gap:4px; font:500 11px/1.35 var(--font-mono); text-transform:uppercase; color:#bdbdc1; letter-spacing:.035em; }
+  .hl-card-copy strong { font:700 clamp(19px,1.7vw,28px)/1.12 var(--font-display); overflow-wrap:anywhere; }
+  .hl-read { margin-top:auto; font:600 11px/1.4 var(--font-mono); text-transform:uppercase; padding-top:8px; color:#ddd; }
+  .hl-journal { margin-top:12px; }
+  .hl-shorts { margin-top:clamp(24px,3vw,48px); }
+  @media(max-width:1000px){ .hl-updates { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media(max-width:600px){ .hl-updates { grid-template-columns:1fr; } }
 </style>

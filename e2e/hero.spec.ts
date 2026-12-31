@@ -18,7 +18,7 @@ test.describe('Home opening', () => {
     await expect(copy.locator('h1 > span')).toHaveText(['Build in', 'Public.']);
     const fullHeading = await copy.locator('h1').evaluate((el) => (el.textContent || '').replace(/\s+/g, ' ').trim());
     expect(fullHeading).toBe('Build in Public.');
-    await expect(copy.locator('.hh-who')).toHaveText('Andrew Baxter, Southern California');
+    await expect(copy.locator('.hh-who')).toHaveText('Andrew Baxter · Southern California');
     await expect(copy.locator('.hh-text')).toHaveText(
       "I'm a creator, photographer, and former PlayStation software engineer. I make videos, build brands, and ship my own software and websites. There's always something in the works."
     );

@@ -1,5 +1,6 @@
 import { formatFeedDate } from './dates';
 import committedVideos from '../data/videos.json';
+import { getVideos, HIDDEN_VIDEO_IDS } from './videos';
 // Build-time fetchers for the "Recent work" section.
 // Videos use the committed videos.json snapshot from sync-youtube, with verified fallbacks; Coffee Talk
 // articles read directly from the committed @andrew/content-pipeline snapshot.
@@ -240,23 +241,21 @@ export async function getVideoThumbs(videoId: string): Promise<VideoThumb> {
     videos padding any shortfall so the hero always has its full slide
     count. Shorts and live streams are excluded. */
 export async function getLatestVideos(limit = 3): Promise<LatestItem[]> {
-  // 1. Read directly from committed videos.json populated by sync-youtube
-  if (Array.isArray(committedVideos) && committedVideos.length > 0) {
-    const list: LatestItem[] = committedVideos.slice(0, limit).map((v: any) => ({
+  // Use the same filtered canonical snapshot as the homepage; a limit larger
+  // than the current feed must not discard real uploads or reintroduce hidden ones.
+  const snapshot = getVideos(limit);
+  if (snapshot.length) {
+    return snapshot.map(v => ({
       kind: 'video',
       label: 'Latest video',
-      title: cleanFeedText(v.title || ''),
-      description: v.description || '',
-      image: v.thumbnail || `https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg`,
-      imageSrcset: v.imageSrcset || `https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg 1280w, https://i.ytimg.com/vi/${v.id}/sddefault.jpg 640w`,
-      url: v.url || `https://www.youtube.com/watch?v=${v.id}`,
-      date: v.published_at || v.date || new Date().toISOString(),
-      dateEstimated: false,
+      title: v.title,
+      description: (committedVideos as Array<{ id?: string; description?: string }>).find(raw => raw.id === v.id)?.description || '',
+      image: v.image,
+      imageSrcset: v.srcset,
+      url: v.href,
+      date: v.iso,
+      dateEstimated: !v.iso,
     }));
-    // The snapshot is the whole channel: only a thin one is worth padding.
-    if (list.length >= Math.min(limit, 10)) {
-      return list;
-    }
   }
 
   const fallback = REAL_YOUTUBE_VIDEOS.slice(0, limit);
@@ -288,7 +287,7 @@ export async function getLatestVideos(limit = 3): Promise<LatestItem[]> {
           if (!lockup) continue;
           const videoId = lockup.contentId;
           const title = lockup.metadata?.lockupMetadataViewModel?.title?.content;
-          if (!videoId || !title) continue;
+          if (!videoId || !title || HIDDEN_VIDEO_IDS.has(videoId)) continue;
 
           // Exclude Shorts, live streams, and live replays
           const badge =

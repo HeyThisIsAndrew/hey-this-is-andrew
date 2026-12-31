@@ -64,14 +64,29 @@ export function articleHref(
   return href.endsWith('/') ? href : `${href}/`;
 }
 
+/** Covers can arrive wrapped in a Substack CDN rendition URL. Prefer the
+ *  locally cached original when available, even if the proxy token changes. */
+function lookupCoverRendition(rawUrl: unknown) {
+  const original = lookupRendition(MANIFEST, rawUrl);
+  if (original) return original;
+  const raw = String(rawUrl ?? '');
+  try {
+    const url = new URL(raw);
+    if (url.hostname !== 'substackcdn.com' || !url.pathname.startsWith('/image/fetch/')) return null;
+    const decoded = decodeURIComponent(url.pathname.split('/').pop() || '');
+    if (new URL(decoded).hostname !== 'substack-post-media.s3.amazonaws.com') return null;
+    return lookupRendition(MANIFEST, decoded);
+  } catch { return null; }
+}
+
 /** Look up the unprefixed local optimized WebP path for an image URL (e.g. for BaseLayout OG images). */
 export function resolveLocalRenditionPath(rawUrl: unknown): string | undefined {
-  return lookupRendition(MANIFEST, rawUrl)?.src;
+  return lookupCoverRendition(rawUrl)?.src;
 }
 
 /** Look up a local optimized WebP rendition for an image URL, prefixed with `base`. */
 export function resolveLocalRendition(rawUrl: unknown): ArticleImageRendition | null {
-  const hit = lookupRendition(MANIFEST, rawUrl);
+  const hit = lookupCoverRendition(rawUrl);
   if (!hit) return null;
   const srcset = hit.srcset
     ? hit.srcset
@@ -161,10 +176,6 @@ export function resolveEmbeddedVideo(
 export function resolveArticleCoverUrl(
   article: Pick<ArticleRecord, 'slug' | 'image'>,
 ): string | null {
-  // First-party title cards take precedence over the event badge and unrelated
-  // video poster supplied by the feed. Preserve the source article and embeds.
-  if (article.slug === 'is-vibe-coding-cheating-what-a-former') return prefixBase('/journal/vibe-coding.jpg');
-  if (article.slug === 'i-didnt-want-to-pay-for-a-captions') return prefixBase('/journal/captions.jpg');
   const raw = (article.image || '').trim();
   if (!raw) return null;
   if (/substackcdn\.com\/image\/youtube\//i.test(raw)) {

@@ -440,7 +440,10 @@ test.describe('CCC Page Overhaul & Regression Acceptance (CCC-01 through CCC-07)
           };
         });
         if (route.includes('ccc')) {
-          expect(Math.abs(m.w - vp.expectedW)).toBeLessThanOrEqual(2);
+          // Package cards now fill their own balanced column rather than inheriting the four-column HQ track width.
+          if (vp.width === 390) expect(Math.abs(m.w - vp.expectedW)).toBeLessThanOrEqual(2);
+          else expect(m.w).toBeGreaterThan(vp.width === 3840 ? 800 : 400);
+          expect(Math.max(...m.widths) - Math.min(...m.widths)).toBeLessThanOrEqual(2);
           expect(m.h).toBeGreaterThanOrEqual(vp.expectedH - 2);
           expect(m.h).toBeLessThanOrEqual(vp.expectedH + 75);
           expect(Math.abs(m.gap - vp.expectedGap)).toBeLessThanOrEqual(1);
