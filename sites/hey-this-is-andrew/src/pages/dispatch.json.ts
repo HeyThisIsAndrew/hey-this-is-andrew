@@ -4,6 +4,7 @@
 import type { APIContext } from 'astro';
 import { buildDispatchFeed } from '@andrew/automation/feed';
 import videos from '../data/videos.json';
+import { getShorts, getVideos } from '../lib/videos';
 import { articleHref, getAllArticles } from '../lib/articles';
 import { cleanFeedText } from '../lib/feed-text';
 
@@ -18,18 +19,30 @@ function sentences(text: string, max = 220): string {
 
 export function GET(context: APIContext) {
   const siteUrl = new URL(import.meta.env.BASE_URL, context.site).href;
+  // Use the same visibility rules as the homepage. Reclassification between
+  // long-form and Shorts must never announce the same YouTube ID twice.
+  const summaries = new Map(videos.map(video => [video.id, video.description]));
   const feed = buildDispatchFeed({
     siteUrl,
     title: 'Hey This Is Andrew',
     entries: [
-      ...videos.map((video) => ({
+      ...getVideos().map((video) => ({
         id: `youtube:${video.id}`,
         kind: 'video' as const,
         title: cleanFeedText(video.title),
-        link: video.url,
-        summary: sentences(video.description),
-        pubDate: video.published_at,
-        imageUrl: video.thumbnail,
+        link: video.href,
+        summary: sentences(summaries.get(video.id) ?? ""),
+        pubDate: video.iso,
+        imageUrl: video.image,
+      })),
+      ...getShorts().map((short) => ({
+        id: `youtube:${short.youtubeId}`,
+        kind: 'video' as const,
+        title: short.title,
+        link: short.href,
+        pubDate: short.iso,
+        imageUrl: short.cover,
+        section: 'Shorts',
       })),
       ...getAllArticles().map((article) => ({
         id: `substack:${article.guid}`,
@@ -40,7 +53,7 @@ export function GET(context: APIContext) {
         pubDate: article.isoDate,
         imageUrl: article.image,
       })),
-    ],
+    ].filter(entry => Date.parse(entry.pubDate) <= Date.now()),
   });
   return new Response(JSON.stringify(feed), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 }

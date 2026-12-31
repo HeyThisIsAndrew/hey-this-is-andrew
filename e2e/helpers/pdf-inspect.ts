@@ -44,7 +44,7 @@ export function extractEmbeddedBaseFonts(pdfBuffer: Buffer): string[] {
 }
 
 /**
- * Inspects a rendered PDF file using macOS Swift PDFKit + raw PDF dictionary parsing.
+ * Inspects a rendered PDF file with PDFKit on macOS or PyMuPDF on Linux, plus raw PDF dictionaries.
  */
 export function inspectPdf(pdfPath: string, minFontPt = 7.45): PdfInspectionResult {
   const resolved = path.resolve(pdfPath);
@@ -55,7 +55,9 @@ export function inspectPdf(pdfPath: string, minFontPt = 7.45): PdfInspectionResu
 
   const embeddedBaseFonts = extractEmbeddedBaseFonts(buf);
 
-  const stdout = execFileSync('swift', [SWIFT_SCRIPT, resolved, String(minFontPt)], {
+  const mac = process.platform === 'darwin';
+  const script = mac ? SWIFT_SCRIPT : path.resolve('e2e/helpers/inspect-pdf.py');
+  const stdout = execFileSync(mac ? 'swift' : 'python3', [script, resolved, String(minFontPt)], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 30_000,

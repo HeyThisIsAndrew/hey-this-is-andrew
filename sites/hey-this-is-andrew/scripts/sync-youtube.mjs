@@ -499,6 +499,72 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
   return opts;
 }
 
+const PUBLIC_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (compatible; HeyThisIsAndrewContentSync/1.0)',
+  'Accept-Language': 'en-US',
+};
+
+async function readPublic(url, fetchImpl) {
+  const res = await fetchImpl(url, { headers: PUBLIC_HEADERS, signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw Object.assign(new Error(`YouTube HTTP ${res.status}`), { status: res.status });
+  return res.text();
+}
+
+// Read data as JSON only. The public Videos tab excludes the Shorts and Live tabs.
+// It is never an authoritative inventory, so it cannot prune our snapshot.
+export async function latestPublicVideos(channelId, existingById, fetchImpl, tab = 'videos') {
+  const shorts = tab === 'shorts';
+  const html = await readPublic(`https://www.youtube.com/@HeyThisIsAndrew/${tab}`, fetchImpl);
+  const data = JSON.parse(html.match(/var ytInitialData = (\{.*?\});<\/script>/s)?.[1] ?? 'null');
+  const selected = data?.contents?.twoColumnBrowseResultsRenderer?.tabs?.find(t => t.tabRenderer?.selected)?.tabRenderer;
+  if (data?.metadata?.channelMetadataRenderer?.externalId !== channelId ||
+      !selected?.endpoint?.commandMetadata?.webCommandMetadata?.url?.endsWith('/' + tab)) {
+    throw new Error('Cannot verify the public YouTube Videos tab');
+  }
+  const ids = (selected.content?.richGridRenderer?.contents ?? []).map(row => {
+    const item = row.richItemRenderer?.content;
+    if (shorts) return item?.shortsLockupViewModel?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId;
+    const card = item?.lockupViewModel;
+    return card?.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' ? card.contentId : item?.videoRenderer?.videoId;
+  }).filter(id => /^[\w-]{11}$/.test(id ?? '')).slice(0, 6);
+  if (!ids.length) throw new Error('Empty YouTube Videos tab');
+  const videos = [];
+  for (const id of new Set(ids)) {
+    if (existingById.has(id)) continue;
+    const url = `https://www.youtube.com/watch?v=${id}`;
+    const page = await readPublic(url, fetchImpl);
+    const player = JSON.parse(page.match(/var ytInitialPlayerResponse = (\{.*?\});<\/script>/s)?.[1] ?? 'null');
+    const v = player?.videoDetails;
+    const meta = player?.microformat?.playerMicroformatRenderer;
+    if (player?.playabilityStatus?.status !== 'OK' || v?.videoId !== id || v.channelId !== channelId ||
+        v.isPrivate !== false || v.isLiveContent !== false || meta?.isUnlisted !== false ||
+        meta.isShortsEligible !== shorts || meta.liveBroadcastDetails || !v.title ||
+        !Number.isFinite(Date.parse(meta.publishDate)) || Date.parse(meta.publishDate) > Date.now()) continue;
+    videos.push({ id, title: v.title, description: (v.shortDescription ?? '').slice(0, 300),
+      published_at: new Date(meta.publishDate).toISOString(), url,
+      thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
+  }
+  if (!videos.length && !existingById.has(ids[0])) throw new Error('Could not verify the newest upload');
+  return videos;
+}
+
+export async function readLongform({ feedUrl = FEED_URL, channelId = CHANNEL_ID, existingById, fetchImpl,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const xml = await readPublic(feedUrl, fetchImpl);
+      const videos = parseYouTubeAtomFeed(xml);
+      if (!videos.length) throw new Error('Empty YouTube Atom response');
+      return { videos, deleted: parseYouTubeDeletedIds(xml) };
+    } catch (err) {
+      if (err.status && err.status < 500 && ![408, 429].includes(err.status)) throw err;
+      if (attempt < 2) await sleep(1000 * 2 ** attempt);
+    }
+  }
+  console.warn('[sync-youtube] Atom unavailable, checking the public Videos tab.');
+  return { videos: await latestPublicVideos(channelId, existingById, fetchImpl), deleted: [] };
+}
+
 export async function runSync(options = {}) {
   const cli = parseCliArgs();
   const execute = options.execute ?? cli.execute;
@@ -536,18 +602,10 @@ export async function runSync(options = {}) {
     console.log(`[sync-youtube] API v3 returned ${incoming.length} videos (${shorts.length} shorts).`);
   } else {
     console.log(`[sync-youtube] YOUTUBE_API_KEY not set; fetching Atom feed fallback: ${feedUrl}`);
-    const res = await fetchImpl(feedUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; HeyThisIsAndrewContentSync/1.0)',
-      },
-    });
-    if (!res.ok) {
-      throw new Error(`[sync-youtube] Failed to fetch feed: ${res.status} ${res.statusText}`);
-    }
-    const xmlText = await res.text();
-    incoming = parseYouTubeAtomFeed(xmlText);
-    knownDeletedIds = parseYouTubeDeletedIds(xmlText);
-    console.log(`[sync-youtube] Parsed ${incoming.length} long-form videos from Atom feed.`);
+    const result = await readLongform({ feedUrl, channelId, existingById, fetchImpl });
+    incoming = result.videos;
+    knownDeletedIds = result.deleted;
+    console.log(`[sync-youtube] Received ${incoming.length} long-form videos.`);
   }
 
   for (const item of incoming) {
@@ -586,6 +644,7 @@ export async function runSync(options = {}) {
       const next = await buildShorts({
         existing: listed,
         apiShorts: apiKey ? shorts : null,
+        fallback: () => latestPublicVideos(channelId, new Map(listed.map(s => [s.id, s])), fetchImpl, 'shorts'),
         parseFeed: parseYouTubeAtomFeed,
         fetchImpl,
       });

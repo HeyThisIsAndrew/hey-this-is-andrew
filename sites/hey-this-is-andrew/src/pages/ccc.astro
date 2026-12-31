@@ -401,7 +401,7 @@ const packages = [
             </div>
             <p class="ccc-price-foot">Rush delivery: full gallery in 48 hours</p>
           </div>
-          <div class="ccc-pricing-media ccc-crop" data-ccc-crop>
+          <div class="ccc-pricing-media" style={{ "--coupe": `url("${pricingCoupe.src}")` }}>
             <CccPhoto src={pricingCoupe} alt="A coupe cocktail with a green garnish, warm light behind it" sizes="(min-width: 2300px) 1050px, (min-width: 900px) 46vw, 94vw" />
           </div>
         </div>
@@ -875,7 +875,7 @@ const packages = [
     .ccc-split > :last-child { grid-area: copy; }
   }
   .ccc-split-media {
-    max-width: min(980px, calc(520 * var(--ccc-u)));
+    max-width: min(735px, calc(520 * var(--ccc-u)));
     width: 100%;
     justify-self: center;
   }
@@ -1473,15 +1473,9 @@ const packages = [
   .ccc-pricing-media :global(img) {
     width: 100%;
     height: auto;
-    aspect-ratio: 4 / 3;
-    object-fit: cover;
     display: block;
-    border-radius: 0;
-    transform-origin: center center;
-    transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1), filter 0.4s ease;
-  }
-  .ccc-pricing-media:hover :global(img) {
-    transform: scale(1.03);
+    position: relative;
+    object-fit: contain;
   }
   .ccc-pricing-list {
     grid-area: packages;
@@ -1527,7 +1521,6 @@ const packages = [
     }
   }
   @media (min-width: 900px) {
-    #pricing > .container { max-width: min(94vw, 2160px); }
     .ccc-pricing {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       grid-template-areas: "photo packages";
@@ -1543,13 +1536,28 @@ const packages = [
       position: relative;
       display: block;
     }
+    /* Extend the original warm light behind the uncropped portrait. */
+    .ccc-pricing-media::after {
+      content: "";
+      position: absolute;
+      inset: -3%;
+      background:
+        var(--coupe) left 0 center / 600% 100% no-repeat,
+        #211710;
+      filter: blur(32px) brightness(.62);
+      pointer-events: none;
+    }
     .ccc-pricing-media :global(img) {
+      z-index: 1;
       position: absolute;
       inset: 0;
-      width: 100%;
       height: 100%;
-      aspect-ratio: auto;
-      object-fit: cover;
+      aspect-ratio: 735 / 1125;
+      object-fit: contain;
+      width: auto;
+      max-width: 100%;
+      margin-inline: auto;
+      mask-image: linear-gradient(to right, transparent, black 9%, black 75%, transparent);
     }
     .ccc-pricing-list {
       max-width: none;
@@ -1838,8 +1846,6 @@ const packages = [
     const videoDesertImgs = Array.from(document.querySelectorAll<HTMLElement>('#video .ccc-grid4 .ccc-crop img'));
 
     // Pricing elements
-    const pricingSec = document.getElementById('pricing');
-    const pricingImg = document.querySelector<HTMLElement>('#pricing .ccc-pricing-media img') ?? null;
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     const subjectState = new Map<string, number>();
@@ -1861,7 +1867,6 @@ const packages = [
       workNight: [workNightWideImg, ...workTiles, ...workTileImgs].filter(Boolean) as HTMLElement[],
       workRoom: [workRoomWide, workRoomWideImg, workRoomDetail, workRoomDetailImg].filter(Boolean) as HTMLElement[],
       video: videoDesertImgs,
-      pricing: [pricingImg].filter(Boolean) as HTMLElement[],
       closer: [closerBgImg, closerLogo, closerTitle, closerInner].filter(Boolean) as HTMLElement[],
     };
 
@@ -1882,7 +1887,6 @@ const packages = [
       ['workNight', workNight],
       ['workRoom', workRoom],
       ['video', videoSec],
-      ['pricing', pricingSec],
       ['closer', closerSection],
     ];
 
@@ -1979,7 +1983,6 @@ const packages = [
         workRoomWideImg,
         workRoomDetail,
         workRoomDetailImg,
-        pricingImg,
         closerBgImg,
         closerLogo,
         closerTitle,
@@ -2061,7 +2064,6 @@ const packages = [
       const workNightY = workNight ? pageTop(workNight) - scrollY : winH * 2;
       const workRoomY = workRoom ? pageTop(workRoom) - scrollY : winH * 2;
       const videoY = videoSec ? pageTop(videoSec) - scrollY : winH * 2;
-      const pricingY = pricingSec ? pageTop(pricingSec) - scrollY : winH * 2;
 
       // Helper for bounded reversible progress: starts when subject enters bottom of viewport (winH * 0.92),
       // settles when subject reaches comfortable reading zone (Math.max(dockBottom + 48, winH * 0.38))
@@ -2279,17 +2281,6 @@ const packages = [
             const zoom = desertZoomStart - pDesert * (desertZoomStart - 1.0);
             img.style.transform = `scale(${zoom.toFixed(3)})`;
           });
-        }
-      }
-
-      // 06. Packages: Coupe image zooms in 1.0 -> 1.08
-      if (pricingImg) {
-        const pPricing = subjectProgress(pricingY);
-        if (subjectState.get('pricing') !== pPricing) {
-          subjectState.set('pricing', pPricing);
-          const pricingZoomTarget = isMobile ? 1.06 : 1.08;
-          const zoom = 1.0 + pPricing * (pricingZoomTarget - 1.0);
-          pricingImg.style.transform = `scale(${zoom.toFixed(3)})`;
         }
       }
 

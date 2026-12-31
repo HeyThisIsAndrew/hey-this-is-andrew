@@ -13,6 +13,7 @@ import {
   parseYouTubeDeletedIds,
   probeThumbnailVariants,
   pruneAndMergeVideos,
+  readLongform,
   runSync,
   stableVideosSnapshot,
 } from './sync-youtube.mjs';
@@ -255,4 +256,57 @@ test('Shorts: without a key it reads the public feed and list, and an unreadable
   assert.equal(read[0].cover, 'maxresdefault');
   const blocked = await buildShorts({ existing, parseFeed: parseYouTubeAtomFeed, fetchImpl: fake(false) });
   assert.deepEqual(ids(blocked), ['newshort001', 'oldshort001', 'goneshort01']);
+});
+
+test('YouTube retries 503s and recovers on the playlist without touching the channel', async () => {
+  let calls = 0;
+  const result = await readLongform({
+    sleep: async () => {},
+    fetchImpl: async () => ++calls === 1 ? new Response('', { status: 503 })
+      : new Response('<feed><entry><yt:videoId>new</yt:videoId><title>New</title></entry></feed>'),
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.videos[0].id, 'new');
+});
+
+test('playlist outage admits only verified public long-form uploads and never prunes', async () => {
+  const ids = ['newUpload01','wrongUser01','shortClip01','unlisted001','liveVideo01','oldUpload01'];
+  const tab = {
+    selected: true, endpoint: { commandMetadata: { webCommandMetadata: { url: '/@HeyThisIsAndrew/videos' } } },
+    content: { richGridRenderer: { contents: ids.map(contentId => ({ richItemRenderer: { content: {
+      lockupViewModel: { contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', contentId },
+    } } })) } },
+  };
+  const data = { metadata: { channelMetadataRenderer: { externalId: CHANNEL_ID } },
+    contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: tab }] } } };
+  const opts = {
+    sleep: async () => {}, existingById: new Map([[ids[5], {}]]),
+    fetchImpl: async url => {
+      if (url.includes('/feeds/')) return new Response('', { status: 503 });
+      if (url.endsWith('/videos')) return new Response(`var ytInitialData = ${JSON.stringify(data)};</script>`);
+      const id = new URL(url).searchParams.get('v');
+      assert.notEqual(id, ids[5]);
+      const player = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: id, title: 'Title',
+        channelId: id === ids[1] ? 'other' : CHANNEL_ID, isPrivate: false, isLiveContent: id === ids[4] },
+        microformat: { playerMicroformatRenderer: { isShortsEligible: id === ids[2], isUnlisted: id === ids[3],
+          publishDate: '2025-01-01T11:30:00-08:00' } } };
+      return new Response(`var ytInitialPlayerResponse = ${JSON.stringify(player)};</script>`);
+    },
+  };
+  const result = await readLongform(opts);
+  assert.deepEqual(result.videos.map(v => v.id), [ids[0]]);
+  assert.deepEqual(result.deleted, []);
+  data.metadata.channelMetadataRenderer.externalId = 'other';
+  await assert.rejects(readLongform(opts), /Cannot verify/);
+});
+
+test('Shorts fallback adds a verified upload without dropping the previous snapshot', async () => {
+  const existing = [{ id: 'older', title: 'Previous', published_at: '2025-04-01T00:00:00Z', cover: 'hqdefault' }];
+  const updated = await buildShorts({
+    existing,
+    fetchImpl: async () => new Response('', { status: 503 }),
+    fallback: async () => [{ id: 'latest', title: 'New Short', published_at: '2025-04-02T00:00:00Z' }],
+  });
+  assert.deepEqual(updated.map(s => s.id), ['latest', 'older']);
+  assert.deepEqual(updated[1], existing[0]);
 });

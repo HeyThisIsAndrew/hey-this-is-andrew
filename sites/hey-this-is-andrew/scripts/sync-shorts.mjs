@@ -136,16 +136,30 @@ export function readShorts(file) {
 }
 
 /** `apiShorts`: the whole public list when there is a key, else null. */
-export async function buildShorts({ existing, apiShorts = null, parseFeed, fetchImpl = fetch }) {
+export async function buildShorts({ existing, apiShorts = null, parseFeed, fetchImpl = fetch, fallback }) {
   let list;
   if (apiShorts) {
     list = nextShorts(existing, apiShorts, { complete: true });
   } else {
-    const res = await fetchImpl(SHORTS_FEED_URL, { headers: HEADERS });
-    if (!res.ok) throw new Error(`Shorts feed failed: HTTP ${res.status}`);
-    const publicIds = await fetchPublicUploadIds(fetchImpl);
-    if (!publicIds) console.warn('[sync-youtube] Public uploads list not readable this time; older Shorts were not re-checked.');
-    list = nextShorts(existing, parseFeed(await res.text()), { publicIds });
+    let feed;
+    try {
+      const res = await fetchImpl(SHORTS_FEED_URL, { headers: HEADERS, signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error(`Shorts feed failed: HTTP ${res.status}`);
+      feed = parseFeed(await res.text());
+      if (!feed.length) throw new Error('Empty Shorts feed');
+    } catch (error) {
+      if (!fallback) throw error;
+      console.warn('[sync-youtube] Shorts Atom unavailable, checking the public Shorts tab.');
+      // The tab is a sample. Never infer removals from missing entries here.
+      const fresh = await fallback();
+      list = [...fresh.map(v => row(v)), ...existing]
+        .sort((a, b) => Date.parse(b.published_at ?? '') - Date.parse(a.published_at ?? ''));
+    }
+    if (!list) {
+      const publicIds = await fetchPublicUploadIds(fetchImpl);
+      if (!publicIds) console.warn('[sync-youtube] Public uploads list not readable this time; older Shorts were not re-checked.');
+      list = nextShorts(existing, feed, { publicIds });
+    }
   }
   const known = new Map(existing.map((s) => [s.id, s.cover]));
   for (const short of list) {

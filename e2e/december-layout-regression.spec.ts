@@ -95,3 +95,45 @@ test('HQ live revalidation updates the exact same article and video backdrop, in
     expect(source).toBe(`https://example.com/${kind}.png`);
   }
 });
+
+test('personal layout keeps the same edges and proportions on phones and 4K', async ({page}) => {
+  for (const width of [390, 1440, 3840]) {
+    await page.setViewportSize({width, height:width === 3840 ? 2160 : 900});
+    await page.goto('./');
+    const footer = await page.locator('.pf-panel').boundingBox();
+    expect(footer!.width).toBeGreaterThanOrEqual(width - 144);
+    const tile = await page.locator('.hu-shot').first().boundingBox();
+    expect(tile!.height).toBeGreaterThan(tile!.width);
+    const newest = await page.locator('#current-work [data-video-url]').first().getAttribute('data-video-url');
+    expect(newest).toBeTruthy();
+    expect(await page.locator('#latest-videos [data-video-url]').evaluateAll(els => els.map(el => el.getAttribute('data-video-url')))).not.toContain(newest);
+    await page.locator('.mh-toggle').click();
+    await page.locator('.mh-fold-btn').first().click();
+    for (const selector of ['.mh-fold-btn', '.mh-quiet-link']) {
+      const labels = page.locator(selector);
+      await expect(labels.first()).toBeAttached();
+      expect(await labels.evaluateAll(els => els.every(el => getComputedStyle(el).textTransform === 'uppercase'))).toBe(true);
+    }
+    await page.goto('./ugc/');
+    const actions = await page.locator('.ugc-head-actions a').evaluateAll(els => els.map(e => [e.clientWidth, e.clientHeight]));
+    expect(actions).toHaveLength(3);
+    expect(actions).toEqual([actions[0], actions[0], actions[0]]);
+    await page.goto('./about/');
+    const box = (selector: string) => page.locator(selector).first().boundingBox();
+    const story = await box('.ab-story');
+    for (const selector of ['.contact-copy', '.press-contact-actions', '.ab-quote']) {
+      const target = await box(selector);
+      expect(Math.abs(target!.x - story!.x)).toBeLessThan(2);
+      expect(Math.abs(target!.width - story!.width)).toBeLessThan(2);
+    }
+    if (width >= 768) expect(Math.abs((await box('.ab-photo'))!.height - (await box('.ab-copy'))!.height)).toBeLessThan(2);
+    await expect(page.locator('.ab-quote blockquote')).toHaveCSS('text-align', 'center');
+    await page.goto('./ccc/');
+    expect(Math.abs((await box('#how > .container'))!.width - (await box('#pricing > .container'))!.width)).toBeLessThan(2);
+    await expect(page.locator('.ccc-pricing-media img')).toHaveCSS('object-fit', 'contain');
+    await page.goto('./work-with-me/');
+    const logo = page.locator('[data-lane="03"] .ww-door-img');
+    await expect(logo).toHaveCSS('object-fit', 'contain');
+    await expect(logo).toHaveAttribute('src', /hq-dispatch.*\.svg/);
+  }
+});
