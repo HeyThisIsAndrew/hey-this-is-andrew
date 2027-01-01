@@ -140,7 +140,7 @@ export function sharedVariant(doc, item, platform, source, { sourceLink, live = 
   const type = contentTypeOf(item, doc);
   if (!source?.text) return { blocked: `the ${from} post has no text to share`, type };
   const template = (doc.templates[type] ?? []).find((t) => t.id === source.templateId);
-  if (live && template?.approved !== true) return { blocked: `the ${from} text is not from an approved template`, type };
+  if (live && (template?.approved !== true || template.retired || template.paused)) return { blocked: `the ${from} text is not from an approved template`, type };
   const link = String(item.link ?? '');
   let text = sourceLink ? source.text.split(sourceLink).join(link) : source.text;
   if (link && !text.includes(link)) text = `${text}\n\n${link}`;
@@ -224,7 +224,7 @@ export function validateTemplates(doc) {
  */
 export function contentTypeOf(item, doc) {
   const [type = '', section = ''] = item.categories ?? [];
-  if (item.kind === 'video') return doc.typeMap?.Video ?? doc.fallbackType;
+  if (item.kind === 'video') return doc.typeMap?.[type] ?? doc.typeMap?.Video ?? doc.fallbackType;
   return doc.sectionMap?.[section] ?? doc.typeMap?.[type] ?? doc.fallbackType;
 }
 

@@ -131,7 +131,8 @@ export async function runBlast(deps) {
   const doc = validateTemplates(templates);
   const items = validateFeed(await fetchFeed());
 
-  if (!await store.get('seeded')) {
+  const baseline = await store.get('seeded');
+  if (!baseline) {
     for (const item of items) {
       if (!await store.get(itemKey(item.guid))) {
         await store.put(itemKey(item.guid), { guid: item.guid, title: item.title, seeded: true, at: now() });
@@ -145,18 +146,28 @@ export async function runBlast(deps) {
     const item = items.find((i) => i.guid === repost);
     if (!item) throw new Error(`repost: ${repost} is not in dispatch.json`);
     const record = await store.get(itemKey(item.guid));
-    if (record) await store.put(itemKey(item.guid), requeueForLive(record, livePlatforms(env)));
+    if (!record || record.seeded || record.skipped) return { action: 'nothing-new', entries: [] };
+    const targets = livePlatforms(env);
+    if (env.INSTAGRAM_REVIEW === 'required') targets.delete('instagram');
+    await store.put(itemKey(item.guid), requeueForLive(record, targets));
   }
 
   const live = inspect ? new Set() : livePlatforms(env);
+  // Per-story approval runs separately, serialized on the same object.
+  if (env.INSTAGRAM_REVIEW === 'required') live.delete('instagram');
   const maxAgeMs = positive(env.MAX_AGE_HOURS, DEFAULTS.MAX_AGE_HOURS) * 3600 * 1000;
   const maxItems = positive(env.MAX_ITEMS_PER_RUN, DEFAULTS.MAX_ITEMS_PER_RUN);
 
   // Oldest first, so the posts land in the order the stories were published.
   const queue = [];
+  const queued = new Set();
   for (const item of [...items].sort((a, b) => Date.parse(a.pubDate) - Date.parse(b.pubDate))) {
     const record = await store.get(itemKey(item.guid));
-    if (!record || hasPending(record)) queue.push({ item, record });
+    if ((repost && item.guid !== repost) || queued.has(item.guid) || Date.parse(item.pubDate) > now()) continue;
+    if (!record || hasPending(record)) {
+      queue.push({ item, record });
+      queued.add(item.guid);
+    }
     if (queue.length >= maxItems) break;
   }
 
@@ -179,7 +190,13 @@ export async function runBlast(deps) {
       continue;
     }
 
-    if (!existing && now() - Date.parse(item.pubDate) > maxAgeMs) {
+    if (env.FUTURE_RELEASES_ONLY === 'true' && Date.parse(item.pubDate) <= baseline.at) {
+      record.skipped = 'published before the initial catalog was recorded';
+      await store.put(itemKey(item.guid), record);
+      continue;
+    }
+
+    if (now() - Date.parse(item.pubDate) > maxAgeMs) {
       record.skipped = `published more than ${maxAgeMs / 3600000} hours before it reached the feed`;
       await store.put(itemKey(item.guid), record);
       entries.push({ item, type, skipped: record.skipped, results: {} });
@@ -203,6 +220,12 @@ export async function runBlast(deps) {
       if (settled(previous)) continue;
 
       const mode = live.has(platform) ? 'live' : DRAFT_PLATFORMS.includes(platform) ? 'draft' : 'preview';
+      // Never retry cached text after its approval was revoked.
+      if (mode === 'live' && previous?.text && !doc.templates[type]?.some(t =>
+        t.id === previous.templateId && t.approved === true && !t.retired && !t.paused)) {
+        record.platforms[platform] = results[platform] = { status: 'blocked', reason: 'previous wording no longer approved' };
+        continue;
+      }
       // A retry posts the text it already chose, so rotation does not move on.
       let pick = previous?.text ? { text: previous.text, template: { id: previous.templateId } } : null;
       if (!pick && SAME_TEXT_AS[platform]) {
@@ -221,7 +244,8 @@ export async function runBlast(deps) {
         pick = pickVariant(doc, platformItem, platform, {
           lastUsed: await store.get(rotationKey(platform, type)),
           usedNow,
-          live: mode === 'live',
+          // LinkedIn shares Facebook copy even when the Page itself is off.
+          live: mode === 'live' || (platform === 'facebook' && live.has('linkedin')),
         });
         if (pick.blocked) {
           record.platforms[platform] = results[platform] = { status: 'blocked', reason: pick.blocked };
@@ -269,7 +293,25 @@ export async function runBlast(deps) {
     entries.push({ item, type, results });
   }
 
-  return { action: entries.length ? 'processed' : 'nothing-new', entries, problems: entries.reduce((n, e) => n + Object.values(e.results).filter(isProblem).length, 0) };
+  return {
+    action: entries.length ? 'processed' : 'nothing-new',
+    entries,
+    problems: entries.reduce((n, e) => n + Object.values(e.results).filter(isProblem).length, 0),
+    summary: summarizeEntries(entries),
+  };
+}
+
+/** Compact non-secret summary for CI/CLI logs: guids and per-platform outcomes only. */
+export function summarizeEntries(entries = []) {
+  return entries.map((entry) => ({
+    guid: entry.item?.guid ?? null,
+    ...(entry.skipped ? { skipped: true } : {}),
+    platforms: Object.entries(entry.results ?? {}).map(([platform, r]) => ({
+      platform,
+      status: r?.status ?? 'unknown',
+      ...(r?.via ? { via: r.via } : {}),
+    })),
+  }));
 }
 
 /**

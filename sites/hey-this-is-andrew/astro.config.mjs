@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import { siteEntries } from './automation/sources.mjs';
 import sitemap from '@astrojs/sitemap';
 import cloudflare from '@astrojs/cloudflare';
 import { localCms } from '@andrew/local-cms';
@@ -73,13 +74,26 @@ export default defineConfig({
       name: 'cloudflare-prep',
       hooks: {
         'astro:route:setup': ({ route }) => {
-          if (route.component.includes('src/pages/api/contact.ts') || route.component.includes('src/pages/api/youtube-webhook.ts')) {
+          if (
+            route.component.includes('src/pages/api/contact.ts') ||
+            route.component.includes('src/pages/api/youtube-webhook.ts') ||
+            route.component.includes('src/pages/api/subscribe.ts') ||
+            route.component.includes('src/pages/api/newsletter-prefs.ts')
+          ) {
             route.prerender = !isCloudflare;
           }
         },
         'astro:build:done': async ({ dir }) => {
           const fs = await import('node:fs');
           const targetDirs = [dir, new URL('client/', dir)].filter((d) => fs.existsSync(d));
+          for (const release of siteEntries('https://site.invalid/')) {
+            const { pathname, hash } = new URL(release.link);
+            const page = targetDirs.map(d => new URL(pathname.slice(1) + 'index.html', d)).find(url => fs.existsSync(url));
+            const html = page && fs.readFileSync(page, 'utf8');
+            if (!html || /http-equiv="refresh"/i.test(html) || (hash && !html.includes(`id="${hash.slice(1)}"`))) {
+              throw new Error(`Release ${release.id} must link to a published personal page or section`);
+            }
+          }
           for (const d of targetDirs) {
             const sIdx = new URL('sitemap-index.xml', d);
             const sOut = new URL('sitemap.xml', d);

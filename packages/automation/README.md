@@ -1,5 +1,7 @@
 # Auto-posting
 
+For Hey This Is Andrew use the [personal setup and Instagram review guide](../../sites/hey-this-is-andrew/SOCIAL-SETUP.md). Its Workers ship paused. Instagram requires separate signed review and approval of a single hosted card.
+
 When a site publishes a video or an article, its social Worker writes a post for each platform and sends it. Every site has its own Worker, accounts, keys and wording. Everything is off until you switch it on.
 
 | Platform | Posted through | Keys |

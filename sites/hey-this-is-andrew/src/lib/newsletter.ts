@@ -1,3 +1,4 @@
+import { SUBSTACK_URL } from '../../automation/publication.mjs';
 // Newsletter integration point.
 //
 // Today the signup completes on Substack (a real, working path, no fake
@@ -6,13 +7,14 @@
 //
 //   provider: 'substack' -> opens the Substack subscribe page in a new tab.
 //   provider: 'direct'   -> POSTs { email } to NEWSLETTER_ENDPOINT.
-export const NEWSLETTER_PROVIDER: 'substack' | 'direct' = 'substack';
+export const NEWSLETTER_PROVIDER: 'substack' | 'direct' =
+  import.meta.env.PUBLIC_NEWSLETTER_PROVIDER === 'direct' ? 'direct' : 'substack';
 
-export const SUBSTACK_URL = 'https://thisiscoffeetalk.substack.com';
+export { SUBSTACK_URL };
 export const SUBSTACK_SUBSCRIBE_URL = `${SUBSTACK_URL}/subscribe`;
 
-/** Set this when a direct provider is connected. */
-export const NEWSLETTER_ENDPOINT: string | null = null;
+/** Direct Kit v4 double opt-in endpoint (active when NEWSLETTER_PROVIDER === 'direct'). */
+export const NEWSLETTER_ENDPOINT: string = '/api/subscribe';
 
 export function newsletterSubscribeUrl(email: string): string {
   const clean = email.trim();

@@ -56,14 +56,42 @@ for (const dir of folders) {
       assert.ok(!/(_KEY|_TOKEN|_PASSWORD|_SECRET)$/.test(key), `${key} is a secret and must not be in this file`);
     }
   });
+
+  if (doc.templates.short) {
+    test(`${name}: short templates render cleanly across all platforms with or without a summary`, () => {
+      for (const summary of ['Quick clip summary.', '']) {
+        const item = { kind: 'video', title: 'Quick Short', summary, link: 'https://www.youtube.com/shorts/abc123def45', categories: ['Short', 'Shorts'] };
+        for (const platform of ALL_PLATFORMS) {
+          const pick = pickVariant(doc, item, platform);
+          assert.ok(pick.text, `short on ${platform}: ${pick.blocked}`);
+          assert.ok(!pick.text.includes('{{'));
+        }
+      }
+    });
+  }
+
+  const newsletterConfigFile = path.join(dir, 'newsletter-wrangler.jsonc');
+  if (fs.existsSync(newsletterConfigFile)) {
+    test(`${name}: newsletter Worker config is isolated and carries no secrets`, () => {
+      const nlConfig = readJsonc(newsletterConfigFile);
+      assert.ok(nlConfig.name.endsWith('-newsletter'));
+      assert.equal(nlConfig.name, `${nlConfig.services[0].service}-newsletter`, 'the newsletter Worker reads its own site');
+      for (const key of Object.keys(nlConfig.vars)) {
+        assert.ok(!/(_KEY|_TOKEN|_PASSWORD|_SECRET)$/.test(key), `${key} is a secret and must not be in this file`);
+      }
+    });
+  }
 }
 
-test('the starter ships with every platform off and no wording approved', () => {
+test('the starter ships with every platform off, no wording approved, and newsletter drafts off', () => {
   const config = readJsonc(path.join(folders[0], 'wrangler.jsonc'));
+  const nlConfig = readJsonc(path.join(ROOT, 'sites/hey-this-is-andrew/automation/newsletter-wrangler.jsonc'));
   const doc = JSON.parse(fs.readFileSync(path.join(folders[0], 'templates.json'), 'utf8'));
   assert.equal(config.vars.LIVE_PLATFORMS, '');
   assert.ok(Object.values(doc.templates).flat().every((t) => t.approved === false));
   for (const [key, value] of Object.entries(config.vars)) if (key.endsWith('_CHANNEL_ID')) assert.equal(value, '', key);
+  assert.equal(nlConfig.vars.CREATE_DRAFTS, 'false');
+  assert.equal(nlConfig.vars.KIT_EMAIL_TEMPLATE_ID, '');
 });
 
 test('no two sites share a Buffer channel', () => {

@@ -1,3 +1,4 @@
+import { SUBSTACK_URL } from '../../automation/publication.mjs';
 import {
   buildToc,
   createArticleStore,
@@ -18,7 +19,7 @@ import videosSnapshot from '../data/videos.json';
 import shortsSnapshot from '../data/shorts.json';
 import { cleanFeedText } from './feed-text';
 
-export const SUBSTACK_PUBLICATION_URL = 'https://thisiscoffeetalk.substack.com';
+export const SUBSTACK_PUBLICATION_URL = SUBSTACK_URL;
 
 const rawBase = import.meta.env.BASE_URL;
 export const base = rawBase === '/' ? '' : rawBase.replace(/\/$/, '');

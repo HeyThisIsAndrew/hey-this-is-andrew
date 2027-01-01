@@ -1,3 +1,4 @@
+import { SUBSTACK_URL } from '../../automation/publication.mjs';
 import { formatFeedDate } from './dates';
 import committedVideos from '../data/videos.json';
 import { getVideos, HIDDEN_VIDEO_IDS } from './videos';
@@ -79,7 +80,7 @@ export interface ArticleItem {
   isExternal?: boolean;
 }
 
-export const SUBSTACK_URL = 'https://thisiscoffeetalk.substack.com';
+export { SUBSTACK_URL };
 export const SUBSTACK_TAGLINE = 'Building in Public and Figuring it out as I go';
 
 // Hardcoded fallback: the three latest articles as of Sept 2026. The
@@ -89,7 +90,7 @@ const FALLBACK_ARTICLES: ArticleItem[] = [
     title: 'Scaling a One-Person Brand with Open-Source Automation',
     subtitle: 'Building an n8n automation engine to rival IGN and conquering Docker to build tools for creators.',
     date: '2026-09-01',
-    url: 'https://thisiscoffeetalk.substack.com/p/scaling-a-one-person-brand-with-open',
+    url: `${SUBSTACK_URL}/p/scaling-a-one-person-brand-with-open`,
     image: null,
     isExternal: true,
   },
@@ -97,7 +98,7 @@ const FALLBACK_ARTICLES: ArticleItem[] = [
     title: 'Leveling Up: How Community and AI Are Transforming My Workflow',
     subtitle: "I don't use AI to do the work for me. I use it to teach me how.",
     date: '2026-08-31',
-    url: 'https://thisiscoffeetalk.substack.com/p/leveling-up-how-community-and-ai',
+    url: `${SUBSTACK_URL}/p/leveling-up-how-community-and-ai`,
     image: null,
     isExternal: true,
   },
@@ -105,7 +106,7 @@ const FALLBACK_ARTICLES: ArticleItem[] = [
     title: 'Dev Diary: My Journey as a Technical Creator',
     subtitle: 'From "I can\'t do this" to "I\'m learning how": my journey into C++ and building custom creator apps.',
     date: '2026-08-14',
-    url: 'https://thisiscoffeetalk.substack.com/p/dev-diary-my-journey-as-a-technical',
+    url: `${SUBSTACK_URL}/p/dev-diary-my-journey-as-a-technical`,
     image: null,
     isExternal: true,
   },

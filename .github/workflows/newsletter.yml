@@ -1,0 +1,113 @@
+# Weekly newsletter Kit draft Workers, one per site.
+# Guide: packages/automation/README.md.
+#
+# Each site keeps its keys in its OWN GitHub environment, "newsletter-<site>"
+# (Settings > Environments), so no site can ever touch another's Kit account.
+# A site's Worker is deployed only once its environment has the variable
+# NEWSLETTER_WORKER set to "on". Deploying still creates no drafts unless
+# CREATE_DRAFTS is "true" in automation/newsletter-wrangler.jsonc (and even
+# then it only creates drafts; a human presses Send in Kit).
+name: Deploy newsletter Workers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/automation/**
+      - sites/*/automation/newsletter-worker.mjs
+      - sites/hey-this-is-andrew/automation/publication.mjs
+      - sites/hey-this-is-andrew/automation/site-releases.json
+      - sites/hey-this-is-andrew/automation/sources.mjs
+      - sites/*/automation/newsletter-wrangler.jsonc
+      - .github/workflows/newsletter.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.pick.outputs.sites }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: |
+          node -e '
+            const fs = require("fs");
+            const sites = fs.readdirSync("sites").filter((s) => fs.existsSync(`sites/${s}/automation/newsletter-wrangler.jsonc`));
+            console.log("sites=" + JSON.stringify(sites));
+          ' >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: ${{ matrix.site }}
+    needs: plan
+    if: needs.plan.outputs.sites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJson(needs.plan.outputs.sites) }}
+    environment: newsletter-${{ matrix.site }}
+    concurrency:
+      group: newsletter-${{ matrix.site }}
+      cancel-in-progress: false
+    env:
+      SITE: ${{ matrix.site }}
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - name: Is this site's newsletter Worker switched on?
+        id: ready
+        env:
+          SWITCH: ${{ vars.NEWSLETTER_WORKER }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ "$SWITCH" = "on" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$SITE: NEWSLETTER_WORKER is not \"on\" in the newsletter-$SITE environment. Nothing deployed."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.ready.outputs.ok == 'true'
+        run: pnpm install --frozen-lockfile --filter "./sites/$SITE..." --filter .
+      - name: Tests (engine and site configs)
+        if: steps.ready.outputs.ok == 'true'
+        run: pnpm --filter @andrew/automation test
+      - name: Deploy
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config "sites/$SITE/automation/newsletter-wrangler.jsonc"
+      - name: Set the Worker's keys
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+          NEWSLETTER_RESEND_API_KEY: ${{ secrets.NEWSLETTER_RESEND_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          KIT_API_KEY: ${{ secrets.KIT_API_KEY }}
+        run: |
+          node -e '
+            const keys = {};
+            if (process.env.AUTOMATION_SECRET) keys.AUTOMATION_SECRET = process.env.AUTOMATION_SECRET;
+            const resend = process.env.NEWSLETTER_RESEND_API_KEY || process.env.RESEND_API_KEY;
+            if (resend) keys.RESEND_API_KEY = resend;
+            if (process.env.KIT_API_KEY) keys.KIT_API_KEY = process.env.KIT_API_KEY;
+            process.stdout.write(JSON.stringify(keys));
+          ' > "$RUNNER_TEMP/nl-keys.json"
+          if [ "$(cat "$RUNNER_TEMP/nl-keys.json")" = "{}" ]; then echo "No keys set yet."; else
+            pnpm exec wrangler secret bulk "$RUNNER_TEMP/nl-keys.json" --config "sites/$SITE/automation/newsletter-wrangler.jsonc"
+          fi
+          rm -f "$RUNNER_TEMP/nl-keys.json"

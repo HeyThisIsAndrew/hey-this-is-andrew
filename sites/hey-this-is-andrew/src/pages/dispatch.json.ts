@@ -1,59 +1,23 @@
-// The feed this site's social Worker reads (automation/). It lists only what
-// Andrew published on this site's own channels: the YouTube channel and
-// Coffee Talk. BE Unconventional HQ has its own feed, Worker and accounts.
+// Only published personal content enters social distribution and Kit drafts.
 import type { APIContext } from 'astro';
 import { buildDispatchFeed } from '@andrew/automation/feed';
-import videos from '../data/videos.json';
-import { getShorts, getVideos } from '../lib/videos';
 import { articleHref, getAllArticles } from '../lib/articles';
 import { cleanFeedText } from '../lib/feed-text';
+import { HTIA_NEWSLETTER_THEME } from '../../email/theme.mjs';
+import { articleEntry, selectPersonalFeed, siteEntries } from '../../automation/sources.mjs';
 
 export const prerender = true;
 
-/** The whole sentences that fit; a description cut mid-thought says nothing. */
-function sentences(text: string, max = 220): string {
-  const clean = cleanFeedText(text).replace(/\s+/g, ' ').trim();
-  const kept = clean.slice(0, max).match(/^.*[.!?](?=\s|$)/)?.[0];
-  return kept ?? '';
-}
-
 export function GET(context: APIContext) {
-  const siteUrl = new URL(import.meta.env.BASE_URL, context.site).href;
-  // Use the same visibility rules as the homepage. Reclassification between
-  // long-form and Shorts must never announce the same YouTube ID twice.
-  const summaries = new Map(videos.map(video => [video.id, video.description]));
-  const feed = buildDispatchFeed({
-    siteUrl,
-    title: 'Hey This Is Andrew',
-    entries: [
-      ...getVideos().map((video) => ({
-        id: `youtube:${video.id}`,
-        kind: 'video' as const,
-        title: cleanFeedText(video.title),
-        link: video.href,
-        summary: sentences(summaries.get(video.id) ?? ""),
-        pubDate: video.iso,
-        imageUrl: video.image,
-      })),
-      ...getShorts().map((short) => ({
-        id: `youtube:${short.youtubeId}`,
-        kind: 'video' as const,
-        title: short.title,
-        link: short.href,
-        pubDate: short.iso,
-        imageUrl: short.cover,
-        section: 'Shorts',
-      })),
-      ...getAllArticles().map((article) => ({
-        id: `substack:${article.guid}`,
-        kind: 'article' as const,
-        title: cleanFeedText(article.title),
-        link: articleHref(article),
-        summary: cleanFeedText(article.excerpt),
-        pubDate: article.isoDate,
-        imageUrl: article.image,
-      })),
-    ].filter(entry => Date.parse(entry.pubDate) <= Date.now()),
+  const siteUrl = new URL(import.meta.env.BASE_URL.replace(/\/?$/, '/'), context.site).href;
+  const entries = getAllArticles().flatMap(article => {
+    const entry = articleEntry(article, articleHref(article), siteUrl);
+    if (!entry || !(Date.parse(entry.pubDate) <= Date.now())) return [];
+    return [{ ...entry, title: cleanFeedText(entry.title), summary: cleanFeedText(entry.summary) }];
   });
-  return new Response(JSON.stringify(feed), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  const feed = buildDispatchFeed({
+    siteUrl, title: 'Hey This Is Andrew', entries: [...entries, ...siteEntries(siteUrl)],
+    newsletter: { ...HTIA_NEWSLETTER_THEME, siteUrl },
+  });
+  return Response.json(selectPersonalFeed({ ...feed, home: siteUrl, sourcePolicy: 'personal-releases-v1' }, siteUrl));
 }

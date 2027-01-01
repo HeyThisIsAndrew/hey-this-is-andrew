@@ -20,7 +20,7 @@ import {
   PLATFORM_LIMITS, ALL_PLATFORMS, trackedLink, titleHashtag, withHashtag, HASHTAG_PLATFORMS,
   LIVE_PLATFORMS, DRAFT_PLATFORMS, PARKED_PLATFORMS, SAME_TEXT_AS, sharedVariant, threadsTopic,
 } from '../src/copy-engine.mjs';
-import { runBlast, runAndReport, validateFeed, livePlatforms, MAX_ATTEMPTS, requeueForLive } from '../src/blast.mjs';
+import { runBlast, runAndReport, validateFeed, livePlatforms, MAX_ATTEMPTS, requeueForLive, summarizeEntries } from '../src/blast.mjs';
 import { blueskyFacets, postBluesky, postThreads, postFacebook, postInstagram, postBuffer, postX, postSubstack, postLinkedin, postTiktok, PostError, scrub, instagramPicture } from '../src/platforms.mjs';
 import { buildReport } from '../src/report.mjs';
 
@@ -871,4 +871,61 @@ test('a story marked noSocial after it partly posted: pending retries stop, what
   assert.match(result.entries[0].skipped, /noSocial/);
   const record = await store.get(`item:${guid}`);
   assert.equal(record.platforms.bluesky.status, 'posted');
+});
+
+test('summarizeEntries returns compact non-secret outcomes and Short maps to short templates', () => {
+  const doc = {
+    typeMap: { Video: 'video', Short: 'short', Article: 'article' },
+    sectionMap: { Events: 'event' },
+    fallbackType: 'article',
+    templates: {
+      video: [{ id: 'v1', approved: true, text: 'Video: {{title}}' }],
+      short: [{ id: 's1', approved: true, text: 'Short: {{title}}' }],
+      article: [{ id: 'a1', approved: true, text: 'Article: {{title}}' }],
+      event: [{ id: 'e1', approved: true, text: 'Event: {{title}}' }],
+    },
+  };
+  assert.equal(contentTypeOf(item({ kind: 'video', categories: ['Short', 'Shorts'] }), doc), 'short');
+  assert.equal(contentTypeOf(item({ kind: 'video', categories: ['Video', 'Events'] }), doc), 'video');
+  assert.equal(contentTypeOf(item({ kind: 'article', categories: ['Article', 'Events'] }), doc), 'event');
+  const summary = summarizeEntries([
+    { item: { guid: 'youtube:abc' }, results: { bluesky: { status: 'posted', text: 'secret-free' }, x: { status: 'posted', via: 'buffer' } } },
+    { item: { guid: 'youtube:skip' }, skipped: 'old', results: {} },
+  ]);
+  assert.deepEqual(summary, [
+    { guid: 'youtube:abc', platforms: [{ platform: 'bluesky', status: 'posted' }, { platform: 'x', status: 'posted', via: 'buffer' }] },
+    { guid: 'youtube:skip', skipped: true, platforms: [] },
+  ]);
+});
+
+test('Facebook: an interrupted, incomplete or 5xx publish result is never safe to retry', async () => {
+  for (const response of [Response.json({}), new Response('timeout', { status: 504 }),
+    { text: async () => { throw new Error('interrupted'); } }]) {
+    await assert.rejects(postFacebook({ item: item(), text: 'Hello', env: SECRETS, fetchImpl: async () => response }),
+      e => e.maybePosted === true);
+  }
+});
+
+test('personal baseline rejects late imports, manual retries stay scoped, duplicate guids post once', async () => {
+  const store = await seededStore();
+  const { calls, publishers } = fakePublishers();
+  const env = { ...SECRETS, LIVE_PLATFORMS: 'facebook', FUTURE_RELEASES_ONLY: 'true' };
+  const fresh = item({ guid: 'fresh', pubDate: new Date(NOW + 1).toISOString() });
+  const run = items => deps({ store, items, env, templates: approved(), publishers, now: NOW + 2 });
+  await runBlast(run([item()]));
+  await runBlast({ ...run([item(), fresh]), repost: item().guid });
+  assert.deepEqual(calls, []);
+  await runBlast(run([fresh, fresh]));
+  assert.deepEqual(calls.map(c => c.guid), ['fresh']);
+});
+
+test('a cached retry loses permission when the template is unapproved', async () => {
+  const store = await seededStore();
+  const env = { ...SECRETS, LIVE_PLATFORMS: 'facebook' };
+  const failing = fakePublishers({ facebook: () => new PostError('refused') });
+  await runBlast(deps({ store, items: [item()], env, templates: approved(), publishers: failing.publishers }));
+  const { calls, publishers } = fakePublishers();
+  const next = await runBlast(deps({ store, items: [item()], env, publishers }));
+  assert.equal(next.entries[0].results.facebook.status, 'blocked');
+  assert.deepEqual(calls, []);
 });

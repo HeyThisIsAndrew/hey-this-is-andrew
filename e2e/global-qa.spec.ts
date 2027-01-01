@@ -289,6 +289,15 @@ test.describe('Global QA', () => {
         });
         expect(geom.overflow, `${route} @ ${width}: no overflow`).toBeLessThanOrEqual(0);
         expect(geom.followRows, `${route} @ ${width}: top social row`).toEqual(width < 384 ? [4, 4] : [8]);
+        const contact = footer.getByRole('link', { name: 'Contact', exact: true });
+        await expect(contact).toHaveAttribute('href', /^mailto:/);
+        expect((await contact.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await expect(footer.locator('.pf-identity')).not.toContainText('@');
+        if (width >= 960) {
+          const mark = (await footer.locator('.pf-home img').boundingBox())!;
+          const line = (await footer.locator('.pf-tagline').boundingBox())!;
+          expect(Math.abs(line.y + line.height - mark.y - mark.height)).toBeLessThanOrEqual(5);
+        }
         const logo = (await footer.locator('.pf-home').boundingBox())!;
         const icons = (await footer.locator('[data-footer-follow]').boundingBox())!;
         const explore = (await footer.locator('.pf-explore').boundingBox())!;

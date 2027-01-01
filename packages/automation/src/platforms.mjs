@@ -57,14 +57,20 @@ async function call(fetchImpl, url, init, { env, label, final = false }) {
   } catch (error) {
     throw new PostError(scrub(`${label}: ${error?.message ?? error}`, env), { maybePosted: final });
   }
-  const body = await response.text();
+  let body;
+  try { body = await response.text(); } catch {
+    throw new PostError(`${label}: response interrupted`, { maybePosted: final });
+  }
   let json = null;
   try { json = body ? JSON.parse(body) : null; } catch { /* not JSON */ }
   if (!response.ok) {
     const detail = json?.error?.message ?? json?.message ?? json?.error ?? body;
     throw new PostError(scrub(`${label}: HTTP ${response.status} ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`, env), {
-      status: response.status,
+      status: response.status, maybePosted: final && (response.status >= 500 || response.status === 408),
     });
+  }
+  if (final && !json?.id && !json?.uri && !json?.data?.createPost && !json?.errors?.length) {
+    throw new PostError(`${label}: no publish confirmation`, { maybePosted: true });
   }
   return json ?? {};
 }
@@ -183,21 +189,24 @@ export async function postThreads({ item, text, env, fetchImpl, token, sleep = (
   return { id: published.id ?? null, url };
 }
 
-/**
- * Long-lived Threads tokens last 60 days and can be refreshed once they are
- * a day old. Returns { token, expiresIn }.
- */
-export async function refreshThreadsToken(token, env, fetchImpl) {
-  const result = await call(fetchImpl, `https://graph.threads.net/refresh_access_token?${form({ grant_type: 'th_refresh_token', access_token: token })}`, {},
-    { env: { ...env, __extraSecrets: [token] }, label: 'Threads token refresh' });
-  if (!result.access_token) throw new PostError('Threads token refresh: no token returned');
+// Instagram Login and Threads can both rotate the token on refresh.
+export async function refreshMetaToken(platform, token, env, fetchImpl) {
+  const ig = platform === 'instagram';
+  const host = ig ? 'graph.instagram.com' : 'graph.threads.net';
+  const params = form({ grant_type: ig ? 'ig_refresh_token' : 'th_refresh_token', access_token: token });
+  const result = await call(fetchImpl, `https://${host}/refresh_access_token?${params}`, {},
+    { env: { ...env, __extraSecrets: [token] }, label: `${platform} token refresh` });
+  if (!result.access_token) throw new PostError(`${platform} token refresh: no token returned`);
   return { token: result.access_token, expiresIn: Number(result.expires_in) || null };
 }
+
+export const refreshThreadsToken = (token, env, fetchImpl) => refreshMetaToken('threads', token, env, fetchImpl);
 
 // ─── Facebook Page ──────────────────────────────────────────────────────
 
 export async function postFacebook({ item, text, env, fetchImpl }) {
   const version = env.GRAPH_API_VERSION || 'v24.0';
+  if (!/^\d+$/.test(env.FB_PAGE_ID)) throw new PostError('Facebook: invalid Page ID');
   const created = await call(fetchImpl, `https://graph.facebook.com/${version}/${env.FB_PAGE_ID}/feed`, {
     method: 'POST', body: form({ message: text, link: item.link, access_token: env.FB_PAGE_ACCESS_TOKEN }),
   }, { env, label: 'Facebook post', final: true });
@@ -208,7 +217,7 @@ export async function postFacebook({ item, text, env, fetchImpl }) {
 
 /** The picture Instagram posts: the branded card, else the plain picture. */
 export function instagramPicture(item) {
-  for (const url of [item?.instagramImageUrl, item?.imageUrl]) if (/^https:\/\//.test(url ?? '')) return url;
+  for (const url of [item?.instagramImageUrl, item?.requireInstagramCard ? null : item?.imageUrl]) if (/^https:\/\//.test(url ?? '')) return url;
   return null;
 }
 
@@ -283,10 +292,10 @@ export async function postBuffer({ text, env, fetchImpl, channelId, label, metad
     headers: { Authorization: `Bearer ${env.BUFFER_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: CREATE_POST, variables: { input } }),
   }, { env, label, final: true });
-  if (result.errors?.length) throw new PostError(scrub(`${label}: ${result.errors.map((e) => e.message).join('; ')}`, env));
+  if (result.errors?.length) throw new PostError(scrub(`${label}: ${result.errors.map((e) => e.message).join('; ')}`, env), { maybePosted: true });
   const outcome = result.data?.createPost;
   if (outcome?.post?.id) return { id: outcome.post.id, url: 'https://publish.buffer.com', via: 'buffer' };
-  throw new PostError(scrub(`${label}: ${outcome?.message ?? 'Buffer did not create the post'}`, env));
+  throw new PostError(scrub(`${label}: ${outcome?.message ?? 'Buffer did not confirm the post'}`, env), { maybePosted: !outcome?.message });
 }
 
 export const postX = (args) => postBuffer({ ...args, channelId: args.env.BUFFER_X_CHANNEL_ID, label: 'X via Buffer' });

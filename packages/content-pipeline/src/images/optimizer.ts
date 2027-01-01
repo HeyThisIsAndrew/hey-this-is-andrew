@@ -47,7 +47,18 @@ function keyFor(url: string): string {
 export function collectSourceUrls(articles: ArticleRecord[]): string[] {
   const urls = new Set<string>();
   for (const article of articles) {
-    if (article?.image) urls.add(String(article.image));
+    if (article?.image) {
+      const cover = String(article.image);
+      urls.add(cover);
+      // Cache the full cover even when only a transformed Substack CDN link
+      // appears in the snapshot. Never fetch arbitrary nested URLs.
+      if (cover.startsWith('https://substackcdn.com/image/fetch/')) {
+        try {
+          const original = decodeURIComponent(new URL(cover).pathname.split('/').pop() || '');
+          if (/^https:\/\/substack-post-media\.s3\.amazonaws\.com\/public\/images\/[a-z0-9_.-]+$/i.test(original)) urls.add(original);
+        } catch { /* Missing or malformed covers are left out. */ }
+      }
+    }
     for (const tag of String(article?.bodyHtml ?? '').match(/<img\b[^>]*>/gi) || []) {
       const src = tag.match(/\ssrc=["']([^"']+)["']/i)?.[1];
       if (src) urls.add(src);
@@ -90,6 +101,7 @@ async function buildRenditions(
   const written: Array<{ width: number; filename: string; bytes: number }> = [];
   for (const width of widths) {
     const out = await sharp(buffer)
+      .rotate()
       .resize({ width, withoutEnlargement: true })
       .webp({ quality: opts.webpQuality })
       .toBuffer();

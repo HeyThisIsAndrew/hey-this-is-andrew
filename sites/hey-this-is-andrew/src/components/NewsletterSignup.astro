@@ -23,6 +23,10 @@ const { slim = false } = Astro.props;
   </div>
   <form class="newsletter-form" id="newsletter-form" novalidate>
     <label class="newsletter-label" for="newsletter-email">Email address</label>
+    <div class="newsletter-hp" aria-hidden="true">
+      <label for="newsletter-website">Website</label>
+      <input type="text" id="newsletter-website" name="website" tabindex="-1" autocomplete="off" />
+    </div>
     <div class="newsletter-row">
       <input
         class="newsletter-input"
@@ -36,7 +40,7 @@ const { slim = false } = Astro.props;
       />
       <button class="btn btn-primary newsletter-btn" type="submit">Subscribe</button>
     </div>
-    <p class="newsletter-note" id="newsletter-note">Via Substack. Unsubscribe anytime.</p>
+    <p class="newsletter-note" id="newsletter-note">{NEWSLETTER_PROVIDER === 'direct' ? 'No spam. Unsubscribe anytime.' : 'Via Substack. Unsubscribe anytime.'}</p>
     <p class="newsletter-error" id="newsletter-error" role="alert" hidden>Enter a valid email address.</p>
   </form>
 </div>
@@ -50,6 +54,7 @@ const { slim = false } = Astro.props;
      A "direct" provider, once connected, confirms only on a real 2xx. */
   const form = document.getElementById('newsletter-form');
   const input = document.getElementById('newsletter-email');
+  const hp = document.getElementById('newsletter-website');
   const error = document.getElementById('newsletter-error');
   const valid = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
   const done = (html) => {
@@ -69,12 +74,13 @@ const { slim = false } = Astro.props;
       const btn = form.querySelector('.newsletter-btn');
       if (btn) { btn.disabled = true; btn.textContent = 'Joining...'; }
       try {
-        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
-        if (!res.ok) throw new Error(String(res.status));
-        done('<span class="success-icon" aria-hidden="true">✓</span><p class="newsletter-done">You\'re on the list. Check your inbox.</p>');
-      } catch {
+        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, website: hp?.value || '' }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || String(res.status));
+        done(`<span class="success-icon" aria-hidden="true">✓</span><p class="newsletter-done">${data.message || "You're on the list. Check your inbox."}</p>`);
+      } catch (err) {
         if (btn) { btn.disabled = false; btn.textContent = 'Subscribe'; }
-        if (error) { error.textContent = 'That did not go through. Please try again.'; error.hidden = false; }
+        if (error) { error.textContent = err instanceof Error && err.message && !/^\d+$/.test(err.message) ? err.message : 'That did not go through. Please try again.'; error.hidden = false; }
       }
       return;
     }
@@ -149,7 +155,8 @@ const { slim = false } = Astro.props;
     line-height: 1.6;
     max-width: 42ch;
   }
-  .newsletter-label {
+  .newsletter-label,
+  .newsletter-hp {
     position: absolute;
     width: 1px; height: 1px;
     overflow: hidden;

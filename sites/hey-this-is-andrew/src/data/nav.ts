@@ -1,3 +1,4 @@
+import { SUBSTACK_URL } from '../../automation/publication.mjs';
 import type { FooterLink, NavItem, SocialLink } from '@andrew/ui/types';
 import { SOCIAL_ICONS, SOCIAL_LINE_ICONS } from '@andrew/ui/icons';
 import { HOME_SECTIONS, BUILD_SECTIONS, ABOUT_SECTIONS, GEAR_SECTIONS } from './sections';
@@ -139,7 +140,7 @@ export const SOCIALS: SocialLink[] = [
   { label: 'Instagram', href: 'https://www.instagram.com/hey_thisisandrew/', icon: SOCIAL_LINE_ICONS.Instagram },
   { label: 'TikTok', href: 'https://tiktok.com/@hey_thisisandrew', icon: SOCIAL_LINE_ICONS.TikTok },
   { label: 'Threads', href: 'https://www.threads.net/@hey_thisisandrew', icon: SOCIAL_LINE_ICONS.Threads },
-  { label: 'Substack', href: 'https://thisiscoffeetalk.substack.com/', icon: SOCIAL_LINE_ICONS.Substack },
+  { label: 'Substack', href: `${SUBSTACK_URL}/`, icon: SOCIAL_LINE_ICONS.Substack },
   { label: 'Bluesky', href: 'https://bsky.app/profile/thisisandrew.bsky.social', icon: SOCIAL_ICONS.Bluesky },
   { label: 'LinkedIn', href: 'https://www.linkedin.com/in/andrewlwyrbaxter/', icon: SOCIAL_LINE_ICONS.LinkedIn },
 ];

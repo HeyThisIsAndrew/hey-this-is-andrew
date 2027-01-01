@@ -77,15 +77,7 @@ jobs:
       - name: Tests (engine and every site's wording)
         if: steps.ready.outputs.ok == 'true'
         run: pnpm --filter @andrew/automation test
-      - name: Deploy
-        if: steps.ready.outputs.ok == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler deploy --config "sites/$SITE/automation/wrangler.jsonc"
-      # Only the keys that are set are sent. A platform switched on without its
-      # keys is reported by the Worker, never attempted.
-      - name: Set the Worker's keys
+      - name: Verify live accounts and deploy the Worker with its keys
         if: steps.ready.outputs.ok == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -100,15 +92,20 @@ jobs:
           FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          HEY_INSTAGRAM_USER_ID: ${{ matrix.site == 'hey-this-is-andrew' && secrets.HEY_INSTAGRAM_USER_ID || '' }}
+          HEY_INSTAGRAM_ACCESS_TOKEN: ${{ matrix.site == 'hey-this-is-andrew' && secrets.HEY_INSTAGRAM_ACCESS_TOKEN || '' }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
+          if [ "$SITE" = "hey-this-is-andrew" ] && [ -z "$IG_USER_ID$IG_ACCESS_TOKEN" ]; then
+            export IG_USER_ID="$HEY_INSTAGRAM_USER_ID" IG_ACCESS_TOKEN="$HEY_INSTAGRAM_ACCESS_TOKEN"
+          fi
+          node packages/automation/bin/social.mjs check "$SITE" --live
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/keys.json"' EXIT
           node -e '
             const names = ["AUTOMATION_SECRET","BLUESKY_IDENTIFIER","BLUESKY_APP_PASSWORD","THREADS_USER_ID","THREADS_ACCESS_TOKEN","FB_PAGE_ID","FB_PAGE_ACCESS_TOKEN","IG_USER_ID","IG_ACCESS_TOKEN","BUFFER_API_KEY"];
             const keys = Object.fromEntries(names.filter((n) => process.env[n]).map((n) => [n, process.env[n]]));
             if (process.env.SOCIAL_RESEND_API_KEY) keys.RESEND_API_KEY = process.env.SOCIAL_RESEND_API_KEY;
             process.stdout.write(JSON.stringify(keys));
           ' > "$RUNNER_TEMP/keys.json"
-          if [ "$(cat "$RUNNER_TEMP/keys.json")" = "{}" ]; then echo "No keys set yet."; else
-            pnpm exec wrangler secret bulk "$RUNNER_TEMP/keys.json" --config "sites/$SITE/automation/wrangler.jsonc"
-          fi
-          rm -f "$RUNNER_TEMP/keys.json"
+          pnpm exec wrangler deploy --config "sites/$SITE/automation/wrangler.jsonc" --secrets-file "$RUNNER_TEMP/keys.json"
