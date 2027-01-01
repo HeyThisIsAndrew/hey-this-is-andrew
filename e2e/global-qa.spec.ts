@@ -288,8 +288,13 @@ test.describe('Global QA', () => {
           };
         });
         expect(geom.overflow, `${route} @ ${width}: no overflow`).toBeLessThanOrEqual(0);
-        expect(geom.followRows, `${route} @ ${width}: Follow 4x2`).toEqual([4, 4]);
-        expect(geom.exploreRows, `${route} @ ${width}: Explore grid`).toEqual(width >= 700 ? [4, 4] : [2, 2, 2, 2]);
+        expect(geom.followRows, `${route} @ ${width}: top social row`).toEqual(width < 384 ? [4, 4] : [8]);
+        const logo = (await footer.locator('.pf-home').boundingBox())!;
+        const icons = (await footer.locator('[data-footer-follow]').boundingBox())!;
+        const explore = (await footer.locator('.pf-explore').boundingBox())!;
+        expect(icons.y + icons.height).toBeLessThanOrEqual(explore.y);
+        if (width >= 960) expect(icons.y).toBeLessThan(logo.y + logo.height);
+        expect(geom.exploreRows, `${route} @ ${width}: Explore grid`).toEqual(route === './brands/' && width > 1150 ? [8] : width >= 700 ? [4, 4] : [2, 2, 2, 2]);
         expect(geom.minFollowW, `${route} @ ${width}: Follow width >=44`).toBeGreaterThanOrEqual(44);
         expect(geom.minFollowH, `${route} @ ${width}: Follow height >=44`).toBeGreaterThanOrEqual(44);
       }
